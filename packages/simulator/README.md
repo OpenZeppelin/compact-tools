@@ -465,11 +465,6 @@ The `type` alias is needed only where the name is used as a type, e.g.
 `let sim: OwnableSimulator`. An entry with `artifactName`, or a value not built
 by `simulator`, throws.
 
-The entries are `simulator(...)` calls, not `[artifact, definition]` tuples.
-Inside one object literal TypeScript cannot type an inline `extend`'s `sim`
-from the entry's artifact, infer a generic `extend` helper, or read `prepare`'s
-`args` as a tuple. A call per entry keeps `defineSimulator`'s inference.
-
 #### Before and after
 
 Before, a hand-written simulator file per mock:
