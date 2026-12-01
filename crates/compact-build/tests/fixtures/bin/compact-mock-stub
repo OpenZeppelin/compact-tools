@@ -1,0 +1,21 @@
+#!/bin/sh
+# Stand-in for a spawned `compact-mock`, named by COMPACT_MOCK_BINARY.
+#
+# Each call appends `compact-mock-stub [<arg>]...` to $STUB_LOG, or logs nothing when it
+# is unset. It exits $STUB_MOCK_EXIT (default 0); `kill` makes it die by SIGKILL.
+
+PATH=/usr/bin:/bin
+export PATH
+
+if [ -n "$STUB_LOG" ]; then
+  {
+    printf '%s' "$(basename "$0")"
+    [ "$#" -gt 0 ] && printf ' [%s]' "$@"
+    printf '\n'
+  } >> "$STUB_LOG"
+fi
+
+case "${STUB_MOCK_EXIT:-0}" in
+  kill) kill -9 $$ ;;
+  *) exit "${STUB_MOCK_EXIT:-0}" ;;
+esac

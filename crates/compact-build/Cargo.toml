@@ -23,6 +23,7 @@ path = "src/bin/compact-compiler.rs"
 [dependencies]
 anstyle.workspace = true
 thiserror.workspace = true
+compact-mock.workspace = true
 compact-toolchain.workspace = true
 
 [dev-dependencies]

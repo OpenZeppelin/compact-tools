@@ -1,0 +1,26 @@
+exit: 0
+--- stdout
+wrote src/lib/test/artifacts/MockAlpha.compact
+wrote src/lib/test/artifacts/MockZeta.compact
+compiled src/lib/test/artifacts/MockAlpha
+compiled src/lib/test/artifacts/MockZeta
+--- stderr
+ℹ [COMPILE] Compact compiler started
+ℹ [COMPILE] Building mocks (compact-mock)
+compact-mock: 2 mocks, 2 written, 0 unchanged, 0 removed.
+compact-mock: 2 mocks compiled.
+ℹ [COMPILE] Compact developer tools: compact 0.2.0
+ℹ [COMPILE] Compact toolchain: 0.26.0
+ℹ [COMPILE] Found 2 .compact file(s) to compile
+- [COMPILE] [1/2] Compiling lib/Alpha.compact
+✔ [COMPILE] [1/2] Compiled lib/Alpha.compact
+- [COMPILE] [2/2] Compiling lib/Zeta.compact
+✔ [COMPILE] [2/2] Compiled lib/Zeta.compact
+--- calls
+compact [compile] [--skip-zk] [src/lib/test/artifacts/MockAlpha.compact] [src/lib/test/artifacts/MockAlpha]
+compact [compile] [--skip-zk] [src/lib/test/artifacts/MockZeta.compact] [src/lib/test/artifacts/MockZeta]
+compact [--version]
+compact [--version]
+compact [compile] [--version]
+compact [compile] [--skip-zk] [src/lib/Alpha.compact] [artifacts/Alpha]
+compact [compile] [--skip-zk] [src/lib/Zeta.compact] [artifacts/Zeta]

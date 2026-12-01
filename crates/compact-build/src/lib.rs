@@ -3,7 +3,8 @@
 //! [`cli`] is each binary minus `main`. [`args`] is their argv grammar, [`env`] the one
 //! snapshot of the environment they read, and [`ui`] their output streams. [`validate`]
 //! runs the version calls, [`discover`] finds the sources, and [`compile`] compiles each
-//! one under a pty; [`display`] cleans a failed compile's output. [`node_path`] reproduces
+//! one under a pty; [`display`] cleans a failed compile's output. [`mock`] reads the
+//! `[mock]` table of `compact.toml` and runs `compact-mock build` first. [`node_path`] reproduces
 //! the Node path rules the paths are built with. [`error`] maps every error to its exit
 //! code.
 //!
@@ -20,6 +21,7 @@ pub mod discover;
 pub mod display;
 pub mod env;
 pub mod error;
+pub mod mock;
 pub mod node_path;
 pub mod ui;
 pub mod validate;

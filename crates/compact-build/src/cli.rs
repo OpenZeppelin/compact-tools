@@ -11,6 +11,7 @@ use crate::args::{self, ArgsError, COMPILER_USAGE, CompilerOptions, Local};
 use crate::compile::Compiler;
 use crate::env::Env;
 use crate::error::{CompileError, ExitCode, chain};
+use crate::mock::{MockError, PrepareError, TomlError, prepare_compile};
 use crate::ui::{Tone, Ui};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -39,13 +40,27 @@ const PERSISTS: &str = "\nIf this error persists, please check:
 #[derive(Debug)]
 enum CompilerFailure {
     Args(ArgsError),
+    Toml(TomlError),
+    Mock(MockError),
     Compile(CompileError),
+}
+
+impl From<PrepareError> for CompilerFailure {
+    fn from(error: PrepareError) -> Self {
+        match error {
+            PrepareError::Toml(error) => Self::Toml(error),
+            PrepareError::Args(error) => Self::Args(error),
+            PrepareError::Mock(error) => Self::Mock(error),
+        }
+    }
 }
 
 impl ExitCode for CompilerFailure {
     fn exit_code(&self) -> u8 {
         match self {
             Self::Args(error) => error.exit_code(),
+            Self::Toml(error) => error.exit_code(),
+            Self::Mock(error) => error.exit_code(),
             Self::Compile(error) => error.exit_code(),
         }
     }
@@ -102,8 +117,9 @@ fn run_compiler(
             source,
         })
     })?;
-    let args = args::strip_no_mocks(args);
-    let options = CompilerOptions::parse(&args, env.skip_zk).map_err(CompilerFailure::Args)?;
+    let compiler_args = prepare_compile(args, &cwd, env, ui)?;
+    let options =
+        CompilerOptions::parse(&compiler_args, env.skip_zk).map_err(CompilerFailure::Args)?;
     Compiler::new(options, env.compact_bin.clone(), cwd)
         .compile(ui)
         .map_err(CompilerFailure::Compile)
@@ -114,6 +130,15 @@ fn render_compiler(failure: &CompilerFailure, ui: &mut Ui<'_>) {
         CompilerFailure::Args(error) => {
             ui.fail(&format!("[COMPILE] Error: {}", chain(error)), Tone::Red);
             ui.print(COMPILER_USAGE.trim_end_matches('\n'), Tone::Yellow);
+        }
+        CompilerFailure::Toml(error) => {
+            ui.fail(&format!("[COMPILE] Error: {}", chain(error)), Tone::Red);
+        }
+        CompilerFailure::Mock(error) => {
+            ui.fail(
+                &format!("[COMPILE] Mock build failed ({})", chain(error)),
+                Tone::Red,
+            );
         }
         CompilerFailure::Compile(error) => match error {
             CompileError::CliNotFound => {
