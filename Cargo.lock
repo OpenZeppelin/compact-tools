@@ -491,6 +491,7 @@ name = "compact-analyzer"
 version = "0.6.1"
 dependencies = [
  "anyhow",
+ "compact-tree-sitter",
  "ls-types",
  "regex",
  "serde_json",
@@ -499,7 +500,6 @@ dependencies = [
  "tower-lsp-server",
  "tracing",
  "tree-sitter",
- "tree-sitter-compact",
 ]
 
 [[package]]
@@ -584,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "compact-tree-sitter"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cc",
  "tree-sitter",
@@ -4267,16 +4267,6 @@ dependencies = [
  "regex-syntax",
  "serde_json",
  "streaming-iterator",
- "tree-sitter-language",
-]
-
-[[package]]
-name = "tree-sitter-compact"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e15628ac0f4d4c12d1195fc7f0dbdee8836ea9c9d41c5342bb212e5085acaff"
-dependencies = [
- "cc",
  "tree-sitter-language",
 ]
 

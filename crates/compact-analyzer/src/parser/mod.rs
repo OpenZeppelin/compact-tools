@@ -31,7 +31,7 @@ pub use types::*;
 use lsp_types::{DocumentSymbol, FoldingRange, FoldingRangeKind, Position, Range, SymbolKind};
 use tree_sitter::{Node, Parser, Tree};
 
-/// Parser engine wrapping tree-sitter-compact.
+/// Parser engine wrapping compact-tree-sitter.
 pub struct ParserEngine {
     parser: Parser,
     /// Source of the most recent [`ParserEngine::parse`].
@@ -50,7 +50,7 @@ impl ParserEngine {
     pub fn new() -> Self {
         let mut parser = Parser::new();
         parser
-            .set_language(&tree_sitter_compact::LANGUAGE.into())
+            .set_language(&compact_tree_sitter::LANGUAGE.into())
             .expect("Failed to load Compact grammar");
         Self {
             parser,

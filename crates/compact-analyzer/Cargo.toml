@@ -37,7 +37,7 @@ tracing.workspace = true
 # Tree-sitter for parsing
 # Upstream pins 0.27. Cargo allows one `links = "tree-sitter"` package per workspace.
 tree-sitter.workspace = true
-tree-sitter-compact = "0.3.0"
+compact-tree-sitter.workspace = true
 
 [dev-dependencies]
 # Used by the grammar-schema validation test.

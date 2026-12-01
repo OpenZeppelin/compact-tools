@@ -262,7 +262,7 @@ export circuit demo(data: Bytes<32>): Bytes<16> {
 
 /// Validation step for grammar bumps: every node kind the parser compares
 /// with `.kind()` (and every `child_by_field_name`) must exist in the linked
-/// `tree-sitter-compact` schema. Fails loudly if a grammar rename/removal
+/// `compact-tree-sitter` schema. Fails loudly if a grammar rename/removal
 /// slips in, instead of silently degrading editor features.
 ///
 /// A few **legacy** node kinds are intentionally kept so the parser works
@@ -275,7 +275,7 @@ fn test_parser_references_exist_in_grammar_schema() {
     const LEGACY_NODE_KINDS: &[&str] = &["cbinding", "type_decl"];
 
     let schema: serde_json::Value =
-        serde_json::from_str(tree_sitter_compact::NODE_TYPES).expect("valid node-types.json");
+        serde_json::from_str(compact_tree_sitter::NODE_TYPES).expect("valid node-types.json");
     let nodes = schema.as_array().expect("node-types.json is an array");
 
     let named: HashSet<&str> = nodes
