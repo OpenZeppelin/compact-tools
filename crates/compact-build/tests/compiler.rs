@@ -634,6 +634,53 @@ fn a_pty_spawn_failure_exits_two() {
 }
 
 #[test]
+fn a_relative_compiler_path_runs_the_same_file_for_every_call() {
+    let workspace = Workspace::new("compiler");
+    std::fs::create_dir(workspace.path().join("tools")).expect("dirs");
+    stub_copy(&workspace.path().join("tools"), 0o755);
+
+    let outcome = workspace
+        .command(BIN)
+        .env("COMPACT_BUILD_COMPACT_BIN", "tools/compact")
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        outcome.calls_of("compact"),
+        [
+            "compact [--version]",
+            "compact [--version]",
+            "compact [compile] [--version]",
+            "compact [compile] [src/Alpha.compact] [artifacts/Alpha]",
+            "compact [compile] [src/token/Zeta.compact] [artifacts/Zeta]",
+        ]
+    );
+}
+
+#[test]
+fn a_compiler_that_cannot_start_prints_why() {
+    let workspace = Workspace::new("compiler");
+    let elsewhere = tempfile::tempdir().expect("a temporary directory");
+    let stub = stub_copy(elsewhere.path(), 0o755);
+
+    let outcome = workspace
+        .command(BIN)
+        .env("COMPACT_BUILD_COMPACT_BIN", &stub)
+        .env("STUB_VANISH_AFTER", "3")
+        .run();
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert!(
+        outcome.stdout.starts_with(&format!(
+            "    cannot run `{}` under a pty: Unable to spawn ",
+            stub.display()
+        )),
+        "{}",
+        outcome.stdout
+    );
+}
+
+#[test]
 fn a_circuit_info_write_failure_exits_two() {
     let workspace = Workspace::new("compiler");
     std::fs::create_dir_all(workspace.path().join("artifacts/Alpha/circuit-info.json"))

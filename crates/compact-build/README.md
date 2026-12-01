@@ -83,7 +83,7 @@ Output:
 | Variable | Effect |
 |---|---|
 | `SKIP_ZK` | Exactly `true` adds `--skip-zk`. Any other value is ignored. |
-| `COMPACT_BUILD_COMPACT_BIN` | The `compact` executable. Default `compact`. Empty counts as unset. |
+| `COMPACT_BUILD_COMPACT_BIN` | The `compact` executable. Default `compact`. Empty counts as unset. A relative path holding `/` resolves against the cwd. |
 | `COMPACT_MOCK_BINARY` | Spawn this `compact-mock` for the mock build instead of running it in process. Empty counts as unset. |
 | `COMPACT_MOCK_COMPACT_BIN` | The `compact` executable of the in-process mock build. Default `COMPACT_BUILD_COMPACT_BIN`. An empty value is kept, as `compact-mock` keeps it. |
 | `NO_COLOR` | Set and non-empty: no colour. |

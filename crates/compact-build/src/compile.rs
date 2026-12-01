@@ -1,7 +1,8 @@
 //! One `compact compile` per discovered file, each under a pty.
 
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use compact_toolchain::circuit_info::{self, Circuit, CircuitInfo};
@@ -12,7 +13,7 @@ use compact_toolchain::transcript;
 use crate::args::CompilerOptions;
 use crate::discover::{Source, discover};
 use crate::display::clean_for_display;
-use crate::error::{CompileCause, CompileError};
+use crate::error::{CompileCause, CompileError, chain};
 use crate::node_path;
 use crate::ui::{Tone, Ui};
 use crate::validate::{EnvInfo, validate};
@@ -25,9 +26,15 @@ pub struct Compiler {
 }
 
 impl Compiler {
-    /// Every relative path in `options` resolves against `cwd`.
+    /// Every relative path in `options` resolves against `cwd`. So does a relative `binary`
+    /// holding `/`, once, so the version calls and every compile run the same file.
     #[must_use]
     pub fn new(options: CompilerOptions, binary: OsString, cwd: PathBuf) -> Self {
+        let binary = if binary.as_bytes().contains(&b'/') && Path::new(&binary).is_relative() {
+            cwd.join(binary).into_os_string()
+        } else {
+            binary
+        };
         Self {
             options,
             binary,
@@ -145,6 +152,7 @@ impl Compiler {
             Ok(finished) => finished,
             Err(error) => {
                 ui.fail(&format!("[COMPILE] {step} Failed {file}"), Tone::Red);
+                ui.block(&chain(&error), Tone::Red);
                 return Err(CompileError::Compilation {
                     file: file.to_owned(),
                     cause: CompileCause::CannotRun(error),
