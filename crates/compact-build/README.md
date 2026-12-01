@@ -120,9 +120,10 @@ Output:
 3. A missing `--dir` exits 2. A missing `--src` without `--dir` is reported on stderr,
    then warns and exits 0.
 4. Discovery walks the search directory in name byte order, a subdirectory at its
-   position. It skips symlinks. An unreadable directory or a non-UTF-8 name is reported
-   and skipped.
-5. One compile per file, in that order. The first failure stops the run.
+   position. It skips symlinks. An unreadable directory, or one whose name is not UTF-8,
+   is reported and skipped.
+5. One compile per file, in that order. The first failure stops the run. A file whose
+   name is not UTF-8 fails with exit 1 when its turn comes, without a compiler call.
 
 ## Globs
 

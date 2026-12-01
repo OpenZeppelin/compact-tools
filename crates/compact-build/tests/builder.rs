@@ -1311,6 +1311,42 @@ fn a_missing_src_is_reported_and_the_build_exits_zero() {
 }
 
 #[test]
+fn the_dist_copy_keeps_non_utf8_names_byte_for_byte() {
+    let raw = |bytes: &[u8]| OsStr::from_bytes(bytes).to_owned();
+    for (hierarchical, source, copied) in [
+        (false, raw(b"src/N\xff.compact"), raw(b"dist/N\xff.compact")),
+        (
+            false,
+            raw(b"src/d\xff/Sub.compact"),
+            raw(b"dist/Sub.compact"),
+        ),
+        (
+            true,
+            raw(b"src/d\xff/Sub.compact"),
+            raw(b"dist/d\xff/Sub.compact"),
+        ),
+    ] {
+        let workspace = Workspace::new(CASE);
+        let contracts = workspace.path().join(CWD);
+        std::fs::create_dir_all(contracts.join(&source).parent().expect("a parent")).expect("dirs");
+        std::fs::write(contracts.join(&source), "raw\n").expect("the source is written");
+        let mut args = vec!["--skip-zk", "--dir", "token"];
+        if hierarchical {
+            args.push("--hierarchical");
+        }
+
+        let outcome = run(&workspace, &args);
+
+        assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+        assert_eq!(
+            std::fs::read(contracts.join(&copied)).ok(),
+            Some(b"raw\n".to_vec()),
+            "{copied:?}"
+        );
+    }
+}
+
+#[test]
 fn an_empty_src_ships_nothing_from_the_cwd() {
     let workspace = Workspace::new(CASE);
     workspace.write("contracts/Root.compact", "root\n");

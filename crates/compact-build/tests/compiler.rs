@@ -947,27 +947,40 @@ fn an_unreadable_subdirectory_is_reported_and_the_run_exits_zero() {
 }
 
 #[test]
-fn a_non_utf8_file_name_is_reported_and_skipped() {
+fn a_non_utf8_file_name_fails_the_compile_when_its_turn_comes() {
     let workspace = Workspace::empty();
     workspace.write("src/Alpha.compact", "");
+    workspace.write("src/Zeta.compact", "");
     std::fs::write(
         workspace
             .path()
             .join("src")
-            .join(OsStr::from_bytes(b"\xff.compact")),
+            .join(OsStr::from_bytes(b"N\xff.compact")),
         "",
     )
     .expect("the file is written");
 
     let outcome = workspace.command(BIN).run();
 
-    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(outcome.code, 1, "{}", outcome.transcript());
     assert!(
-        outcome.stderr.contains(
-            "ℹ [COMPILE] Compact toolchain: 0.26.0\nError accessing src/\u{fffd}.compact: the file name is not valid UTF-8\n"
+        outcome.stderr.ends_with(
+            "ℹ [COMPILE] Found 3 .compact file(s) to compile\n\
+             - [COMPILE] [1/3] Compiling Alpha.compact\n\
+             ✔ [COMPILE] [1/3] Compiled Alpha.compact\n\
+             - [COMPILE] [2/3] Compiling N\u{fffd}.compact\n\
+             ✖ [COMPILE] [2/3] Failed N\u{fffd}.compact\n\
+             ✖ [COMPILE] Compilation failed for file: N\u{fffd}.compact\n"
         ),
         "{}",
         outcome.stderr
+    );
+    assert!(
+        outcome
+            .stdout
+            .ends_with("    the file name is not valid UTF-8\n"),
+        "{}",
+        outcome.stdout
     );
     assert_eq!(
         compile_calls(&outcome),

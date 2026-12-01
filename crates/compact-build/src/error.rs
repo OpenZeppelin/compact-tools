@@ -31,6 +31,9 @@ pub enum CompileCause {
     Exited { code: Option<i32> },
     #[error("{0}")]
     CannotRun(#[source] PtyError),
+    /// The compiler is never called for such a file.
+    #[error("the file name is not valid UTF-8")]
+    NotUtf8,
 }
 
 /// Why a compile run stopped. Only a compile that ran and failed exits 1.
@@ -94,7 +97,7 @@ impl ExitCode for CompileError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::Compilation {
-                cause: CompileCause::Exited { .. },
+                cause: CompileCause::Exited { .. } | CompileCause::NotUtf8,
                 ..
             } => EXIT_FAILED,
             Self::Compilation {
@@ -190,6 +193,7 @@ mod tests {
                 compilation(CompileCause::CannotRun(pty_error())),
                 EXIT_ERROR,
             ),
+            (compilation(CompileCause::NotUtf8), EXIT_FAILED),
             (CompileError::CliNotFound, EXIT_ERROR),
             (
                 CompileError::VersionCall {

@@ -10,7 +10,7 @@ use compact_toolchain::pty;
 use compact_toolchain::transcript;
 
 use crate::args::CompilerOptions;
-use crate::discover::discover;
+use crate::discover::{Source, discover};
 use crate::display::clean_for_display;
 use crate::error::{CompileCause, CompileError};
 use crate::node_path;
@@ -112,9 +112,21 @@ impl Compiler {
             ),
             Tone::Blue,
         );
-        for (index, file) in files.iter().enumerate() {
+        for (index, source) in files.iter().enumerate() {
             let step = format!("[{}/{}]", index + 1, files.len());
-            self.compile_file(file, &step, ui)?;
+            match source {
+                Source::File(file) => self.compile_file(file, &step, ui)?,
+                Source::NotUtf8(file) => {
+                    ui.start(&format!("[COMPILE] {step} Compiling {file}"), Tone::Blue);
+                    ui.fail(&format!("[COMPILE] {step} Failed {file}"), Tone::Red);
+                    let cause = CompileCause::NotUtf8;
+                    ui.block(&cause.to_string(), Tone::Red);
+                    return Err(CompileError::Compilation {
+                        file: file.clone(),
+                        cause,
+                    });
+                }
+            }
         }
         Ok(())
     }

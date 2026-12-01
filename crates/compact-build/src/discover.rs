@@ -10,12 +10,32 @@ use crate::ui::{Tone, Ui};
 
 const EXTENSION: &str = ".compact";
 
-/// The files to compile under `search_dir`, each relative to `src`.
+/// A file to compile, relative to `src`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    File(String),
+    /// A name that is not UTF-8, shown lossily. Its compile fails, as Node's lossy path
+    /// named no file.
+    NotUtf8(String),
+}
+
+impl Source {
+    /// The path as printed.
+    #[must_use]
+    pub fn shown(&self) -> &str {
+        match self {
+            Self::File(file) | Self::NotUtf8(file) => file,
+        }
+    }
+}
+
+/// The files to compile under `search_dir`.
 ///
 /// Sorted by name bytes per directory so runs repeat; a subdirectory's files sit at its
 /// position. Symlinks are skipped. A file is kept when it matches some `only` glob (or
-/// `only` is empty) and no `exclude` glob. An unreadable directory or entry is reported on
-/// stderr and skipped; it never fails the run.
+/// `only` is empty) and no `exclude` glob, matched on its lossy name. An unreadable
+/// directory or entry, or a directory whose name is not UTF-8, is reported on stderr and
+/// skipped; it never fails the run.
 #[must_use]
 pub fn discover(
     search_dir: &str,
@@ -24,7 +44,7 @@ pub fn discover(
     only: &[String],
     cwd: &Path,
     ui: &mut Ui<'_>,
-) -> Vec<String> {
+) -> Vec<Source> {
     let walk = Walk {
         src,
         exclude,
@@ -44,7 +64,7 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn dir(&self, dir: &str, ui: &mut Ui<'_>, found: &mut Vec<String>) {
+    fn dir(&self, dir: &str, ui: &mut Ui<'_>, found: &mut Vec<Source>) {
         let listing = match fs::read_dir(node_path::fs_path(self.cwd, dir)) {
             Ok(listing) => listing,
             Err(error) => {
@@ -65,13 +85,7 @@ impl Walk<'_> {
             let raw_name = entry.file_name();
             let lossy = raw_name.to_string_lossy();
             let full = node_path::join(&[dir, &lossy]);
-            let Some(name) = raw_name.to_str() else {
-                ui.eprint(
-                    &format!("Error accessing {full}: the file name is not valid UTF-8"),
-                    Tone::Plain,
-                );
-                continue;
-            };
+            let utf8 = raw_name.to_str().is_some();
             let file_type = match entry.file_type() {
                 Ok(file_type) => file_type,
                 Err(error) => {
@@ -79,11 +93,22 @@ impl Walk<'_> {
                     continue;
                 }
             };
-            if file_type.is_dir() {
+            if file_type.is_dir() && !utf8 {
+                ui.eprint(
+                    &format!("Error accessing {full}: the file name is not valid UTF-8"),
+                    Tone::Plain,
+                );
+            } else if file_type.is_dir() {
                 self.dir(&full, ui, found);
-            } else if file_type.is_file() && full.ends_with(EXTENSION) && self.keeps(&full, name) {
+            } else if file_type.is_file() && full.ends_with(EXTENSION) && self.keeps(&full, &lossy)
+            {
                 let cwd = self.cwd.to_string_lossy();
-                found.push(node_path::relative(self.src, &full, &cwd));
+                let file = node_path::relative(self.src, &full, &cwd);
+                found.push(if utf8 {
+                    Source::File(file)
+                } else {
+                    Source::NotUtf8(file)
+                });
             }
         }
     }
@@ -96,8 +121,9 @@ impl Walk<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::discover;
+    use super::{Source, discover};
     use crate::ui::Ui;
+    use std::ffi::OsStr;
     use std::fs;
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
@@ -108,7 +134,12 @@ mod tests {
         fs::write(path, "").expect("the file is written");
     }
 
-    fn found(root: &Path, search: &str, exclude: &[&str], only: &[&str]) -> (Vec<String>, String) {
+    fn sources(
+        root: &Path,
+        search: &str,
+        exclude: &[&str],
+        only: &[&str],
+    ) -> (Vec<Source>, String) {
         let exclude: Vec<String> = exclude.iter().map(|&glob| glob.to_owned()).collect();
         let only: Vec<String> = only.iter().map(|&glob| glob.to_owned()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -117,6 +148,12 @@ mod tests {
             discover(search, "src", &exclude, &only, root, &mut ui)
         };
         (files, String::from_utf8(err).expect("UTF-8"))
+    }
+
+    fn found(root: &Path, search: &str, exclude: &[&str], only: &[&str]) -> (Vec<String>, String) {
+        let (files, err) = sources(root, search, exclude, only);
+        let shown = files.iter().map(|file| file.shown().to_owned()).collect();
+        (shown, err)
     }
 
     #[test]
@@ -234,18 +271,26 @@ mod tests {
     }
 
     #[test]
-    fn a_non_utf8_file_name_is_reported_and_skipped() {
+    fn a_non_utf8_file_is_kept_by_its_lossy_name_and_a_non_utf8_dir_is_reported() {
         let root = tempfile::tempdir().expect("a temporary directory");
         touch(root.path(), "src/A.compact");
-        let name = std::ffi::OsStr::from_bytes(b"\xff.compact");
-        fs::write(root.path().join("src").join(name), "").expect("the file is written");
+        let src = root.path().join("src");
+        fs::write(src.join(OsStr::from_bytes(b"\xff.compact")), "").expect("written");
+        fs::write(src.join(OsStr::from_bytes(b"X\xff.compact")), "").expect("written");
+        fs::create_dir(src.join(OsStr::from_bytes(b"d\xff"))).expect("a directory");
 
-        let (files, err) = found(root.path(), "src", &[], &[]);
+        let (files, err) = sources(root.path(), "src", &["X*"], &[]);
 
-        assert_eq!(files, ["A.compact"]);
+        assert_eq!(
+            files,
+            [
+                Source::File("A.compact".to_owned()),
+                Source::NotUtf8("\u{fffd}.compact".to_owned()),
+            ]
+        );
         assert_eq!(
             err,
-            "Error accessing src/\u{fffd}.compact: the file name is not valid UTF-8\n"
+            "Error accessing src/d\u{fffd}: the file name is not valid UTF-8\n"
         );
     }
 }

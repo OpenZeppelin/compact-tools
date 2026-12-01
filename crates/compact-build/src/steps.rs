@@ -5,8 +5,10 @@
 //! a `..` rel is refused. No walk follows a symlink, the walk root included, and nothing
 //! is deleted through one.
 
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -237,23 +239,25 @@ pub fn copy_compact_hierarchical(
     filters: &CopyFilters,
 ) -> Result<StepOutput, StepError> {
     let prefix = format!("{src}/");
-    let selected: Vec<(SelectedFile, String)> = select_compact(cwd, src, filters)
+    let selected: Vec<(SelectedFile, PathBuf)> = select_compact(cwd, src, filters)
         .into_iter()
         .map(|file| {
-            let rel = file
-                .find_text
-                .strip_prefix(&prefix)
-                .unwrap_or(&file.find_text);
-            let rel = rel.trim_start_matches('/').to_owned();
+            let text = file.find_text.as_bytes();
+            let mut rel = text.strip_prefix(prefix.as_bytes()).unwrap_or(text);
+            while let Some(rest) = rel.strip_prefix(b"/") {
+                rel = rest;
+            }
+            let rel = PathBuf::from(OsStr::from_bytes(rel));
             (file, rel)
         })
         .collect();
-    if let Some((_, rel)) = selected.iter().find(|(_, rel)| {
-        Path::new(rel)
-            .components()
-            .any(|part| part == Component::ParentDir)
-    }) {
-        return Err(StepError::Escape { path: rel.clone() });
+    if let Some((_, rel)) = selected
+        .iter()
+        .find(|(_, rel)| rel.components().any(|part| part == Component::ParentDir))
+    {
+        return Err(StepError::Escape {
+            path: rel.to_string_lossy().into_owned(),
+        });
     }
     let dist = cwd.join(DIST);
     let mut last = Ok(());
@@ -286,26 +290,27 @@ pub fn copy_extra(cwd: &Path, paths: &[String]) -> StepOutput {
     StepOutput::default()
 }
 
-/// A `.compact` file the dist copy selected.
+/// A `.compact` file the dist copy selected. Names are bytes, as `find` and `cp` saw them.
 struct SelectedFile {
     path: PathBuf,
-    name: String,
+    name: OsString,
     /// The path as `find <src>` prints it, `<src>` as typed.
-    find_text: String,
+    find_text: OsString,
 }
 
-/// Regular `*.compact` files under `<src>`, sorted pre-order, that pass `filters`. Walk
-/// errors are skipped, as `find` reports them and goes on.
+/// Regular `*.compact` files under `<src>`, sorted pre-order, that pass `filters`. The
+/// globs match the lossy text of a name that is not UTF-8. Walk errors are skipped, as
+/// `find` reports them and goes on.
 fn select_compact(cwd: &Path, src: &str, filters: &CopyFilters) -> Vec<SelectedFile> {
     let root = node_path::fs_path(cwd, src);
-    let separator = if src.ends_with('/') { "" } else { "/" };
+    let separator: &[u8] = if src.ends_with('/') { b"" } else { b"/" };
     walk(&root)
         .into_iter()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_file())
         .filter_map(|entry| {
-            let name = entry.file_name().to_str()?.to_owned();
-            if !name.ends_with(".compact") {
+            let name = entry.file_name().to_owned();
+            if !name.as_bytes().ends_with(b".compact") {
                 return None;
             }
             let rel = entry
@@ -313,20 +318,23 @@ fn select_compact(cwd: &Path, src: &str, filters: &CopyFilters) -> Vec<SelectedF
                 .strip_prefix(&root)
                 .ok()?
                 .components()
-                .map(|part| part.as_os_str().to_str())
-                .collect::<Option<Vec<_>>>()?
-                .join("/");
+                .map(|part| part.as_os_str().as_bytes())
+                .collect::<Vec<_>>()
+                .join(&b'/');
             // A `--src` that is itself a file is the walk's only entry; find prints it bare.
-            let find_text = if rel.is_empty() {
-                src.to_owned()
-            } else {
-                format!("{src}{separator}{rel}")
-            };
-            filters.selects(&find_text, &name).then(|| SelectedFile {
-                path: entry.into_path(),
-                name,
-                find_text,
-            })
+            let mut find_text = src.as_bytes().to_vec();
+            if !rel.is_empty() {
+                find_text.extend_from_slice(separator);
+                find_text.extend_from_slice(&rel);
+            }
+            let find_text = OsString::from_vec(find_text);
+            filters
+                .selects(&find_text.to_string_lossy(), &name.to_string_lossy())
+                .then(|| SelectedFile {
+                    path: entry.into_path(),
+                    name,
+                    find_text,
+                })
         })
         .collect()
 }
@@ -340,7 +348,7 @@ fn walk(root: &Path) -> WalkDir {
 }
 
 /// The names in `directory`, sorted, read in full before anything is written.
-fn listing(directory: &Path) -> io::Result<Vec<std::ffi::OsString>> {
+fn listing(directory: &Path) -> io::Result<Vec<OsString>> {
     let mut names = fs::read_dir(directory)?
         .map(|entry| entry.map(|entry| entry.file_name()))
         .collect::<io::Result<Vec<_>>>()?;
