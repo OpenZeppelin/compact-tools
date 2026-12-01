@@ -233,7 +233,8 @@ impl Issue {
                 }
             }
             Self::CommentOverrun { .. } => {
-                "parse error: the parser does not support a `**/`-style comment closer yet"
+                "parse error: the parser does not end a block comment at a `*/` after an even \
+                 run of `*`"
                     .to_owned()
             }
             Self::MissingDoc { subject, .. } => format!("{subject} has no doc comment"),
@@ -293,7 +294,7 @@ impl Issue {
                 "Fix the syntax error; the doc rules are skipped for this file.".to_owned()
             }
             Self::CommentOverrun { .. } => {
-                "Close the comment with `*/`; the doc rules are skipped for this file.".to_owned()
+                "Put a space before the `*/`; the doc rules are skipped for this file.".to_owned()
             }
             Self::MissingDoc { .. } => {
                 "Add a doc comment above it, or run compact-lint fix.".to_owned()
@@ -1223,7 +1224,7 @@ mod tests {
         assert_eq!(
             reported(source, &Config::default()),
             [
-                "1:8 parse Parse error: the parser does not support a `**/`-style comment closer yet."
+                "1:8 parse Parse error: the parser does not end a block comment at a `*/` after an even run of `*`."
             ]
         );
     }
@@ -1236,7 +1237,7 @@ mod tests {
         assert_eq!(
             reported(source, &Config::default()),
             [
-                "2:10 parse Parse error: the parser does not support a `**/`-style comment closer yet."
+                "2:10 parse Parse error: the parser does not end a block comment at a `*/` after an even run of `*`."
             ]
         );
     }

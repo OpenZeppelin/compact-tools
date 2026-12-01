@@ -95,7 +95,8 @@ impl Session {
         })
     }
 
-    /// The findings `check` reports for `source`, without `--strict`. Findings at
+    /// The findings `check` reports for `source`, without `--strict` and without
+    /// `format` and `mock-coverage`, which need the files on disk. Findings at
     /// `Level::Off` are dropped; `parse` findings are kept, for the caller to decide.
     /// # Errors
     /// Returns an error when tree-sitter produces no tree for `source`.

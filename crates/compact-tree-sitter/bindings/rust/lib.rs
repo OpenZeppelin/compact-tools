@@ -50,8 +50,8 @@ pub mod kinds {
     pub const GENERIC_PARAM: &str = "generic_param";
     pub const TYPE_VARIABLE: &str = "tvar_name";
     pub const GENERIC_ARGS: &str = "gargs";
-    /// A circuit or constructor body; statements below it are the only place
-    /// recovery puts body defects.
+    /// A circuit or constructor body; where recovery keeps the block, a body defect
+    /// sits below it.
     pub const BLOCK: &str = "block";
     /// Line and block comments, doc comments included; see [`is_doc_comment_text`].
     pub const COMMENT: &str = "comment";

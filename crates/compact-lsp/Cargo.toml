@@ -45,7 +45,7 @@ tempfile.workspace = true
 # TOML parsing for data-driven registries
 toml.workspace = true
 
-# Our diagnostic engine crate (version is required for `cargo publish`)
+# Our diagnostic engine crate
 compact-analyzer = { path = "../compact-analyzer", version = "0.6.1" }
 
 # Doc-comment lint diagnostics and fixes, without the CLI feature

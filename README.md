@@ -128,4 +128,5 @@ Before opening a PR, please read `CODE_OF_CONDUCT.md`. Use the root scripts to b
 
 ## License
 
-MIT
+MIT, except `crates/compact-tree-sitter` (Apache-2.0) and `crates/compact-analyzer` and
+`crates/compact-lsp` (`MIT AND Apache-2.0`). Each of those crates ships its license texts.

@@ -128,8 +128,9 @@ Lint is off for a document when:
 | `data` | `{ "rule": "<id>", "version": <document version> }` |
 
 - A `parse` finding on an `ERROR` or `MISSING` node is left to `compact-syntax`.
-- A block comment closed by `**/` is published as `compact-lint` with code `parse`. The
-  syntax layer does not see it (see [Known limitations](#known-limitations)).
+- A block comment whose first `*/` follows an even run of `*` is published as
+  `compact-lint` with code `parse`, at that closer. The syntax layer has no message for
+  it (see [Known limitations](#known-limitations)).
 
 ### Code actions
 
@@ -140,7 +141,7 @@ Lint is off for a document when:
 | `source.compact-lint.fixAllWithPlaceholders` | `Fix all compact-lint problems, inserting placeholders` | what `compact-lint fix` writes, `[lint.fix] placeholder` included |
 
 - A quick fix is offered for each `compact-lint` diagnostic the client sends back in the
-  request that matches a fixable finding by code and range.
+  request that matches a fixable finding by code, range and message.
 - `only: ["source"]` or `["source.fixAll"]` returns the safe fix-all alone, so a
   fix-on-save setting never writes placeholders. The placeholder fix-all needs
   `only: ["source.compact-lint"]`, its own kind, or no `only`.
@@ -229,13 +230,17 @@ COMPACT_LSP_REQUIRE_COMPILER=1 COMPACT_LSP_REQUIRE_FORMATTER=1 COMPACT_LSP_EXPEC
 grep '^skipping' lsp-$v.log   # expect no output
 ```
 
+The tests that expect no lint need no ancestor of the system temp directory to hold a
+`compact.toml` with a `[lint]` table.
+
 Fixture layout: [`tests/fixtures/README.md`](tests/fixtures/README.md).
 
 ## Known limitations
 
-- A block comment closed by an even run of stars before the slash (`**/`) runs on to the
-  next `*/` in the vendored grammar, swallowing the code between them. `compactc` accepts
-  the file. `compact-lint` and `compact-mock` report a parse error. Close with `*/`.
+- A block comment whose first `*/` follows an even run of `*` after the opener (`**/`,
+  `/***/`) runs on to a later `*/` in the vendored grammar, swallowing the code between,
+  or is an `ERROR` without one. `compactc` ends it at the first `*/`. `compact-lint` and
+  `compact-mock` report a parse error at that closer. `/** a ***/` and `/****/` parse.
 - The grammar parses a cast to a generic type, `x as Amount<64>`, as `(x as Amount) < 64`.
   `compact-syntax` reports `unexpected '>'` there, and `compactc` accepts the file. Telling
   it from a real `<` typo needs type information the parser lacks, so the error stays.

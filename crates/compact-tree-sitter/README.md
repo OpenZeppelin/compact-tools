@@ -25,8 +25,11 @@ smart-contract language (Midnight), with Rust bindings. `compact-lint`,
 
 Known upstream defects:
 
-- A block comment closed by `**/` runs on to the next `*/`, swallowing the code
-  between them.
+- A block comment ends only at a `*/` preceded by an odd run of `*` after the
+  opener. Where the first `*/` follows an even run (`**/`, `/***/`, an odd-length
+  banner such as `/*****/`), the comment runs on to a later closer, swallowing the
+  code between, or is an `ERROR` without one. compactc ends it at the first `*/`.
+  `/** a ***/` and `/****/` parse.
 - A cast to a generic type, `x as Amount<64>`, parses as `(x as Amount) < 64`
   and the `>` is an `ERROR`. compactc accepts it.
 

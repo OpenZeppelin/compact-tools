@@ -30,7 +30,7 @@ directory (`common::copy_lint_case`), so a rewrite never touches the fixture.
 | `undocumented/` | An undocumented ledger behind non-ASCII text, a forbidden `@return`, `[lint.fix] placeholder`; `excluded/` (listed in `exclude`) and `Mock.fragment.compact`, both never linted |
 | `no-lint-table/` | A `compact.toml` with the deployer's tables only: lint is off |
 | `malformed/` | A `[lint]` table that does not load: one warning, lint is off |
-| `overrun/` | A block comment closed by `**/`, published as `parse` |
+| `overrun/` | A block comment whose first `*/` follows `**`, published as `parse` |
 
 Declarations carry a `lint` prefix (`lintTotal`, `lintDouble`): the workspace scan indexes
 these files, so a name shared with another fixture would collide.
