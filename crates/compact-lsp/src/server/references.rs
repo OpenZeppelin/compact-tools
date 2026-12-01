@@ -85,8 +85,14 @@ impl CompactLanguageServer {
                 .collect();
         }
 
+        let sources = self.workspace_sources(&target.name);
+        let defining_content = sources
+            .iter()
+            .find(|(file_uri, _)| same_file(file_uri, &target.defining_uri))
+            .map(|(_, text)| text.clone())
+            .unwrap_or_default();
         let mut occurrences = Vec::new();
-        for (file_uri, file_content) in self.workspace_sources(&target.name) {
+        for (file_uri, file_content) in sources {
             if same_file(&file_uri, &target.defining_uri) {
                 for reference in find(&file_content, &target.name) {
                     occurrences.push(Occurrence {
@@ -108,7 +114,16 @@ impl CompactLanguageServer {
                 let prefix = search_name
                     .strip_suffix(target.name.as_str())
                     .map(str::to_string);
-                for reference in find(&file_content, &search_name) {
+                let refs = {
+                    let mut parser = self.parser_engine.lock().unwrap();
+                    parser.find_imported_references(
+                        &file_content,
+                        &search_name,
+                        &defining_content,
+                        &target.name,
+                    )
+                };
+                for reference in refs {
                     if reference.is_definition {
                         continue;
                     }

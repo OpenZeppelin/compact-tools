@@ -15,6 +15,39 @@ impl ParserEngine {
     ///
     /// Returns both definition sites and usage sites.
     pub fn find_references(&mut self, source: &str, symbol_name: &str) -> Vec<ReferenceLocation> {
+        self.find_references_with(source, symbol_name, SymbolKinds::default())
+    }
+
+    /// Like [`Self::find_references`] for a file that imports the symbol:
+    /// `symbol_name` is its spelling here, and `declared_name` in
+    /// `defining_source` decides whether it is a type or a ledger field.
+    pub fn find_imported_references(
+        &mut self,
+        source: &str,
+        symbol_name: &str,
+        defining_source: &str,
+        declared_name: &str,
+    ) -> Vec<ReferenceLocation> {
+        let declared = match self.parse(defining_source) {
+            Some(tree) => {
+                let root = tree.root_node();
+                let bytes = defining_source.as_bytes();
+                SymbolKinds {
+                    is_type: self.declares_type(root, bytes, declared_name),
+                    is_ledger: self.declares_ledger(root, bytes, declared_name),
+                }
+            }
+            None => SymbolKinds::default(),
+        };
+        self.find_references_with(source, symbol_name, declared)
+    }
+
+    fn find_references_with(
+        &mut self,
+        source: &str,
+        symbol_name: &str,
+        declared: SymbolKinds,
+    ) -> Vec<ReferenceLocation> {
         let tree = match self.parse(source) {
             Some(t) => t,
             None => return vec![],
@@ -22,12 +55,12 @@ impl ParserEngine {
 
         let root = tree.root_node();
         let source_bytes = source.as_bytes();
-        // A name declared as a type in this file can also be the base of a
-        // member access (`EnumName.variant`, `StructName.field`); a same-named
-        // variable must not be touched, so gate that case on the declaration.
+        // A name declared as a type can also be the base of a member access
+        // (`EnumName.variant`, `StructName.field`); a same-named variable must
+        // not be touched, so gate that case on the declaration.
         let kinds = SymbolKinds {
-            is_type: self.declares_type(root, source_bytes, symbol_name),
-            is_ledger: self.declares_ledger(root, source_bytes, symbol_name),
+            is_type: declared.is_type || self.declares_type(root, source_bytes, symbol_name),
+            is_ledger: declared.is_ledger || self.declares_ledger(root, source_bytes, symbol_name),
         };
 
         let mut refs = Vec::new();

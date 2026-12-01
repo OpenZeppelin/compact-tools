@@ -244,3 +244,22 @@ fn test_rename_from_prefixed_importer_keeps_the_prefix() {
         "a new name without the import prefix is rejected: {response}"
     );
 }
+
+#[test]
+fn test_type_rename_reaches_prefixed_member_access_bases() {
+    let phase = "export enum Phase { day, night }\n";
+    let caller = "import \"./phase\" prefix P_;\n\ncircuit f(p: P_Phase): Boolean {\n    return p == P_Phase.day;\n}\n";
+    let mut ws = Workspace::new(&[("phase.compact", phase), ("caller.compact", caller)]);
+    ws.open("phase.compact");
+    ws.open("caller.compact");
+
+    let response = ws.rename("phase.compact", nth(phase, "Phase", 0), "Status");
+    let expected = BTreeMap::from([
+        ("phase.compact".to_string(), vec![edit(0, 12, "Status")]),
+        (
+            "caller.compact".to_string(),
+            vec![edit(2, 13, "P_Status"), edit(3, 16, "P_Status")],
+        ),
+    ]);
+    assert_eq!(edits(&response), expected, "{response}");
+}
