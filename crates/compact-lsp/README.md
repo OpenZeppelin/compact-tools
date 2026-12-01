@@ -236,6 +236,9 @@ Fixture layout: [`tests/fixtures/README.md`](tests/fixtures/README.md).
 - A block comment closed by an even run of stars before the slash (`**/`) runs on to the
   next `*/` in the vendored grammar, swallowing the code between them. `compactc` accepts
   the file. `compact-lint` and `compact-mock` report a parse error. Close with `*/`.
+- The grammar parses a cast to a generic type, `x as Amount<64>`, as `(x as Amount) < 64`.
+  `compact-syntax` reports `unexpected '>'` there, and `compactc` accepts the file. Telling
+  it from a real `<` typo needs type information the parser lacks, so the error stays.
 - The grammar has no doc-comment node. A doc comment is a `comment` classified by its text
   in Rust.
 - The standard-library registry records one signature per name per language range.
