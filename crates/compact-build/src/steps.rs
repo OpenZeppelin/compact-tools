@@ -153,8 +153,8 @@ pub fn compile_typescript(cwd: &Path) -> Result<StepOutput, StepError> {
 /// Copies every top-level entry of `<src>/artifacts` not starting with `.` into
 /// `dist/artifacts`, and never fails.
 ///
-/// Recreates symlinks and skips special files; reads each directory before writing, so a
-/// destination inside the source terminates.
+/// Recreates symlinks and skips special files. A source directory that is
+/// `dist/artifacts` itself is skipped, as `cp -R` refuses to copy a directory into itself.
 #[must_use]
 pub fn copy_artifacts(cwd: &Path, src: &str) -> StepOutput {
     let source = cwd.join(src).join("artifacts");
@@ -166,11 +166,18 @@ pub fn copy_artifacts(cwd: &Path, src: &str) -> StepOutput {
     };
     let destination = cwd.join(DIST).join("artifacts");
     let _ = fs::create_dir_all(&destination);
+    let destination_id = fs::metadata(&destination)
+        .ok()
+        .map(|metadata| (metadata.dev(), metadata.ino()));
     for name in entries {
         if name.to_string_lossy().starts_with('.') {
             continue;
         }
-        let _ = copy_tree(&source.join(&name), &destination.join(&name));
+        let _ = copy_tree(
+            &source.join(&name),
+            &destination.join(&name),
+            destination_id,
+        );
     }
     StepOutput::default()
 }
@@ -342,8 +349,9 @@ fn listing(directory: &Path) -> io::Result<Vec<std::ffi::OsString>> {
 }
 
 /// `cp -Rf` of one entry: directories recurse, symlinks are recreated from their text,
-/// regular files are copied, special files are skipped.
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+/// regular files are copied, special files are skipped. The directory whose `(dev, ino)`
+/// is `skip`, the destination root, is never entered.
+fn copy_tree(from: &Path, to: &Path, skip: Option<(u64, u64)>) -> io::Result<()> {
     let metadata = fs::symlink_metadata(from)?;
     if metadata.is_symlink() {
         let target = fs::read_link(from)?;
@@ -353,10 +361,13 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         return std::os::unix::fs::symlink(target, to);
     }
     if metadata.is_dir() {
+        if skip == Some((metadata.dev(), metadata.ino())) {
+            return Ok(());
+        }
         let names = listing(from)?;
         fs::create_dir_all(to)?;
         for name in names {
-            let _ = copy_tree(&from.join(&name), &to.join(&name));
+            let _ = copy_tree(&from.join(&name), &to.join(&name), skip);
         }
         return Ok(());
     }

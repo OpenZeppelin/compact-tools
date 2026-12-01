@@ -894,6 +894,60 @@ fn copying_artifacts_terminates_when_dist_points_into_src_artifacts() {
 }
 
 #[test]
+fn copying_artifacts_never_copies_dist_into_itself() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/src/artifacts/A/Index.js", "i\n");
+    workspace.write("contracts/src/artifacts/A/zz.js", "z\n");
+    workspace.link("contracts/dist", "src/artifacts/A");
+    let before = workspace.snapshot();
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(!exists(
+        &workspace,
+        "contracts/src/artifacts/A/artifacts/A/artifacts"
+    ));
+    let after = workspace.snapshot();
+    assert_untouched_outside(
+        &before,
+        &after,
+        &["contracts/src/artifacts/A", "contracts/artifacts"],
+    );
+    let prefix = "contracts/src/artifacts/A/";
+    let written: Vec<&str> = after
+        .keys()
+        .filter_map(|path| path.strip_prefix(prefix))
+        .collect();
+    let mut expected = vec![
+        "Alpha.compact",
+        "Index.js",
+        "Zeta.compact",
+        "a",
+        "a/witnesses",
+        "a/witnesses/X.js",
+        "artifacts",
+        "artifacts/A",
+        "artifacts/A/Index.js",
+        "artifacts/A/a",
+        "artifacts/A/a/witnesses",
+        "artifacts/A/a/witnesses/X.js",
+        "artifacts/A/index.js",
+        "artifacts/A/witnesses",
+        "artifacts/A/witnesses/W.js",
+        "artifacts/A/zz.js",
+        "artifacts/Old",
+        "artifacts/Old/index.js",
+        "index.js",
+        "witnesses",
+        "witnesses/W.js",
+        "zz.js",
+    ];
+    expected.sort_unstable();
+    assert_eq!(written, expected);
+}
+
+#[test]
 fn a_missing_src_artifacts_still_creates_dist_artifacts() {
     let workspace = Workspace::new(CASE);
     workspace.write("contracts/lib/A.compact", "a\n");
