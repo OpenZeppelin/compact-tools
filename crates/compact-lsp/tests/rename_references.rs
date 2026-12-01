@@ -263,3 +263,18 @@ fn test_type_rename_reaches_prefixed_member_access_bases() {
     ]);
     assert_eq!(edits(&response), expected, "{response}");
 }
+
+#[test]
+fn test_rename_skips_files_that_do_not_import_the_declaration() {
+    let a = "export circuit check(): Boolean {\n    return true;\n}\n";
+    let b = "circuit check(): Boolean {\n    return true;\n}\n\ncircuit allow(): Boolean {\n    return false;\n}\n\nexport circuit run(): Boolean {\n    return check();\n}\n";
+    let mut ws = Workspace::new(&[("a.compact", a), ("b.compact", b)]);
+    ws.open("a.compact");
+
+    let response = ws.rename("a.compact", nth(a, "check", 0), "allow");
+    let expected = BTreeMap::from([("a.compact".to_string(), vec![edit(0, 15, "allow")])]);
+    assert_eq!(edits(&response), expected, "{response}");
+
+    let response = ws.references("a.compact", nth(a, "check", 0));
+    assert_eq!(locations(&response), [at("a.compact", 0, 15)], "{response}");
+}

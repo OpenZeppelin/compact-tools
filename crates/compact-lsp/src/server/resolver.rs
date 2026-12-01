@@ -446,7 +446,8 @@ impl CompactLanguageServer {
         self.resolve_contract_type(&scope_uri, &name)
     }
 
-    /// Get the symbol names to search for in a given file (handles import prefixes).
+    /// Spellings of `defining_file`'s `symbol_name` in `searching_file`, one per
+    /// import of that file. Empty when the file does not import it.
     pub(super) fn get_search_names_for_file(
         &self,
         searching_file: &str,
@@ -482,13 +483,8 @@ impl CompactLanguageServer {
             }
         }
 
-        if !names.contains(&symbol_name.to_string()) {
-            names.push(symbol_name.to_string());
-        }
-
-        // A selective import without a prefix contributes the element name and
-        // the (prefix-less) fallback, which are the same string; de-duplicate
-        // so references are not collected twice.
+        // Two imports of the same file can contribute the same spelling;
+        // de-duplicate so references are not collected twice.
         let mut unique = Vec::with_capacity(names.len());
         for name in names {
             if !unique.contains(&name) {
