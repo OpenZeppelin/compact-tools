@@ -70,11 +70,11 @@ pub const EXIT_ERROR: u8 = 2;
 
 /// The only source of the process exit code. Match every variant by name; a wildcard arm
 /// would hide a new error.
-pub trait ExitCode {
+pub trait ToExitCode {
     fn exit_code(&self) -> u8;
 }
 
-impl ExitCode for ArgsError {
+impl ToExitCode for ArgsError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::MissingValue(_) | Self::CopyMissingValue | Self::NotUtf8 { .. } => EXIT_ERROR,
@@ -82,7 +82,7 @@ impl ExitCode for ArgsError {
     }
 }
 
-impl ExitCode for BuilderError {
+impl ToExitCode for BuilderError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::Args(error) => error.exit_code(),
@@ -93,7 +93,7 @@ impl ExitCode for BuilderError {
     }
 }
 
-impl ExitCode for CompileError {
+impl ToExitCode for CompileError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::Compilation {
@@ -129,7 +129,7 @@ pub fn chain(error: &dyn std::error::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        BuilderError, CompileCause, CompileError, EXIT_ERROR, EXIT_FAILED, ExitCode, chain,
+        BuilderError, CompileCause, CompileError, EXIT_ERROR, EXIT_FAILED, ToExitCode, chain,
     };
     use crate::args::{ArgsError, ValueFlag};
     use crate::mock::TomlError;

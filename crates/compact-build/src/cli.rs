@@ -13,7 +13,7 @@ use crate::args::{
 use crate::builder::Builder;
 use crate::compile::Compiler;
 use crate::env::Env;
-use crate::error::{BuilderError, CompileError, ExitCode, chain};
+use crate::error::{BuilderError, CompileError, ToExitCode, chain};
 use crate::mock::{MockError, PrepareError, TomlError, builder_excludes, prepare_compile};
 use crate::ui::{Tone, Ui};
 
@@ -58,7 +58,7 @@ impl From<PrepareError> for CompilerFailure {
     }
 }
 
-impl ExitCode for CompilerFailure {
+impl ToExitCode for CompilerFailure {
     fn exit_code(&self) -> u8 {
         match self {
             Self::Args(error) => error.exit_code(),

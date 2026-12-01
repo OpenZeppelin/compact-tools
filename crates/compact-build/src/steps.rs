@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 use thiserror::Error;
 use walkdir::WalkDir;
 
-use crate::error::{EXIT_ERROR, EXIT_FAILED, ExitCode};
+use crate::error::{EXIT_ERROR, EXIT_FAILED, ToExitCode};
 use crate::fnmatch::fnmatch;
 use crate::node_path;
 
@@ -70,7 +70,7 @@ pub enum StepError {
     Escape { path: String },
 }
 
-impl ExitCode for StepError {
+impl ToExitCode for StepError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::TscFailed { .. } => EXIT_FAILED,

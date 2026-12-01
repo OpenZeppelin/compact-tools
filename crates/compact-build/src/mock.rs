@@ -15,7 +15,7 @@ use thiserror::Error;
 
 use crate::args::{self, ArgsError, CompilerOptions, NO_MOCKS_FLAG};
 use crate::env::Env;
-use crate::error::{EXIT_ERROR, EXIT_FAILED, ExitCode};
+use crate::error::{EXIT_ERROR, EXIT_FAILED, ToExitCode};
 use crate::ui::{Tone, Ui};
 
 /// Fragments are spliced into other sources and never compile alone.
@@ -55,13 +55,13 @@ pub enum PrepareError {
     Mock(#[from] MockError),
 }
 
-impl ExitCode for TomlError {
+impl ToExitCode for TomlError {
     fn exit_code(&self) -> u8 {
         EXIT_ERROR
     }
 }
 
-impl ExitCode for MockError {
+impl ToExitCode for MockError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::Exit { code } if *code == i32::from(mock_run::EXIT_COMPILE) => EXIT_FAILED,
@@ -70,7 +70,7 @@ impl ExitCode for MockError {
     }
 }
 
-impl ExitCode for PrepareError {
+impl ToExitCode for PrepareError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::Toml(error) => error.exit_code(),
@@ -317,7 +317,7 @@ mod tests {
     };
     use crate::args::{ArgsError, CompilerOptions, ValueFlag};
     use crate::env::Env;
-    use crate::error::ExitCode;
+    use crate::error::ToExitCode;
     use crate::ui::Ui;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
