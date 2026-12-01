@@ -3,8 +3,11 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{
-    LspClient, change_full, change_range, close, initialize, open, require_compiler, save,
+    LspClient, change_burst, change_full, change_range, close, initialize, open, require_compiler,
+    save, slow_compiler,
 };
 use serde_json::Value;
 
@@ -14,11 +17,22 @@ const SYNTAX_FIXED: &str =
     "import CompactStandardLibrary;\n\nexport circuit alpha(): Uint<64> {\n  return 1;\n}\n";
 const UNBOUND: &str =
     "import CompactStandardLibrary;\n\nexport circuit ok(): Uint<8> {\n  return noSuchSymbol;\n}\n";
+/// How long the slow compiler sleeps on a marked source.
+const SLOW_SECONDS: u64 = 3;
 const UNBOUND_FIXED: &str =
     "\nimport CompactStandardLibrary;\n\nexport circuit ok(): Uint<8> {\n  return 1;\n}\n";
 
 fn start_client(root: &std::path::Path) -> LspClient {
     let mut client = LspClient::start();
+    initialize(&mut client, &format!("file://{}", root.display()));
+    client
+}
+
+/// A client whose compiler sleeps `seconds` on a source containing `needle`.
+fn start_slow_client(root: &std::path::Path, needle: &str, seconds: u32) -> LspClient {
+    let compiler = slow_compiler(root, needle, seconds);
+    let compiler = compiler.to_str().expect("a UTF-8 temp path");
+    let mut client = LspClient::start_with_env(&[("COMPACT_COMPILER", compiler)]);
     initialize(&mut client, &format!("file://{}", root.display()));
     client
 }
@@ -156,14 +170,15 @@ fn test_reopen_after_close_during_save_publishes() {
     let path = temp.path().join("reopen.compact");
     std::fs::write(&path, SYNTAX_FIXED).expect("write fixture");
     let uri = format!("file://{}", path.display());
-    let mut client = start_client(temp.path());
+    let mut client = start_slow_client(temp.path(), "return 1;", SLOW_SECONDS as u32);
 
     open(&mut client, &uri, SYNTAX_FIXED);
     client.wait_for_publish_until(&uri, |_| true);
     change_full(&mut client, &uri, 3, SYNTAX_FIXED);
     client.wait_for_publish_until(&uri, |p| version(p) == Some(3));
 
-    // The save compiles for version 3 while the close lands.
+    // The save compiles for version 3 while the close and the reopen land, and its
+    // result arrives last.
     save(&mut client, &uri);
     close(&mut client, &uri);
     client.wait_for_publish_until(&uri, |p| version(p).is_none() && diagnostics(p).is_empty());
@@ -173,6 +188,46 @@ fn test_reopen_after_close_during_save_publishes() {
     assert!(
         !from_source(&reopened, "compact-syntax").is_empty(),
         "{reopened}"
+    );
+
+    let later = client.publishes_within(&uri, Duration::from_secs(SLOW_SECONDS + 2));
+    assert!(
+        later.iter().all(|p| version(p) == Some(1)),
+        "the closed version's result was published: {later:#?}"
+    );
+
+    client.shutdown();
+}
+
+#[test]
+fn test_change_burst_ends_on_the_last_text() {
+    if !require_compiler() {
+        return;
+    }
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let path = temp.path().join("burst.compact");
+    std::fs::write(&path, UNBOUND_FIXED).expect("write fixture");
+    let uri = format!("file://{}", path.display());
+    let mut client = start_client(temp.path());
+
+    open(&mut client, &uri, UNBOUND_FIXED);
+    client.wait_for_publish_until(&uri, |_| true);
+
+    let first = format!("{UNBOUND_FIXED}// edit 0\n");
+    let second = format!("{UNBOUND_FIXED}// edit 1\n");
+    change_burst(
+        &mut client,
+        &uri,
+        &[(2, &first), (3, &second), (4, UNBOUND), (5, UNBOUND_FIXED)],
+    );
+
+    let publishes = client.publishes_within(&uri, Duration::from_secs(6));
+    let last = publishes.last().expect("the burst publishes");
+    assert_eq!(version(last), Some(5), "{publishes:#?}");
+    assert!(
+        from_source(last, "compactc").is_empty(),
+        "a superseded text's compiler result won: {publishes:#?}"
     );
 
     client.shutdown();

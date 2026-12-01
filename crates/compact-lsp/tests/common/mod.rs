@@ -97,6 +97,19 @@ impl LspClient {
         self.send_raw(&body);
     }
 
+    /// Write every message's frame in one `write`, so the server reads them as one burst.
+    pub fn send_burst(&mut self, messages: &[Value]) {
+        let mut frames = String::new();
+        for message in messages {
+            let body = serde_json::to_string(message).unwrap();
+            frames.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
+        }
+        self.stdin
+            .write_all(frames.as_bytes())
+            .expect("write LSP messages");
+        self.stdin.flush().expect("flush LSP messages");
+    }
+
     /// Write an arbitrary body as an LSP frame (for malformed-JSON tests).
     pub fn send_raw(&mut self, body: &str) {
         write!(self.stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body)
@@ -259,6 +272,28 @@ impl LspClient {
                     }
                 }
                 Err(e) => panic!("timed out; received so far: {received:#?}: {e}"),
+            }
+        }
+    }
+
+    /// The `params` of every `publishDiagnostics` for `uri` that arrives within `window`.
+    pub fn publishes_within(&mut self, uri: &str, window: Duration) -> Vec<Value> {
+        let deadline = Instant::now() + window;
+        let mut publishes = Vec::new();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return publishes;
+            }
+            match self.rx.recv_timeout(remaining) {
+                Ok(value)
+                    if value.get("method") == Some(&json!("textDocument/publishDiagnostics"))
+                        && value.pointer("/params/uri").and_then(Value::as_str) == Some(uri) =>
+                {
+                    publishes.push(value.get("params").cloned().unwrap_or(Value::Null));
+                }
+                Ok(_) => continue,
+                Err(_) => return publishes,
             }
         }
     }
@@ -606,6 +641,45 @@ pub fn change_range(
 /// Send a full-document `didChange`.
 pub fn change_full(client: &mut LspClient, uri: &str, version: i32, text: &str) {
     change(client, uri, version, vec![json!({ "text": text })]);
+}
+
+/// Send one full-document `didChange` per `(version, text)`, all in one write.
+pub fn change_burst(client: &mut LspClient, uri: &str, edits: &[(i32, &str)]) {
+    let messages: Vec<Value> = edits
+        .iter()
+        .map(|(version, text)| {
+            json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": { "uri": uri, "version": version },
+                    "contentChanges": [{ "text": text }]
+                }
+            })
+        })
+        .collect();
+    client.send_burst(&messages);
+}
+
+/// A `COMPACT_COMPILER` script in `dir` that runs the detected compiler, first sleeping
+/// `seconds` when the source it compiles contains `needle`.
+pub fn slow_compiler(dir: &Path, needle: &str, seconds: u32) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    let engine = compact_analyzer::DiagnosticEngine::new();
+    let real = engine.compiler_path().expect("call after require_compiler");
+    assert!(
+        !needle.contains('\'') && !real.contains('\''),
+        "the script single-quotes both"
+    );
+    let script = format!(
+        "#!/bin/sh\nfor arg; do\n  case \"$arg\" in\n    *.compact) grep -qF -- '{needle}' \"$arg\" && sleep {seconds} ;;\n  esac\ndone\nexec '{real}' \"$@\"\n"
+    );
+    let path = dir.join("slow-compactc");
+    std::fs::write(&path, script).expect("write the compiler script");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("make the compiler script executable");
+    path
 }
 
 // ---------------------------------------------------------------------------

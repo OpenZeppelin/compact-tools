@@ -168,6 +168,11 @@ impl DiagnosticEngine {
         self.compiler_path.is_some()
     }
 
+    /// The detected compiler binary.
+    pub fn compiler_path(&self) -> Option<&str> {
+        self.compiler_path.as_deref()
+    }
+
     /// Run a single compiler flag and return its trimmed stdout, when it succeeds.
     fn run_flag(&self, flag: &str) -> Option<String> {
         let path = self.compiler_path.as_ref()?;

@@ -162,9 +162,10 @@ impl CompactLanguageServer {
         }
     }
 
-    /// Schedule the compiler layer for `content` (document `version`) after
-    /// a 500 ms debounce.
-    async fn schedule_semantic_diagnostics(&self, uri: Uri, content: String, version: i32) {
+    /// Schedule the compiler layer for `rope` (document `version`) after
+    /// a 500 ms debounce. It has no await point, so a caller that runs it right
+    /// after mutating the buffer schedules in edit order.
+    fn schedule_semantic_diagnostics(&self, uri: Uri, rope: Rope, version: i32) {
         let uri_string = uri.to_string();
 
         if let Some((_, handle)) = self.pending_diagnostics.remove(&uri_string) {
@@ -181,11 +182,17 @@ impl CompactLanguageServer {
         let handle = tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
+            let content = rope.to_string();
             let compiler = diagnostic_engine
                 .diagnose_content(&uri_clone, &content)
                 .await;
 
-            if is_open_at(&documents, &uri_clone, version)
+            // Only the current text's result applies; an older pass that was not
+            // aborted in time must not replace it.
+            let current = documents
+                .get(&uri_clone)
+                .is_some_and(|doc| doc.version == version);
+            if current
                 && let Some(merged) = store.replace(
                     &uri_clone,
                     DiagnosticLayer::Compiler,
@@ -513,6 +520,9 @@ impl CompactLanguageServer {
         }) else {
             return;
         };
+        // Scheduled before any await, so a handler parked below cannot replace
+        // a newer edit's pass with its own.
+        self.schedule_semantic_diagnostics(uri.clone(), rope.clone(), version);
 
         // Syntax and lint are replaced now and published together; the compiler
         // layer stays until the debounced pass replaces it.
@@ -528,11 +538,8 @@ impl CompactLanguageServer {
             self.diagnostic_store
                 .replace(&uri_string, DiagnosticLayer::Lint, Some(version), lint);
         if let Some(merged) = after_lint.or(after_syntax) {
-            publish_merged(&self.client, &self.diagnostic_store, uri.clone(), merged).await;
+            publish_merged(&self.client, &self.diagnostic_store, uri, merged).await;
         }
-
-        self.schedule_semantic_diagnostics(uri, content, version)
-            .await;
     }
 
     pub(super) async fn handle_did_save(&self, params: DidSaveTextDocumentParams) {
