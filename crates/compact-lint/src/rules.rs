@@ -721,7 +721,7 @@ fn check_placeholders(
     let measured = takes_constraints(declaration)
         .then(|| attached.comment.first(&config.constraints.tag))
         .flatten()
-        .map(|occurrence| occurrence.line_offset);
+        .map(|occurrence| (occurrence.line_offset, occurrence.column_offset));
     let mut found = |position, holder| {
         issues.push(Issue::DocPlaceholder {
             position,
@@ -731,7 +731,7 @@ fn check_placeholders(
     };
 
     for occurrence in attached.comment.tags() {
-        if measured == Some(occurrence.line_offset) {
+        if measured == Some((occurrence.line_offset, occurrence.column_offset)) {
             continue;
         }
         let position = attached.tag_position(occurrence);
@@ -1417,6 +1417,21 @@ mod tests {
             ["1:5 doc-placeholder Doc comment text still holds the placeholder `TODO`."]
         );
         assert!(reported(longer, &Config::default()).is_empty());
+    }
+
+    #[test]
+    fn a_placeholder_after_a_lone_carriage_return_on_the_constraints_row_is_reported() {
+        let source = "/**\n * @description Bumps.\n * @constraints k=10, rows=500\r * @dev TODO\n */\nexport circuit bump(): [] { }\n";
+
+        let placeholders: Vec<String> = reported(source, &Config::default())
+            .into_iter()
+            .filter(|issue| issue.contains("doc-placeholder"))
+            .collect();
+
+        assert_eq!(
+            placeholders,
+            ["3:35 doc-placeholder @dev value still holds the placeholder `TODO`."]
+        );
     }
 
     #[test]

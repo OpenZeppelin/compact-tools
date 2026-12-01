@@ -30,6 +30,7 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A lone `\r` ends a doc comment line, so a tag after one is no longer read as part of the line above (#260)
 - A rename, `@module` or `@constraints` fix on a row that a lone `\r` splits into two doc lines rewrites the tag it reported, not an earlier mention of it in prose (#260)
 - `fix` no longer inserts or reorders tags in a doc comment holding a lone `\r`, where it doubled the ` * ` gutter and hid the existing tags. It still renames and rewrites values there (#260)
+- `doc-placeholder` reports a tag that a lone `\r` puts on the `@constraints` row, which it skipped (#260)
 
 ## 0.2.0 (2026-11-26)
 
