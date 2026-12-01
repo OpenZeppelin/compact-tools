@@ -130,7 +130,8 @@ pub fn builder_excludes(cwd: &Path) -> Result<Vec<String>, TomlError> {
 
 /// Strips `--no-mocks`, runs the mock build when the nearest config has `[mock]`, and
 /// returns the compiler arguments. Excludes are appended whenever `[mock]` exists; a
-/// failed mock build ends the run before any compiler call.
+/// failed mock build ends the run before any compiler call. That includes an in-process
+/// build that cannot write to stdout or stderr: exit 2.
 ///
 /// The in-process build's own compiles run in the process cwd, so `cwd` must be it.
 /// # Errors

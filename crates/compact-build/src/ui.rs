@@ -144,7 +144,8 @@ fn paint(text: &str, tone: Tone, color: bool) -> String {
     }
 }
 
-/// Drops write errors: output is best effort and must not change the exit code.
+/// Drops write errors, so these lines never change the exit code. The in-process mock
+/// build does not: a failed write ends it with exit 2.
 fn emit(writer: &mut dyn Write, text: &str) {
     let _ = writeln!(writer, "{text}");
 }
