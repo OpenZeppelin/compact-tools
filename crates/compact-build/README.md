@@ -205,6 +205,8 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
 - Error details carry OS error text instead of Node's error object.
 - A `Command failed:` message ends without Node's trailing blank line.
 - The mock build runs in process; `@openzeppelin/compact-mocker` is not needed.
+- A spawned `COMPACT_MOCK_BINARY` gets `--dir`, `--only` and `--config` as one
+  `--flag=value` argument when the value starts with `-`, so `compact-mock` accepts it.
 
 ## Tests
 

@@ -196,14 +196,11 @@ pub fn mock_build_argv(options: &CompilerOptions, config: &Path) -> Vec<String> 
     if has_skip_zk(options) {
         argv.push(SKIP_ZK_FLAG.to_owned());
     }
-    argv.push("--dir".to_owned());
-    argv.push(options.search_dir());
+    push_value(&mut argv, "--dir", options.search_dir());
     for glob in &options.only {
-        argv.push("--only".to_owned());
-        argv.push(glob.clone());
+        push_value(&mut argv, "--only", glob.clone());
     }
-    argv.push("--config".to_owned());
-    argv.push(config.to_string_lossy().into_owned());
+    push_value(&mut argv, "--config", config.to_string_lossy().into_owned());
     let compile_args = compile_args(options);
     if !compile_args.is_empty() {
         argv.push("--".to_owned());
@@ -230,6 +227,17 @@ pub fn mock_build_request(options: &CompilerOptions, config: &Path, env: &Env) -
             .clone()
             .unwrap_or_else(|| env.compact_bin.clone()),
         compile_args: compile_args(options),
+    }
+}
+
+/// `flag value` as two arguments, or `flag=value` when the value starts with `-`, which
+/// clap would read as a flag.
+fn push_value(argv: &mut Vec<String>, flag: &str, value: String) {
+    if value.starts_with('-') {
+        argv.push(format!("{flag}={value}"));
+    } else {
+        argv.push(flag.to_owned());
+        argv.push(value);
     }
 }
 
@@ -363,6 +371,24 @@ mod tests {
         assert!(request.skip_zk);
         assert_eq!(request.compile_args, ["a b"]);
         assert_eq!(request.compact_bin, OsString::from("compact"));
+    }
+
+    #[test]
+    fn a_dash_led_value_reaches_the_spawned_mock_in_one_argument() {
+        let options = options(&["--src", "-s", "--only", "-x", "--only", "A*"]);
+
+        assert_eq!(
+            mock_build_argv(&options, Path::new("/c.toml")),
+            [
+                "build",
+                "--dir=-s",
+                "--only=-x",
+                "--only",
+                "A*",
+                "--config",
+                "/c.toml"
+            ]
+        );
     }
 
     #[test]
