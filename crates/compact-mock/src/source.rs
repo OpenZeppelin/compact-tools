@@ -207,7 +207,8 @@ pub enum ParseFailure {
 
 /// Parses `text` read from `path`.
 /// # Errors
-/// Returns the first `ERROR` or `MISSING` node, or the first malformed parameter list.
+/// Returns the first `ERROR` or `MISSING` node outside a circuit or constructor body, or
+/// the first malformed parameter list.
 pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
     let mut parser = Parser::new();
     parser
@@ -260,11 +261,13 @@ pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
     Ok(file)
 }
 
+/// The first `ERROR` or `MISSING` node outside circuit and constructor bodies. A body
+/// defect leaves every signature intact and is the compiler's to report.
 fn first_defect(node: Node<'_>) -> Option<Node<'_>> {
     if node.is_error() || node.is_missing() {
         return Some(node);
     }
-    if !node.has_error() {
+    if !node.has_error() || node.kind() == kinds::BLOCK {
         return None;
     }
     let mut cursor = node.walk();
@@ -667,6 +670,42 @@ mod tests {
     fn a_syntax_error_reports_its_position() {
         let failure = parse(Path::new("/m/Bad.compact"), "module M {\n  circuit (\n}\n");
         assert!(matches!(failure, Err(ParseFailure::At { line: 2, .. })));
+    }
+
+    #[test]
+    fn a_cast_to_a_generic_alias_in_a_body_parses() {
+        let source = "module CastAlias {\n  export new type Amount<#n> = Uint<n>;\n\n  \
+                      export circuit widen(x: Uint<8>): Amount<64> {\n    \
+                      return x as Amount<64>;\n  }\n}\n";
+        let module = parse(Path::new("/m/CastAlias.compact"), source)
+            .expect("a body defect does not refuse the module")
+            .module
+            .expect("a module");
+        let Item::Circuit(widen) = &module.items[1] else {
+            panic!("the circuit follows the alias");
+        };
+        assert_eq!(widen.ret, "Amount<64>");
+    }
+
+    #[test]
+    fn a_defect_outside_a_body_still_refuses_the_file() {
+        let signature = parse(
+            Path::new("/m/Signature.compact"),
+            "module M {\n  export circuit f(x: ): [] { }\n}\n",
+        );
+        assert!(
+            matches!(signature, Err(ParseFailure::At { line: 2, .. })),
+            "{signature:?}"
+        );
+
+        let unclosed = parse(
+            Path::new("/m/Unclosed.compact"),
+            "module M {\n  export circuit f(): [] {\n    return;\n\n  export ledger x: Field;\n}\n",
+        );
+        assert!(
+            matches!(unclosed, Err(ParseFailure::At { .. })),
+            "{unclosed:?}"
+        );
     }
 
     #[test]

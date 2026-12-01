@@ -23,8 +23,12 @@ smart-contract language (Midnight), with Rust bindings. `compact-lint`,
   comment. A doc comment is a `comment` whose text opens with `/**` and is
   longer than `/**/`.
 
-Known upstream defect: a block comment closed by `**/` runs on to the next `*/`,
-swallowing the code between them.
+Known upstream defects:
+
+- A block comment closed by `**/` runs on to the next `*/`, swallowing the code
+  between them.
+- A cast to a generic type, `x as Amount<64>`, parses as `(x as Amount) < 64`
+  and the `>` is an `ERROR`. compactc accepts it.
 
 ## Regenerating
 
