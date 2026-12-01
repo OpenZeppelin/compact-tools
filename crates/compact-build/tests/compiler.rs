@@ -895,6 +895,36 @@ fn a_compile_printing_a_megabyte_completes() {
 }
 
 #[test]
+fn an_unreadable_subdirectory_is_reported_and_the_run_exits_zero() {
+    let workspace = Workspace::empty();
+    workspace.write("src/Alpha.compact", "");
+    workspace.write("src/locked/Hidden.compact", "");
+    let locked = workspace.path().join("src/locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    // Root reads a mode-000 directory anyway, so there is nothing to report.
+    let readable = std::fs::read_dir(&locked).is_ok();
+
+    let outcome = workspace.command(BIN).run();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+    if readable {
+        return;
+    }
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(
+        outcome
+            .stderr
+            .contains("\nFailed to read dir: src/locked Permission denied (os error 13)\n"),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(
+        compile_calls(&outcome),
+        ["compact [compile] [src/Alpha.compact] [artifacts/Alpha]"]
+    );
+}
+
+#[test]
 fn a_non_utf8_file_name_is_reported_and_skipped() {
     let workspace = Workspace::empty();
     workspace.write("src/Alpha.compact", "");

@@ -699,6 +699,11 @@ fn witness_removal_follows_no_symlink() {
     workspace.write("outside/tree/witnesses/keep.js", "keep\n");
     workspace.link("contracts/dist/b/witnesses", "../../../outside/w");
     workspace.link("contracts/dist/c", "../../outside/tree");
+    workspace.write("outside/kept/keep.js", "keep\n");
+    workspace.link(
+        "contracts/dist/real/witnesses/out",
+        "../../../../outside/kept",
+    );
 
     let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
 
@@ -789,6 +794,27 @@ fn a_src_of_dist_never_truncates_its_files() {
         workspace.read("contracts/dist/artifacts/X/i.js"),
         "export {};\n"
     );
+}
+
+#[test]
+fn a_hierarchical_copy_onto_itself_is_that_files_failed_copy() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/A.compact", "a\n");
+
+    let outcome = run(
+        &workspace,
+        &["--src", "dist", "--hierarchical", "--skip-zk"],
+    );
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.contains(
+            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/dist/A.compact to <root>/contracts/dist/A.compact: source and destination are the same file\n"
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(workspace.read("contracts/dist/A.compact"), "a\n");
 }
 
 #[test]
