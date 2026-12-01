@@ -10,7 +10,8 @@
 //! [`error`] maps every error to its exit code.
 //!
 //! Reads no process state: env and cwd arrive through [`env::Env`] and the `cwd` argument,
-//! and nothing here exits the process. Spawns only the compiler, `tsc` and
+//! and nothing here exits the process. The version calls and the in-process mock build
+//! still run in the process cwd, so a caller passes that as `cwd`. Spawns only the compiler, `tsc` and
 //! `COMPACT_MOCK_BINARY`, each as argv with no shell.
 
 #![forbid(unsafe_code)]
