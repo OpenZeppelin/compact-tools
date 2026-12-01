@@ -17,7 +17,7 @@ use crate::node_path;
 use crate::ui::{Tone, Ui};
 use crate::validate::{EnvInfo, validate};
 
-/// One `compact-compiler` run after the mock build.
+/// The compile both binaries run. The mock build is not part of it.
 pub struct Compiler {
     options: CompilerOptions,
     binary: OsString,

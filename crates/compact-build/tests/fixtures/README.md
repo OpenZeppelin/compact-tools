@@ -51,8 +51,9 @@ segments `_artifacts` and `_dist`. The harness maps them both ways.
 ## Bless
 
 After an intended change to the output, rewrite the expectations of the affected test
-binary and review the diff. No two tests share a run.
+binary and review the diff. Run one thread: a bless rewrites `expected/` while other
+tests copy the same case.
 
 ```sh
-COMPACT_BUILD_BLESS=1 cargo test -p compact-build --test compiler
+COMPACT_BUILD_BLESS=1 cargo test -p compact-build --test compiler -- --test-threads=1
 ```

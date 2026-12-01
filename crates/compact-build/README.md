@@ -37,7 +37,7 @@ compact-builder  [+<VERSION>] [--src <DIR>] [--dir <DIR>] [--out <DIR>] [--hiera
 | `--no-mocks` | `compact-compiler`: skip the [mock build](#mock-build). `compact-builder` forwards it to `compact compile`, which rejects it. |
 | `--clean-dist` | `compact-builder`: delete and recreate `dist/` after the compile. |
 | `--copy <PATH>` | `compact-builder`: copy a file into `dist/`. Repeatable. |
-| `--help`, `-h`, `--version` | Print the usage or `<bin> 0.1.0` and run nothing. |
+| `--help`, `-h`, `--version` | Print the usage or `<bin> <crate version>` and run nothing. |
 
 Arguments:
 
@@ -75,8 +75,8 @@ Output:
 | Code | Meaning |
 |---|---|
 | 0 | Every step succeeded. Also: `--help`, `--version`, and a search directory with no `.compact` file. |
-| 1 | A compile, a mock compile or `tsc` ran and failed, a signal kill included. |
-| 2 | Usage error, unreadable `compact.toml`, missing `compact` or failed version call, missing `--dir`, a compiler or `tsc` that cannot start, a mock build that exits other than 0 or 1 or cannot start, a write or copy that fails, a copy that would leave `dist/`. |
+| 1 | A compile or `tsc` ran and failed, a signal kill included; or the mock build exited 1. |
+| 2 | Usage error, unreadable `compact.toml`, missing `compact` or failed version call, missing `--dir`, a compiler or `tsc` that cannot start, a mock build that exits other than 0 or 1, is killed by a signal or cannot start, a write or copy that fails, a copy that would leave `dist/`. |
 
 ## Environment
 
@@ -175,7 +175,8 @@ After a successful compile, in this order. A failed compile runs no step and lea
 5. Copies the selected `.compact` files of all of `<src>`; `--dir` does not narrow it.
    Flat: to `dist/<name>`, the last same-named file in name order winning, errors
    ignored. `--hierarchical`: to `dist/<path under src>`; a path holding `..` fails the
-   step before any copy, and only a failed copy of the last file fails it.
+   step before any copy, and only a failed copy of the last file fails it. A `--src`
+   with a trailing `/` keeps its own name: `--src src/` copies to `dist/src/...`.
 6. `--copy`: each regular file, symlinks followed, to `dist/<file name>`. Missing paths
    and directories are skipped.
 
@@ -209,6 +210,6 @@ cargo test -p compact-build
 ```
 
 The suite runs both binaries against stub `compact`, `tsc` and `compact-mock`
-executables, never the real toolchain.
-[`tests/fixtures/README.md`](tests/fixtures/README.md) lists the stubs and cases and how
-to bless their expectations.
+executables, never the real toolchain. `COMPACT_BUILD_BLESS=1` rewrites the expectations
+instead of comparing them. [`tests/fixtures/README.md`](tests/fixtures/README.md) lists
+the stubs and cases and the bless command.
