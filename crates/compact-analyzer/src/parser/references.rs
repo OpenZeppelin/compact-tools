@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// What a searched name declares in its defining file, which decides the
+/// usage forms collected for it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct SymbolKinds {
+    is_type: bool,
+    is_ledger: bool,
+}
+
 impl ParserEngine {
     /// Find all references to a symbol in source code.
     ///
@@ -17,11 +25,51 @@ impl ParserEngine {
         // A name declared as a type in this file can also be the base of a
         // member access (`EnumName.variant`, `StructName.field`); a same-named
         // variable must not be touched, so gate that case on the declaration.
-        let symbol_is_type = self.declares_type(root, source_bytes, symbol_name);
+        let kinds = SymbolKinds {
+            is_type: self.declares_type(root, source_bytes, symbol_name),
+            is_ledger: self.declares_ledger(root, source_bytes, symbol_name),
+        };
 
         let mut refs = Vec::new();
-        self.collect_references(root, source_bytes, symbol_name, symbol_is_type, &mut refs);
+        self.collect_references(root, source_bytes, symbol_name, kinds, &mut refs);
         refs
+    }
+
+    /// Whether `name` is declared as a ledger field in this tree.
+    pub(super) fn declares_ledger(&self, node: Node, source: &[u8], name: &str) -> bool {
+        if node.kind() == "ldecl"
+            && self.get_field_text(node, "name", source).as_deref() == Some(name)
+        {
+            return true;
+        }
+        let mut cursor = node.walk();
+        node.children(&mut cursor)
+            .any(|child| self.declares_ledger(child, source, name))
+    }
+
+    /// Whether a parameter or local binding inside the circuit or constructor
+    /// enclosing `node` binds `name`.
+    pub(super) fn shadowed_locally(&self, node: Node, source: &[u8], name: &str) -> bool {
+        let mut scope = node.parent();
+        while let Some(current) = scope {
+            if matches!(current.kind(), "cdefn" | "lconstructor") {
+                return self.binds_within(current, source, name);
+            }
+            scope = current.parent();
+        }
+        false
+    }
+
+    fn binds_within(&self, node: Node, source: &[u8], name: &str) -> bool {
+        if matches!(node.kind(), "parg" | "const_binding" | "cbinding" | "fun")
+            && let Some(pattern) = node.child_by_field_name("pattern")
+            && self.pattern_binds(pattern, source, name)
+        {
+            return true;
+        }
+        let mut cursor = node.walk();
+        node.children(&mut cursor)
+            .any(|child| self.binds_within(child, source, name))
     }
 
     /// Whether `name` is declared as a type in this tree.
@@ -48,7 +96,7 @@ impl ParserEngine {
         node: Node,
         source: &[u8],
         symbol_name: &str,
-        symbol_is_type: bool,
+        kinds: SymbolKinds,
         refs: &mut Vec<ReferenceLocation>,
     ) {
         let kind = node.kind();
@@ -126,7 +174,7 @@ impl ParserEngine {
             }
             // Member-access base that names a type: `EnumName.variant`. The
             // base may be an `id` or a `term` wrapping one, so compare text.
-            "member_access_expr" if symbol_is_type => {
+            "member_access_expr" if kinds.is_type => {
                 if let Some(base) = node.child_by_field_name("base")
                     && self.node_text(base, source) == symbol_name
                 {
@@ -136,13 +184,26 @@ impl ParserEngine {
                     });
                 }
             }
+            // A ledger field read, written, or used as an operation receiver
+            // (`balance.insert(...)`), unless a local binding shadows it.
+            "id" if kinds.is_ledger
+                && !kinds.is_type
+                && node.parent().is_some_and(|p| p.kind() == "term")
+                && self.node_text(node, source) == symbol_name
+                && !self.shadowed_locally(node, source, symbol_name) =>
+            {
+                refs.push(ReferenceLocation {
+                    range: self.node_range(node),
+                    is_definition: false,
+                });
+            }
             _ => {}
         }
 
         // Recurse into children
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
-            self.collect_references(child, source, symbol_name, symbol_is_type, refs);
+            self.collect_references(child, source, symbol_name, kinds, refs);
         }
     }
 

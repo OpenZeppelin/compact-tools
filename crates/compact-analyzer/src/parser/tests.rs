@@ -1548,16 +1548,33 @@ circuit withdraw(amount: Uint<64>): Uint<64> {
 "#;
     let refs = parser.find_references(source, "balance");
 
-    // Should find at least the definition
-    assert!(!refs.is_empty(), "Should find references to 'balance'");
+    let found: Vec<_> = refs
+        .iter()
+        .map(|r| (r.range.start.line, r.range.start.character, r.is_definition))
+        .collect();
+    assert_eq!(found, [(1, 7, true), (4, 4, false), (8, 11, false)]);
+}
 
-    // Check that exactly one is a definition
-    let definitions: Vec<_> = refs.iter().filter(|r| r.is_definition).collect();
-    assert_eq!(
-        definitions.len(),
-        1,
-        "Should find exactly 1 definition of 'balance'"
-    );
+#[test]
+fn test_find_references_ledger_skips_shadowing_bindings() {
+    let mut parser = ParserEngine::new();
+    let source = r#"
+ledger count: Counter;
+
+circuit bump(): [] {
+    count.increment(1);
+}
+
+circuit local(count: Uint<64>): Uint<64> {
+    return count;
+}
+"#;
+    let found: Vec<_> = parser
+        .find_references(source, "count")
+        .iter()
+        .map(|r| (r.range.start.line, r.range.start.character))
+        .collect();
+    assert_eq!(found, [(1, 7), (4, 4)]);
 }
 
 #[test]
