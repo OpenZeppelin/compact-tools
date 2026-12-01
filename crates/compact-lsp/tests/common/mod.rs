@@ -401,16 +401,45 @@ pub fn position_of(source: &str, needle: &str) -> (u32, u32) {
 ///
 /// Returns `true` when the test should continue. With
 /// `COMPACT_LSP_REQUIRE_COMPILER=1` set (CI probe matrix) a missing compiler is
-/// a hard failure instead of a silent skip.
+/// a hard failure instead of a silent skip. With
+/// `COMPACT_LSP_EXPECT_COMPILER=<version>` set, the detected compiler's
+/// `--version` must start with `<version>`, which catches a wrong
+/// `COMPACT_COMPILER` path falling back to the active toolchain.
 pub fn require_compiler() -> bool {
-    if compiler_available() {
+    let engine = compact_analyzer::DiagnosticEngine::new();
+    let expected = std::env::var("COMPACT_LSP_EXPECT_COMPILER")
+        .ok()
+        .filter(|value| !value.is_empty());
+    if engine.is_available() {
+        if let Some(expected) = expected {
+            let (reported, _) = engine
+                .version_info()
+                .expect("detected compiler must answer --version");
+            assert!(
+                compiler_version_matches(&reported, &expected),
+                "COMPACT_LSP_EXPECT_COMPILER={expected} but the detected compiler reports {reported}"
+            );
+        }
         return true;
     }
     if std::env::var_os("COMPACT_LSP_REQUIRE_COMPILER").is_some() {
         panic!("COMPACT_LSP_REQUIRE_COMPILER is set but no Compact compiler was detected");
     }
+    if let Some(expected) = expected {
+        panic!(
+            "COMPACT_LSP_EXPECT_COMPILER={expected} is set but no Compact compiler was detected"
+        );
+    }
     eprintln!("skipping: no Compact compiler detected");
     false
+}
+
+/// Whether `reported` (`--version` output) starts with the `expected` version,
+/// so `0.36.1` matches `0.36.1 (7fa3a117c …)` but not `0.36.10`.
+pub fn compiler_version_matches(reported: &str, expected: &str) -> bool {
+    reported
+        .strip_prefix(expected)
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 pub fn initialize(client: &mut LspClient, root_uri: &str) {
@@ -535,9 +564,14 @@ pub struct FixtureFailure {
 #[derive(Debug, Deserialize)]
 pub struct FixtureGated {
     pub file: String,
+    /// Below this language the entry is dropped from the manifest.
+    #[serde(default)]
+    pub applies_from: Option<String>,
     pub min_language_version: String,
     pub above: String,
     pub below: String,
+    #[serde(default)]
+    pub above_message_contains: Option<String>,
     #[serde(default)]
     pub below_message_contains: Option<String>,
 }
@@ -546,10 +580,30 @@ pub fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
+/// Parse `expected.toml`, dropping `[[gated]]` entries whose `applies_from`
+/// is above the detected compiler's language so no suite opens them.
 pub fn load_fixture_manifest() -> FixtureManifest {
     let text = std::fs::read_to_string(fixtures_dir().join("expected.toml"))
         .expect("read fixtures/expected.toml");
-    toml::from_str(&text).expect("parse fixtures/expected.toml")
+    let mut manifest: FixtureManifest =
+        toml::from_str(&text).expect("parse fixtures/expected.toml");
+    let language = compact_analyzer::DiagnosticEngine::new().language_version();
+    manifest.gated.retain(|gated| {
+        let Some(applies_from) = gated.applies_from.as_deref() else {
+            return true;
+        };
+        let from = compact_analyzer::LanguageVersion::parse(applies_from)
+            .unwrap_or_else(|| panic!("bad applies_from {applies_from}"));
+        let applies = language.is_none_or(|language| language >= from);
+        if !applies {
+            eprintln!(
+                "{}: not applicable below language {from}, left out of the manifest",
+                gated.file
+            );
+        }
+        applies
+    });
+    manifest
 }
 
 /// Recursively copy `from` into `to`.

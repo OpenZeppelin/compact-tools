@@ -6,41 +6,45 @@ disk so the LSP, `compactc`, and `format-compact` all operate on the same
 files.
 
 All fixtures are written in the language subset accepted by every supported
-toolchain (0.31.1 → 0.35.0) unless a manifest marks them as version-gated.
+toolchain (0.31.1 to 0.36.1, language 0.23.0 to 0.28.0) unless a manifest
+marks them as version-gated.
 
 ## Layout
 
 | Directory | Purpose |
 |---|---|
-| `portable/` | Compiles cleanly on 0.31.1, 0.34.0 and 0.35.0. Exercises modules, plain/prefix/selective imports, enums, structs, ledgers, witnesses, generics, and deliberately messy formatting. |
-| `crossfile/` | Cross-contract calls (`ref.transfer(...)`). requires language ≥ 0.26 (toolchain 0.34+); does not compile on the mainnet 0.31.1 pin. |
+| `portable/` | Compiles cleanly on every supported toolchain. Exercises modules, plain/prefix/selective imports, enums, structs, ledgers, witnesses, generics, and deliberately messy formatting. |
+| `crossfile/` | Cross-contract calls (`ref.transfer(...)`). Requires language 0.26.0 (toolchain 0.34.0); does not compile on 0.31.1. |
 | `broken/` | One file per error class (parse error, type error, unbound identifier, bad import). Every file must fail to compile. |
 | `unicode/` | Valid source with non-ASCII comments/text before symbols, for position-encoding tests. |
-| `toolchain/` | Symbols that exist only on newer language versions, for registry-gating tests. |
+| `toolchain/` | Symbols and rules that change between language versions, for gating tests. |
 
 ## Verified behaviour (toolchain → language)
 
-| Fixture | 0.31.1 (0.23.0) | 0.34.0 (0.26.0) | 0.35.0 (0.27.0) |
-|---|---|---|---|
-| `portable/token.compact` | ok | ok | ok |
-| `portable/lib.compact` | ok | ok | ok |
-| `portable/imports_plain.compact` | ok | ok | ok |
-| `portable/imports_prefix.compact` | ok | ok | ok |
-| `portable/imports_selective.compact` | ok | ok | ok |
-| `portable/messy.compact` | ok | ok | ok |
-| `unicode/comments.compact` | ok | ok | ok |
-| `crossfile/token.compact` | error | ok | ok |
-| `crossfile/caller.compact` | error | ok | ok |
-| `broken/parse_error.compact` | error | error | error |
-| `broken/type_error.compact` | error | error | error |
-| `broken/unbound_id.compact` | error | error | error |
-| `broken/bad_import.compact` | error | error | error |
-| `toolchain/newer_symbols.compact` | error (unbound `sha512`) | error (unbound `sha512`) | ok |
+| Fixture | 0.31.1 (0.23.0) | 0.34.0 (0.26.0) | 0.35.0 (0.27.0) | 0.36.0 (0.28.0) | 0.36.1 (0.28.0) |
+|---|---|---|---|---|---|
+| `portable/token.compact` | ok | ok | ok | ok | ok |
+| `portable/lib.compact` | ok | ok | ok | ok | ok |
+| `portable/imports_plain.compact` | ok | ok | ok | ok | ok |
+| `portable/imports_prefix.compact` | ok | ok | ok | ok | ok |
+| `portable/imports_selective.compact` | ok | ok | ok | ok | ok |
+| `portable/messy.compact` | ok | ok | ok | ok | ok |
+| `unicode/comments.compact` | ok | ok | ok | ok | ok |
+| `crossfile/token.compact` | error | ok | ok | ok | ok |
+| `crossfile/caller.compact` | error | ok | ok | ok | ok |
+| `broken/parse_error.compact` | error | error | error | error | error |
+| `broken/type_error.compact` | error | error | error | error | error |
+| `broken/unbound_id.compact` | error | error | error | error | error |
+| `broken/bad_import.compact` | error | error | error | error | error |
+| `toolchain/newer_symbols.compact` | error (unbound `sha512`) | error (unbound `sha512`) | ok | ok | ok |
+| `toolchain/contract_pure_circuit.compact` | not run | ok | ok | error (`cannot declare circuit`) | error (`cannot declare circuit`) |
 
 `sha512` is added in language 0.26.103, so neither 0.26.0 (0.34.0) nor
-0.23.0 (0.31.1) has it. Toolchains older than 0.35.105 also need
-`--feature-zkir-v3` for it; `DiagnosticEngine` detects and passes that flag
-from the compiler's `--help` output.
+0.23.0 (0.31.1) has it. `DiagnosticEngine` passes `--feature-zkir-v3` iff
+the compiler's `--help` lists it, which 0.34.0 and 0.35.0 need for `sha512`.
+
+Language 0.23.0 has no contract types, so `contract_pure_circuit.compact`
+sets `applies_from = "0.26.0"` and is left out of the manifest there.
 
 Language facts learned while calibrating (keep fixtures in this subset):
 
@@ -67,4 +71,6 @@ fixtures change, re-run the compiler by hand and update the manifest:
 ```
 
 The tests skip when no compiler is detected unless
-`COMPACT_LSP_REQUIRE_COMPILER=1`.
+`COMPACT_LSP_REQUIRE_COMPILER=1`. `COMPACT_LSP_EXPECT_COMPILER=<version>`
+fails the run unless the detected compiler's `--version` starts with
+`<version>`.

@@ -6,7 +6,8 @@
 //! `fixtures/expected.toml`.
 //!
 //! Skips when no compiler is available; with `COMPACT_LSP_REQUIRE_COMPILER=1`
-//! a missing compiler fails instead.
+//! a missing compiler fails instead. `[[gated]]` entries whose `applies_from`
+//! is above the detected language are left out by `load_fixture_manifest`.
 
 mod common;
 
@@ -81,20 +82,14 @@ async fn test_fixture_corpus_matches_engine() {
             .unwrap_or_else(|| panic!("bad min_language_version {}", gated.min_language_version));
         let (uri, content) = read_fixture(&root, &gated.file);
         let diagnostics = engine.diagnose_content(&uri, &content).await;
-        let expected = if language >= min {
-            &gated.above
+        let (expected, message_contains) = if language >= min {
+            (&gated.above, gated.above_message_contains.as_deref())
         } else {
-            &gated.below
+            (&gated.below, gated.below_message_contains.as_deref())
         };
         match expected.as_str() {
             "compiles" => assert_compiles(&diagnostics, &gated.file),
-            "fails" => assert_fails(
-                &diagnostics,
-                &gated.file,
-                None,
-                None,
-                gated.below_message_contains.as_deref(),
-            ),
+            "fails" => assert_fails(&diagnostics, &gated.file, None, None, message_contains),
             other => panic!("unknown expected outcome `{other}`"),
         }
         eprintln!(

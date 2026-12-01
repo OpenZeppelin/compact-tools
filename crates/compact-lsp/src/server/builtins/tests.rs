@@ -70,6 +70,25 @@ fn test_methods_for_set() {
     assert!(names.contains(&"resetToDefault"));
 }
 
+/// Parameter names follow the compiler's `doc/ledger-adt.mdx`.
+#[test]
+fn test_parameter_names_match_ledger_adt_doc() {
+    let signature = |type_name, method| {
+        find_method_by_name(type_name, method)
+            .unwrap_or_else(|| panic!("{type_name}.{method} missing"))
+            .signature
+    };
+    assert_eq!(signature("Set", "insert"), "insert(elem: T)");
+    assert_eq!(signature("Set", "remove"), "remove(elem: T)");
+    assert_eq!(signature("Set", "member"), "member(elem: T): Boolean");
+    for tree in ["MerkleTree", "HistoricMerkleTree"] {
+        assert_eq!(
+            signature(tree, "checkRoot"),
+            "checkRoot(rt: MerkleTreeDigest): Boolean"
+        );
+    }
+}
+
 #[test]
 fn test_methods_for_list() {
     let methods = methods_for_type("List");

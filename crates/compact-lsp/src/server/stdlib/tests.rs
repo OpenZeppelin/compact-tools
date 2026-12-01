@@ -6,10 +6,16 @@ use super::*;
 fn test_all_structs_have_fields() {
     for st in all_stdlib_structs() {
         assert!(!st.name.is_empty(), "Struct name must not be empty");
-        // Opaque/native types and type aliases have no public fields.
+        // Opaque/native types, type aliases and empty events have no public fields.
         if !matches!(
             st.name,
             "JubjubPoint"
+                | "JubjubScalar"
+                | "Secp256k1Base"
+                | "Secp256k1Scalar"
+                | "Secp256k1Point"
+                | "Paused"
+                | "Unpaused"
                 | "PublicAddress"
                 | "Secp256r1Base"
                 | "Secp256r1Scalar"
@@ -228,6 +234,168 @@ fn test_version_gating_new_symbols() {
 
     // Unknown version (no compiler) shows everything.
     assert!(find_stdlib_circuit_for("ed25519Verify", None).is_some());
+}
+
+/// Gates proven by `compact-analyzer`'s `diagnostics/probe_backfill.rs`: an
+/// empty gate means toolchain 0.31.1 (language 0.23.0) already accepts it.
+const BACKFILL_STRUCT_GATES: &[(&str, &str)] = &[
+    ("JubjubScalar", "0.26.0"),
+    ("Secp256k1Base", "0.26.0"),
+    ("Secp256k1Scalar", "0.26.0"),
+    ("Secp256k1Point", "0.26.0"),
+    ("Secp256k1EcdsaSignature", "0.26.0"),
+    ("ShieldedSpend", "0.26.0"),
+    ("ShieldedReceive", "0.26.0"),
+    ("ShieldedMint", "0.26.0"),
+    ("ShieldedBurn", "0.26.0"),
+    ("UnshieldedSpend", "0.26.0"),
+    ("UnshieldedReceive", "0.26.0"),
+    ("UnshieldedMint", "0.26.0"),
+    ("UnshieldedBurn", "0.26.0"),
+    ("Paused", "0.26.0"),
+    ("Unpaused", "0.26.0"),
+    ("Misc", "0.26.0"),
+];
+
+const BACKFILL_CIRCUIT_GATES: &[(&str, &str)] = &[
+    ("constructJubjubPoint", ""),
+    ("jubjubPointX", ""),
+    ("jubjubPointY", ""),
+    ("ecNeg", "0.26.0"),
+    ("neg", "0.26.0"),
+    ("inv", "0.26.0"),
+    ("secp256k1PointX", "0.26.0"),
+    ("secp256k1PointY", "0.26.0"),
+    ("secp256k1EcdsaVerify", "0.26.0"),
+    ("secp256k1EthereumAddress", "0.26.0"),
+    ("serialize", "0.26.0"),
+    ("deserialize", "0.26.0"),
+];
+
+#[test]
+fn test_backfill_gates_match_probes() {
+    let v230 = Some(LanguageVersion::new(0, 23, 0));
+    let v260 = Some(LanguageVersion::new(0, 26, 0));
+
+    for (name, gate) in BACKFILL_STRUCT_GATES {
+        let st = find_stdlib_struct(name).unwrap_or_else(|| panic!("struct {name} missing"));
+        assert_eq!(st.min_language_version, *gate, "struct {name} gate");
+        assert!(st.max_language_version.is_empty(), "struct {name} max");
+        assert_eq!(
+            find_stdlib_struct_for(name, v230).is_some(),
+            gate.is_empty()
+        );
+        assert!(
+            find_stdlib_struct_for(name, v260).is_some(),
+            "struct {name}"
+        );
+    }
+    for (name, gate) in BACKFILL_CIRCUIT_GATES {
+        let circ = find_stdlib_circuit(name).unwrap_or_else(|| panic!("circuit {name} missing"));
+        assert_eq!(circ.min_language_version, *gate, "circuit {name} gate");
+        assert!(circ.max_language_version.is_empty(), "circuit {name} max");
+        assert_eq!(
+            find_stdlib_circuit_for(name, v230).is_some(),
+            gate.is_empty()
+        );
+        assert!(
+            find_stdlib_circuit_for(name, v260).is_some(),
+            "circuit {name}"
+        );
+    }
+}
+
+#[test]
+fn test_event_struct_fields_match_exports() {
+    let fields = |name: &str| -> Vec<(&str, &str)> {
+        find_stdlib_struct(name)
+            .unwrap_or_else(|| panic!("struct {name} missing"))
+            .fields
+            .iter()
+            .map(|f| (f.name, f.type_str))
+            .collect()
+    };
+    assert_eq!(
+        fields("ShieldedReceive"),
+        [
+            ("commitment", "Bytes<32>"),
+            ("ciphertext", "Maybe<Bytes<512>>"),
+            ("contractAddress", "Maybe<Bytes<32>>"),
+        ]
+    );
+    assert_eq!(
+        fields("UnshieldedBurn"),
+        [
+            ("sender", "Either<ZswapCoinPublicKey, ContractAddress>"),
+            ("tokenType", "Bytes<32>"),
+            ("amount", "Uint<128>"),
+        ]
+    );
+    assert!(fields("Paused").is_empty());
+}
+
+/// Signature changes proven by `probe_backfill.rs`: (name, gate, current
+/// signature, previous signature).
+const SIGNATURE_CHANGES: &[(&str, &str, &str, &str)] = &[
+    (
+        "ecMul",
+        "0.26.0",
+        "ecMul(a: JubjubPoint, b: JubjubScalar): JubjubPoint",
+        "ecMul(a: JubjubPoint, b: Field): JubjubPoint",
+    ),
+    (
+        "ecMulGenerator",
+        "0.26.0",
+        "ecMulGenerator(b: JubjubScalar): JubjubPoint",
+        "ecMulGenerator(b: Field): JubjubPoint",
+    ),
+];
+
+#[test]
+fn test_signature_changes_resolve_by_language() {
+    let below = Some(LanguageVersion::new(0, 23, 0));
+    for (name, gate, current, previous) in SIGNATURE_CHANGES {
+        let at_gate = LanguageVersion::parse(gate);
+        let signature = |language| {
+            find_stdlib_circuit_for(name, language)
+                .unwrap_or_else(|| panic!("{name} hidden on {language:?}"))
+                .signature
+        };
+        assert_eq!(signature(at_gate), *current);
+        assert_eq!(signature(Some(LanguageVersion::new(0, 28, 0))), *current);
+        assert_eq!(signature(below), *previous);
+        // No compiler: the current signature, listed once.
+        assert_eq!(signature(None), *current);
+        assert_eq!(
+            find_stdlib_circuit(name).map(|c| c.signature),
+            Some(*current)
+        );
+        for language in [None, below, at_gate] {
+            let listed: Vec<_> = all_stdlib_circuits_for(language)
+                .into_iter()
+                .filter(|c| c.name == *name)
+                .map(|c| c.signature)
+                .collect();
+            assert_eq!(listed, [signature(language)], "{name} on {language:?}");
+        }
+    }
+}
+
+/// Entries sharing a name must cover disjoint `[min, max)` ranges, newest
+/// first, so lookups return exactly one entry per language.
+#[test]
+fn test_same_name_circuits_have_disjoint_ranges() {
+    let bound = |raw: &str| LanguageVersion::parse(raw);
+    let circuits = all_stdlib_circuits();
+    for (i, newer) in circuits.iter().enumerate() {
+        for older in circuits[i + 1..].iter().filter(|c| c.name == newer.name) {
+            let older_max = bound(older.max_language_version)
+                .unwrap_or_else(|| panic!("{}: older entry needs a max", older.name));
+            let newer_min = bound(newer.min_language_version)
+                .unwrap_or_else(|| panic!("{}: newer entry needs a min", newer.name));
+            assert!(older_max <= newer_min, "{}: ranges overlap", newer.name);
+        }
+    }
 }
 
 #[test]

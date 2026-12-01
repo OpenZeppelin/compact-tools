@@ -4,7 +4,8 @@
 # `import CompactStandardLibrary;`.  It is embedded at compile time
 # (include_str!) and parsed once on first access.
 #
-# Baseline target: Compact language 0.23.0 (toolchain 0.31.1, the mainnet pin).
+# Supported: toolchains 0.31.1 to 0.36.1 (language 0.23.0 to 0.28.0); the
+# baseline is language 0.23.0 (toolchain 0.31.1, the mainnet pin).
 # Transcribed from the compiler's standard-library.compact (signatures +
 # snake_case field names) and the CompactStandardLibrary API reference for
 # compiler intrinsics. Symbols added after 0.23.0 carry `min_language_version`
@@ -335,6 +336,265 @@ name = "s"
 type_str = "Curve25519Scalar"
 doc = "The signature s scalar."
 
+# ── Gated at language 0.26.0 ─────────────────────────────────────────
+# The lowest verified toolchain language that accepts them; language 0.23.0
+# rejects them. `compact-analyzer`'s `diagnostics/probe_backfill.rs` proves it.
+
+[[structs]]
+name = "JubjubScalar"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Scalar of the prime-order subgroup of the Jubjub embedded curve; the type of the scalars used to multiply Jubjub points."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+fields = []
+
+[[structs]]
+name = "Secp256k1Base"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Base field element of the secp256k1 curve; the type of a point's affine coordinates."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+fields = []
+
+[[structs]]
+name = "Secp256k1Scalar"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Scalar field element of the secp256k1 curve."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+fields = []
+
+[[structs]]
+name = "Secp256k1Point"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Point on the secp256k1 curve. Cannot be created in Compact; pass it as a circuit argument or return it from a witness. The identity is default<Secp256k1Point>."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+fields = []
+
+[[structs]]
+name = "Secp256k1EcdsaSignature"
+type_params = ""
+min_language_version = "0.26.0"
+description = "ECDSA signature over secp256k1, verified by secp256k1EcdsaVerify."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "r"
+type_str = "Secp256k1Scalar"
+doc = "The signature r component."
+
+[[structs.fields]]
+name = "s"
+type_str = "Secp256k1Scalar"
+doc = "The signature s component."
+
+# ── Standard events (emit; serialize / deserialize) ──────────────────
+
+[[structs]]
+name = "ShieldedSpend"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: a shielded coin was consumed and a new coin created for a user recipient. Serialized size 32."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "nullifier"
+type_str = "Bytes<32>"
+doc = "Nullifier of the consumed coin (indexed)."
+
+[[structs]]
+name = "ShieldedReceive"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: a contract accepted an incoming shielded coin. Serialized size 578."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "commitment"
+type_str = "Bytes<32>"
+doc = "Commitment of the received coin (indexed)."
+
+[[structs.fields]]
+name = "ciphertext"
+type_str = "Maybe<Bytes<512>>"
+doc = "The coin ciphertext, when present."
+
+[[structs.fields]]
+name = "contractAddress"
+type_str = "Maybe<Bytes<32>>"
+doc = "Set when a contract receives the coin; absent for user recipients."
+
+[[structs]]
+name = "ShieldedMint"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: new shielded tokens were created. Consumers derive the token type from domainSep and the contract address. Serialized size 81."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "commitment"
+type_str = "Bytes<32>"
+doc = "Commitment of the minted coin (indexed)."
+
+[[structs.fields]]
+name = "domainSep"
+type_str = "Bytes<32>"
+doc = "Domain separator of the token type (indexed)."
+
+[[structs.fields]]
+name = "amount"
+type_str = "Maybe<Uint<128>>"
+doc = "The minted amount, when present."
+
+[[structs]]
+name = "ShieldedBurn"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: a shielded coin was sent to the burn address. Serialized size 49."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "nullifier"
+type_str = "Bytes<32>"
+doc = "Nullifier of the burned coin (indexed)."
+
+[[structs.fields]]
+name = "amount"
+type_str = "Maybe<Uint<128>>"
+doc = "The burned amount, when present."
+
+[[structs]]
+name = "UnshieldedSpend"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: an unshielded token was sent from a sender. Serialized size 145."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "sender"
+type_str = "Either<ZswapCoinPublicKey, ContractAddress>"
+doc = "The sender (indexed)."
+
+[[structs.fields]]
+name = "domainSep"
+type_str = "Bytes<32>"
+doc = "Domain separator of the token type (indexed)."
+
+[[structs.fields]]
+name = "tokenType"
+type_str = "Bytes<32>"
+doc = "The token type (indexed)."
+
+[[structs.fields]]
+name = "amount"
+type_str = "Uint<128>"
+doc = "The amount sent."
+
+[[structs]]
+name = "UnshieldedReceive"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: an unshielded token was sent to a recipient. Serialized size 145."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "recipient"
+type_str = "Either<ZswapCoinPublicKey, ContractAddress>"
+doc = "The recipient (indexed)."
+
+[[structs.fields]]
+name = "domainSep"
+type_str = "Bytes<32>"
+doc = "Domain separator of the token type (indexed)."
+
+[[structs.fields]]
+name = "tokenType"
+type_str = "Bytes<32>"
+doc = "The token type (indexed)."
+
+[[structs.fields]]
+name = "amount"
+type_str = "Uint<128>"
+doc = "The amount received."
+
+[[structs]]
+name = "UnshieldedMint"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: new unshielded tokens were created. Serialized size 80."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "domainSep"
+type_str = "Bytes<32>"
+doc = "Domain separator of the token type (indexed)."
+
+[[structs.fields]]
+name = "tokenType"
+type_str = "Bytes<32>"
+doc = "The token type (indexed)."
+
+[[structs.fields]]
+name = "amount"
+type_str = "Uint<128>"
+doc = "The minted amount."
+
+[[structs]]
+name = "UnshieldedBurn"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: an unshielded coin was sent to the burn address. Serialized size 113."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "sender"
+type_str = "Either<ZswapCoinPublicKey, ContractAddress>"
+doc = "The sender (indexed)."
+
+[[structs.fields]]
+name = "tokenType"
+type_str = "Bytes<32>"
+doc = "The token type (indexed)."
+
+[[structs.fields]]
+name = "amount"
+type_str = "Uint<128>"
+doc = "The burned amount."
+
+[[structs]]
+name = "Paused"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: contract operations were suspended. Serialized size 0."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+fields = []
+
+[[structs]]
+name = "Unpaused"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: contract operations were resumed. Serialized size 0."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+fields = []
+
+[[structs]]
+name = "Misc"
+type_params = ""
+min_language_version = "0.26.0"
+description = "Event: miscellaneous named payload. Serialized size 288."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[structs.fields]]
+name = "name"
+type_str = "Bytes<32>"
+doc = "The event name."
+
+[[structs.fields]]
+name = "payload"
+type_str = "Bytes<256>"
+doc = "The event payload."
+
 # ═══════════════════════════════════════════════════════════════════════
 # Circuit Functions
 # ═══════════════════════════════════════════════════════════════════════
@@ -444,9 +704,23 @@ snippet = "ecAdd(${1:a}, ${2:b})"
 doc = "Elliptic curve point addition (multiplicative notation)."
 doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
 
+# ecMul and ecMulGenerator take a JubjubScalar from language 0.26.0 and a
+# Field before it. Entries sharing a name need disjoint version ranges,
+# newest first; `probe_backfill.rs` proves the change point.
+
 [[circuits]]
 name = "ecMul"
 type_params = ""
+min_language_version = "0.26.0"
+signature = "ecMul(a: JubjubPoint, b: JubjubScalar): JubjubPoint"
+snippet = "ecMul(${1:a}, ${2:b})"
+doc = "Elliptic curve scalar multiplication. Also overloaded for each other point type the compiler provides, with its matching scalar type."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "ecMul"
+type_params = ""
+max_language_version = "0.26.0"
 signature = "ecMul(a: JubjubPoint, b: Field): JubjubPoint"
 snippet = "ecMul(${1:a}, ${2:b})"
 doc = "Elliptic curve scalar multiplication (multiplicative notation)."
@@ -455,6 +729,16 @@ doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-l
 [[circuits]]
 name = "ecMulGenerator"
 type_params = ""
+min_language_version = "0.26.0"
+signature = "ecMulGenerator(b: JubjubScalar): JubjubPoint"
+snippet = "ecMulGenerator(${1:b})"
+doc = "Multiply the primary group generator of the curve by a scalar. Also overloaded for each other curve's scalar type the compiler provides."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "ecMulGenerator"
+type_params = ""
+max_language_version = "0.26.0"
 signature = "ecMulGenerator(b: Field): JubjubPoint"
 snippet = "ecMulGenerator(${1:b})"
 doc = "Multiply the primary group generator of the embedded curve by a scalar."
@@ -466,6 +750,39 @@ type_params = "<T>"
 signature = "hashToCurve<T>(value: T): JubjubPoint"
 snippet = "hashToCurve(${1:value})"
 doc = "Map an arbitrary type to an elliptic curve point."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "constructJubjubPoint"
+type_params = ""
+signature = "constructJubjubPoint(x: Field, y: Field): JubjubPoint"
+snippet = "constructJubjubPoint(${1:x}, ${2:y})"
+doc = "Construct a JubjubPoint from its x- and y-coordinates. The point is not checked to lie on the curve; operating on an invalid point is undefined."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "jubjubPointX"
+type_params = ""
+signature = "jubjubPointX(pt: JubjubPoint): Field"
+snippet = "jubjubPointX(${1:pt})"
+doc = "The x-coordinate of a Jubjub point."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "jubjubPointY"
+type_params = ""
+signature = "jubjubPointY(pt: JubjubPoint): Field"
+snippet = "jubjubPointY(${1:pt})"
+doc = "The y-coordinate of a Jubjub point."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "ecNeg"
+type_params = ""
+min_language_version = "0.26.0"
+signature = "ecNeg(a: JubjubPoint): JubjubPoint"
+snippet = "ecNeg(${1:a})"
+doc = "Negate a Jubjub point: the negation of (x, y) is (-x, y)."
 doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
 
 # ── Merkle tree path operations ──────────────────────────────────────
@@ -768,4 +1085,79 @@ min_language_version = "0.26.102"
 signature = "curve25519PointY(pt: Curve25519Point): Curve25519Base"
 snippet = "curve25519PointY(${1:pt})"
 doc = "The y-coordinate of a Curve25519 point."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+# ── secp256k1, field arithmetic, event encoding (language 0.26.0) ────
+# Gated like the structs above; `probe_backfill.rs` proves each gate.
+
+[[circuits]]
+name = "neg"
+type_params = ""
+min_language_version = "0.26.0"
+signature = "neg(s: Secp256k1Scalar): Secp256k1Scalar"
+snippet = "neg(${1:s})"
+doc = "Negate a foreign field element. Overloaded for the Secp256k1, Secp256r1 and Curve25519 Base and Scalar types; each returns its argument's type."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "inv"
+type_params = ""
+min_language_version = "0.26.0"
+signature = "inv(s: Secp256k1Scalar): Secp256k1Scalar"
+snippet = "inv(${1:s})"
+doc = "Multiplicative inverse of a foreign field element. Overloaded for the Secp256k1, Secp256r1 and Curve25519 Base and Scalar types; each returns its argument's type."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "secp256k1PointX"
+type_params = ""
+min_language_version = "0.26.0"
+signature = "secp256k1PointX(pt: Secp256k1Point): Secp256k1Base"
+snippet = "secp256k1PointX(${1:pt})"
+doc = "The affine x-coordinate of a secp256k1 point."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "secp256k1PointY"
+type_params = ""
+min_language_version = "0.26.0"
+signature = "secp256k1PointY(pt: Secp256k1Point): Secp256k1Base"
+snippet = "secp256k1PointY(${1:pt})"
+doc = "The affine y-coordinate of a secp256k1 point."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "secp256k1EcdsaVerify"
+type_params = ""
+min_language_version = "0.26.0"
+signature = "secp256k1EcdsaVerify(msgHash: Bytes<32>, sig: Secp256k1EcdsaSignature, pk: Secp256k1Point): Boolean"
+snippet = "secp256k1EcdsaVerify(${1:msgHash}, ${2:sig}, ${3:pk})"
+doc = "Verify an ECDSA signature over secp256k1. Asserts that the public key is not the identity. msgHash is not bound to any message; hash the message in-circuit."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "secp256k1EthereumAddress"
+type_params = ""
+min_language_version = "0.26.0"
+signature = "secp256k1EthereumAddress(pk: Secp256k1Point): Bytes<20>"
+snippet = "secp256k1EthereumAddress(${1:pk})"
+doc = "The 20-byte Ethereum address of a secp256k1 public key: the low 20 bytes of its Keccak-256 hash."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "serialize"
+type_params = "<T, #n>"
+min_language_version = "0.26.0"
+signature = "serialize<T, #n>(x: T): Bytes<n>"
+snippet = "serialize<${1:T}, ${2:n}>(${3:x})"
+doc = "The canonical byte encoding of an event value. Instantiate only with an event type and its serialized size."
+doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
+
+[[circuits]]
+name = "deserialize"
+type_params = "<T, #n>"
+min_language_version = "0.26.0"
+signature = "deserialize<T, #n>(x: Bytes<n>): T"
+snippet = "deserialize<${1:T}, ${2:n}>(${3:x})"
+doc = "Reconstruct an event value from its canonical byte encoding. Instantiate only with an event type and its serialized size."
 doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"

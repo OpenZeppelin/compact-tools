@@ -22,14 +22,66 @@ fn test_engine_detection_does_not_panic() {
     }
 }
 
-/// Run the detected compiler over `source` and return its combined stderr.
+fn env_set(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|value| !value.is_empty())
+}
+
+/// Whether `reported` (`--version` output) starts with the `expected` version,
+/// so `0.36.1` matches `0.36.1 (7fa3a117c …)` but not `0.36.10`.
+pub(super) fn compiler_version_matches(reported: &str, expected: &str) -> bool {
+    reported
+        .strip_prefix(expected)
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// The detected compiler for a probe test, or `None` to skip.
 ///
-/// Returns `None` when no compiler is available, so callers skip.
-fn compile_probe(engine: &DiagnosticEngine, source: &str) -> Option<String> {
-    let compiler = engine.compiler_path.as_ref()?;
-    let dir = tempfile::tempdir().ok()?;
+/// `COMPACT_LSP_REQUIRE_COMPILER` turns a missing compiler into a failure.
+/// `COMPACT_LSP_EXPECT_COMPILER=<version>` also fails the test unless the
+/// detected compiler's `--version` starts with `<version>`.
+pub(super) fn probe_engine() -> Option<DiagnosticEngine> {
+    let engine = DiagnosticEngine::new();
+    let expected = std::env::var("COMPACT_LSP_EXPECT_COMPILER")
+        .ok()
+        .filter(|value| !value.is_empty());
+    if !engine.is_available() {
+        assert!(
+            !env_set("COMPACT_LSP_REQUIRE_COMPILER") && expected.is_none(),
+            "COMPACT_LSP_REQUIRE_COMPILER or COMPACT_LSP_EXPECT_COMPILER is set but no Compact compiler was detected"
+        );
+        eprintln!("skipping probe: no compactc detected");
+        return None;
+    }
+    if let Some(expected) = expected {
+        let (reported, _) = engine
+            .version_info()
+            .expect("detected compiler must answer --version");
+        assert!(
+            compiler_version_matches(&reported, &expected),
+            "COMPACT_LSP_EXPECT_COMPILER={expected} but the detected compiler {:?} reports {reported}",
+            engine.compiler_path
+        );
+    }
+    Some(engine)
+}
+
+/// The detected compiler's language version; a compiler that cannot report
+/// one fails the test.
+pub(super) fn probe_language(engine: &DiagnosticEngine) -> LanguageVersion {
+    engine
+        .language_version()
+        .expect("detected compiler must report a language version")
+}
+
+/// Run the detected compiler over `source` and return its combined stderr.
+pub(super) fn compile_probe(engine: &DiagnosticEngine, source: &str) -> String {
+    let compiler = engine
+        .compiler_path
+        .as_ref()
+        .expect("probe engine has a compiler");
+    let dir = tempfile::tempdir().expect("tempdir");
     let source_path = dir.path().join("probe.compact");
-    std::fs::write(&source_path, source).ok()?;
+    std::fs::write(&source_path, source).expect("write probe source");
 
     let output = std::process::Command::new(compiler)
         .arg("--vscode")
@@ -38,20 +90,39 @@ fn compile_probe(engine: &DiagnosticEngine, source: &str) -> Option<String> {
         .arg(&source_path)
         .arg(dir.path())
         .output()
-        .ok()?;
+        .expect("run compiler");
 
-    Some(String::from_utf8_lossy(&output.stderr).to_string())
+    String::from_utf8_lossy(&output.stderr).to_string()
+}
+
+#[test]
+fn test_compiler_version_matches_whole_components() {
+    assert!(compiler_version_matches(
+        "0.36.1 (7fa3a117c 2026-11-11)",
+        "0.36.1"
+    ));
+    assert!(compiler_version_matches("0.31.1", "0.31.1"));
+    assert!(compiler_version_matches("0.36.1", "0.36"));
+    assert!(!compiler_version_matches("0.36.10", "0.36.1"));
+    assert!(!compiler_version_matches("0.35.0 (debb05f94)", "0.36.1"));
+}
+
+#[test]
+fn test_target_label_names_ledger_and_zkir() {
+    assert_eq!(target_label("ledger-8.0.2"), "ledger 8.0.2");
+    assert_eq!(target_label("ledger-9.1.0.0-rc.3"), "ledger 9.1.0.0-rc.3");
+    assert_eq!(target_label("zkir-3.2.1"), "zkir 3.2.1");
+    assert_eq!(target_label("zkir-3.2.0-rc.2"), "zkir 3.2.0-rc.2");
+    assert_eq!(target_label("other-1.0"), "other-1.0");
 }
 
 /// Probe-compile stable stdlib symbols; they must not be reported as unbound
-/// on any supported compiler. Skips when no compiler is available.
+/// on any supported compiler.
 #[test]
 fn test_probe_compile_stable_stdlib_symbols() {
-    let engine = DiagnosticEngine::new();
-    if !engine.is_available() {
-        eprintln!("skipping probe: no compactc detected");
+    let Some(engine) = probe_engine() else {
         return;
-    }
+    };
 
     // Curated coverage of the registry: stdlib circuits (incl. a generic
     // with a helper), ledger ADT methods, and a kernel method. Compiles
@@ -88,10 +159,7 @@ export circuit probeKernel(): ContractAddress {
 }
 "#;
 
-    let stderr = match compile_probe(&engine, source) {
-        Some(s) => s,
-        None => return,
-    };
+    let stderr = compile_probe(&engine, source);
 
     assert!(
         !stderr.contains("parse error"),
@@ -116,14 +184,10 @@ export circuit probeKernel(): ContractAddress {
 /// 0.23.103 (the mainnet 0.31.1 / 0.23.0 toolchain) it is an unbound identifier.
 #[test]
 fn test_probe_keccak256_age_gate_consistency() {
-    let engine = DiagnosticEngine::new();
-    if !engine.is_available() {
-        eprintln!("skipping probe: no compactc detected");
-        return;
-    }
-    let Some(language) = engine.language_version() else {
+    let Some(engine) = probe_engine() else {
         return;
     };
+    let language = probe_language(&engine);
 
     let source = r#"
 import CompactStandardLibrary;
@@ -133,10 +197,7 @@ export circuit probe(x: Field): Bytes<32> {
 }
 "#;
 
-    let stderr = match compile_probe(&engine, source) {
-        Some(s) => s,
-        None => return,
-    };
+    let stderr = compile_probe(&engine, source);
     let rejected = stderr.contains("unbound identifier keccak256");
 
     if language < LanguageVersion::new(0, 23, 103) {
@@ -158,14 +219,10 @@ export circuit probe(x: Field): Bytes<32> {
 /// curve types require on toolchains 0.34.100–0.35.104.
 #[test]
 fn test_probe_version_gated_new_symbols() {
-    let engine = DiagnosticEngine::new();
-    if !engine.is_available() {
-        eprintln!("skipping probe: no compactc detected");
-        return;
-    }
-    let Some(language) = engine.language_version() else {
+    let Some(engine) = probe_engine() else {
         return;
     };
+    let language = probe_language(&engine);
 
     // (symbol, source, first language version that has it)
     let cases: &[(&str, &str, LanguageVersion)] = &[
@@ -231,10 +288,7 @@ export circuit probe(msg: Bytes<3>, sig: Ed25519Signature, pk: Curve25519Point):
         if language < *min {
             continue;
         }
-        let stderr = match compile_probe(&engine, source) {
-            Some(s) => s,
-            None => return,
-        };
+        let stderr = compile_probe(&engine, source);
         assert!(
             !stderr.contains("parse error"),
             "probe for {symbol} did not parse on language {language}:\n{stderr}"
@@ -242,6 +296,44 @@ export circuit probe(msg: Bytes<3>, sig: Ed25519Signature, pk: Curve25519Point):
         assert!(
             !stderr.contains("unbound identifier"),
             "language {language} (>= {min}) should accept `{symbol}`:\n{stderr}"
+        );
+    }
+}
+
+/// Language 0.28.0 rejects a `pure` circuit declared in a contract type;
+/// 0.26.x and 0.27.x accept it. Contract types need language 0.26.0.
+#[test]
+fn test_probe_contract_type_pure_circuit_rejected_from_0_28() {
+    let Some(engine) = probe_engine() else {
+        return;
+    };
+    let language = probe_language(&engine);
+    if language < LanguageVersion::new(0, 26, 0) {
+        eprintln!("contract-type probe not applicable on language {language}");
+        return;
+    }
+
+    let source = r#"
+import CompactStandardLibrary;
+
+contract PureView {
+  pure circuit peek(x: Field): Field;
+}
+
+export circuit probe(): [] {
+}
+"#;
+    let stderr = compile_probe(&engine, source);
+
+    if language >= LanguageVersion::new(0, 28, 0) {
+        assert!(
+            stderr.contains("a contract type cannot declare circuit peek pure"),
+            "language {language} should reject a pure circuit in a contract type:\n{stderr}"
+        );
+    } else {
+        assert!(
+            !stderr.contains("Exception"),
+            "language {language} should accept a pure circuit in a contract type:\n{stderr}"
         );
     }
 }
@@ -331,11 +423,9 @@ fn test_parse_invalid_line() {
 /// the temp input must be removed afterwards.
 #[tokio::test]
 async fn test_diagnose_content_uses_unique_temp_files() {
-    let engine = DiagnosticEngine::new();
-    if !engine.is_available() {
-        eprintln!("skipping probe: no compactc detected");
+    let Some(engine) = probe_engine() else {
         return;
-    }
+    };
 
     let dir = tempfile::tempdir().expect("tempdir");
     let source =

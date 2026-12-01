@@ -87,10 +87,7 @@ impl DiagnosticEngine {
 
     /// Detect feature flags the compiler advertises.
     ///
-    /// The ZKIR-v3 backend was opt-in in toolchains 0.34.100–0.35.104 and is
-    /// required for the foreign secp256r1/Curve25519 types. It became the
-    /// default in 0.35.105 and the flag was removed (passing it is an error), so
-    /// only pass it when `--help` still advertises it.
+    /// Passes `--feature-zkir-v3` iff the compiler's `--help` lists it.
     fn detect_feature_flags(compiler_path: &Option<String>) -> Vec<String> {
         let Some(path) = compiler_path else {
             return Vec::new();
@@ -196,8 +193,8 @@ impl DiagnosticEngine {
         LanguageVersion::parse(&self.run_flag("--language-version")?)
     }
 
-    /// The Midnight ledger version the detected compiler targets
-    /// (e.g. `ledger-8.0.0` for toolchain 0.31.1).
+    /// The raw `--ledger-version` output: `ledger-8.0.2` on toolchain 0.31.1,
+    /// but a ZKIR version such as `zkir-3.2.1` on 0.36.x.
     pub fn ledger_version(&self) -> Option<String> {
         self.run_flag("--ledger-version")
     }
@@ -205,6 +202,24 @@ impl DiagnosticEngine {
     /// The Compact runtime version the detected compiler targets.
     pub fn runtime_version(&self) -> Option<String> {
         self.run_flag("--runtime-version")
+    }
+
+    /// One-line description of the detected toolchain, such as
+    /// `Compact compiler 0.36.1 (language 0.28.0, zkir 3.2.1, runtime 0.21.0)`.
+    pub fn version_summary(&self) -> String {
+        let Some((compiler, language)) = self.version_info() else {
+            return "Compact compiler version unavailable".to_string();
+        };
+        if language.is_empty() {
+            return format!("Compact compiler {compiler}");
+        }
+        match (self.ledger_version(), self.runtime_version()) {
+            (Some(target), Some(runtime)) => format!(
+                "Compact compiler {compiler} (language {language}, {}, runtime {runtime})",
+                target_label(&target)
+            ),
+            _ => format!("Compact compiler {compiler} (language {language})"),
+        }
     }
 
     /// Run diagnostics on a file and return LSP Diagnostic objects.
@@ -427,6 +442,21 @@ impl Default for DiagnosticEngine {
     }
 }
 
+/// Label a `--ledger-version` value by what it names: `ledger-8.0.2` becomes
+/// `ledger 8.0.2` and `zkir-3.2.1` becomes `zkir 3.2.1`. Other values pass
+/// through unchanged.
+fn target_label(raw: &str) -> String {
+    for kind in ["ledger", "zkir"] {
+        if let Some(version) = raw
+            .strip_prefix(kind)
+            .and_then(|rest| rest.strip_prefix('-'))
+        {
+            return format!("{kind} {version}");
+        }
+    }
+    raw.to_string()
+}
+
 /// Parse a single error line from compactc output.
 ///
 /// Format: `Exception: <filename> line <line> char <col>: <message>`
@@ -466,5 +496,7 @@ fn parse_error_line(line: &str) -> Option<Diagnostic> {
     })
 }
 
+#[cfg(test)]
+mod probe_backfill;
 #[cfg(test)]
 mod tests;

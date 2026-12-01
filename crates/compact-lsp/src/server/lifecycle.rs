@@ -381,20 +381,7 @@ impl CompactLanguageServer {
         // Surface the detected compiler/language version so registry-vs-compiler
         // drift (e.g. the LSP registry being ahead of the installed compiler) is
         // visible in the logs.
-        let version_msg = match self.diagnostic_engine.version_info() {
-            Some((compiler, language)) if !language.is_empty() => {
-                let ledger = self.diagnostic_engine.ledger_version();
-                let runtime = self.diagnostic_engine.runtime_version();
-                match (ledger, runtime) {
-                    (Some(ledger), Some(runtime)) => format!(
-                        "Compact compiler {compiler} (language {language}, {ledger}, runtime {runtime})"
-                    ),
-                    _ => format!("Compact compiler {compiler} (language {language})"),
-                }
-            }
-            Some((compiler, _)) => format!("Compact compiler {compiler}"),
-            None => "Compact compiler version unavailable".to_string(),
-        };
+        let version_msg = self.diagnostic_engine.version_summary();
         tracing::info!("{version_msg}");
 
         self.scan_workspace().await;

@@ -199,6 +199,10 @@ pub fn find_stdlib_struct(name: &str) -> Option<&'static StdlibStruct> {
 }
 
 /// Find a stdlib circuit by name.
+///
+/// A circuit whose signature changed has one entry per version range, newest
+/// first, so this returns the current signature.
+#[cfg(test)]
 pub fn find_stdlib_circuit(name: &str) -> Option<&'static StdlibCircuit> {
     stdlib().circuits.iter().find(|c| c.name == name)
 }
@@ -234,13 +238,10 @@ pub fn find_stdlib_circuit_for(
     name: &str,
     language: Option<LanguageVersion>,
 ) -> Option<&'static StdlibCircuit> {
-    let circ = find_stdlib_circuit(name)?;
-    is_available_range(
-        circ.min_language_version,
-        circ.max_language_version,
-        language,
-    )
-    .then_some(circ)
+    all_stdlib_circuits().iter().find(|c| {
+        c.name == name
+            && is_available_range(c.min_language_version, c.max_language_version, language)
+    })
 }
 
 /// Return all stdlib struct types.
@@ -261,11 +262,14 @@ pub fn all_stdlib_structs_for(language: Option<LanguageVersion>) -> Vec<&'static
         .collect()
 }
 
-/// Return stdlib circuit functions available for the detected language version.
+/// Return stdlib circuit functions available for the detected language version,
+/// one per name (the first available entry).
 pub fn all_stdlib_circuits_for(language: Option<LanguageVersion>) -> Vec<&'static StdlibCircuit> {
+    let mut seen = std::collections::HashSet::new();
     all_stdlib_circuits()
         .iter()
         .filter(|c| is_available_range(c.min_language_version, c.max_language_version, language))
+        .filter(|c| seen.insert(c.name))
         .collect()
 }
 
@@ -398,7 +402,8 @@ fn doc_cache() -> &'static StdlibDocCache {
         line += 1;
 
         for circ in &reg.circuits {
-            circuit_lines.insert(circ.name.to_string(), line);
+            // A changed signature is anchored at its first (current) entry.
+            circuit_lines.entry(circ.name.to_string()).or_insert(line);
             content.push_str(&format!("## `circuit {}`\n", circ.signature));
             line += 1;
 

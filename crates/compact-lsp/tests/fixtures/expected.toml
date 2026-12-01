@@ -5,6 +5,8 @@
 # `compact_analyzer::DiagnosticEngine`, so feature flags are applied exactly as
 # the server applies them), and asserts the outcome below.
 #
+# Supported toolchains: 0.31.1 to 0.36.1 (language 0.23.0 to 0.28.0).
+#
 # `line`/`character` are 0-indexed LSP positions. `message_contains` is matched
 # case-sensitively against the diagnostic message.
 
@@ -49,8 +51,10 @@ message_contains = 'failed to locate file "./does_not_exist.compact"'
 #   language >= min_language_version  -> must match `above`
 #   language <  min_language_version  -> must match `below`
 #
-# `above`/`below` are "compiles" or "fails"; `below_message_contains` is an
-# optional substring for the below-threshold failure.
+#   language <  applies_from          -> entry is left out (optional key)
+#
+# `above`/`below` are "compiles" or "fails". `above_message_contains` and
+# `below_message_contains` are optional substrings for the matching failure.
 
 [[gated]]
 file = "crossfile/token.compact"
@@ -70,3 +74,11 @@ min_language_version = "0.26.103"
 above = "compiles"
 below = "fails"
 below_message_contains = "unbound identifier sha512"
+
+[[gated]]
+file = "toolchain/contract_pure_circuit.compact"
+applies_from = "0.26.0"
+min_language_version = "0.28.0"
+above = "fails"
+above_message_contains = "cannot declare circuit"
+below = "compiles"

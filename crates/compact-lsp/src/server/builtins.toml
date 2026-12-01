@@ -149,8 +149,8 @@ doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
 
 [[types.methods]]
 name = "insert"
-signature = "insert(element: T)"
-snippet = "insert(${1:element})"
+signature = "insert(elem: T)"
+snippet = "insert(${1:elem})"
 doc = "Add an element to the set."
 
 [[types.methods]]
@@ -161,14 +161,14 @@ doc = "Insert a coin value into the set, transferring the coin to the recipient.
 
 [[types.methods]]
 name = "remove"
-signature = "remove(element: T)"
-snippet = "remove(${1:element})"
+signature = "remove(elem: T)"
+snippet = "remove(${1:elem})"
 doc = "Remove an element from the set."
 
 [[types.methods]]
 name = "member"
-signature = "member(element: T): Boolean"
-snippet = "member(${1:element})"
+signature = "member(elem: T): Boolean"
+snippet = "member(${1:elem})"
 doc = "Check if an element is in the set."
 
 [[types.methods]]
@@ -279,8 +279,8 @@ doc = "Insert default value at index (emulates removal)."
 
 [[types.methods]]
 name = "checkRoot"
-signature = "checkRoot(root: MerkleTreeDigest): Boolean"
-snippet = "checkRoot(${1:root})"
+signature = "checkRoot(rt: MerkleTreeDigest): Boolean"
+snippet = "checkRoot(${1:rt})"
 doc = "Validate a root against the current Merkle root."
 
 [[types.methods]]
@@ -335,8 +335,8 @@ doc = "Insert default value at index (emulates removal)."
 
 [[types.methods]]
 name = "checkRoot"
-signature = "checkRoot(root: MerkleTreeDigest): Boolean"
-snippet = "checkRoot(${1:root})"
+signature = "checkRoot(rt: MerkleTreeDigest): Boolean"
+snippet = "checkRoot(${1:rt})"
 doc = "Validate a root against any historical Merkle root."
 
 [[types.methods]]
