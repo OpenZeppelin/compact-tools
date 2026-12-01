@@ -923,6 +923,37 @@ fn copying_artifacts_skips_top_level_dotfiles_and_keeps_nested_ones() {
 }
 
 #[test]
+fn a_read_only_artifact_in_dist_is_replaced_like_cp_f() {
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = Workspace::new(CASE);
+    let source = workspace.path().join("contracts/src/artifacts/Old/key.bin");
+    let set_source = |bytes: &str| {
+        if source.exists() {
+            std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o644))
+                .expect("chmod");
+        }
+        std::fs::write(&source, bytes).expect("the source is written");
+        std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+    };
+    set_source("v1\n");
+    assert_eq!(run(&workspace, &["--skip-zk"]).code, 0);
+    set_source("v2\n");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert_eq!(
+        workspace.read("contracts/dist/artifacts/Old/key.bin"),
+        "v2\n"
+    );
+    assert_eq!(
+        workspace.read("contracts/dist/artifacts/Old/index.js"),
+        "export {};\n"
+    );
+}
+
+#[test]
 fn a_copy_error_in_copying_artifacts_still_succeeds() {
     let workspace = Workspace::new(CASE);
     workspace.write("contracts/dist/artifacts", "a file\n");

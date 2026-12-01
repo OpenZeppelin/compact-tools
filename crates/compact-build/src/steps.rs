@@ -213,7 +213,7 @@ pub fn copy_compact_flat(cwd: &Path, src: &str, filters: &CopyFilters) -> StepOu
     let dist = cwd.join(DIST);
     let _ = fs::create_dir_all(&dist);
     for file in select_compact(cwd, src, filters) {
-        let _ = copy_file(&file.path, &dist.join(&file.name));
+        let _ = copy_file(&file.path, &dist.join(&file.name), false);
     }
     StepOutput::default()
 }
@@ -255,7 +255,7 @@ pub fn copy_compact_hierarchical(
         last = to
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| copy_file(&file.path, &to))
+            .and_then(|()| copy_file(&file.path, &to, false))
             .map_err(|source| StepError::CopyCompact {
                 from: file.path.clone(),
                 to,
@@ -273,7 +273,7 @@ pub fn copy_extra(cwd: &Path, paths: &[String]) -> StepOutput {
     let _ = fs::create_dir_all(&dist);
     for path in paths {
         if let Some(name) = Path::new(path).file_name() {
-            let _ = copy_file(&cwd.join(path), &dist.join(name));
+            let _ = copy_file(&cwd.join(path), &dist.join(name), false);
         }
     }
     StepOutput::default()
@@ -361,7 +361,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         return Ok(());
     }
     if metadata.is_file() {
-        return copy_file(from, to);
+        return copy_file(from, to, true);
     }
     Ok(())
 }
@@ -369,8 +369,9 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 /// Copies a regular file, following symlinks on both sides as `cp` does. Refuses a
 /// dangling destination link, as `cp` does; a FIFO or device destination, which would
 /// block or write to a device; and a destination that is the source itself, which
-/// `fs::copy` would truncate.
-fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
+/// `fs::copy` would truncate. `force` is `cp -f`: a destination that cannot be opened for
+/// writing is removed first.
+fn copy_file(from: &Path, to: &Path, force: bool) -> io::Result<()> {
     let source = fs::metadata(from)?;
     if !source.is_file() {
         return Err(io::Error::other("not a regular file"));
@@ -386,6 +387,9 @@ fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
         }
         if (existing.dev(), existing.ino()) == (source.dev(), source.ino()) {
             return Err(io::Error::other("source and destination are the same file"));
+        }
+        if force && existing.is_file() && fs::OpenOptions::new().write(true).open(to).is_err() {
+            fs::remove_file(to)?;
         }
     }
     fs::copy(from, to).map(|_| ())
