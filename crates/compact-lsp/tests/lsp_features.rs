@@ -7,6 +7,8 @@
 
 mod common;
 
+use std::str::FromStr;
+
 use common::{LspClient, copy_fixtures_to, initialize, offset_of, open_and_wait, position_of};
 use serde_json::{Value, json};
 
@@ -391,6 +393,60 @@ fn test_semantic_tokens_map_back_to_source() {
         .expect("TokenStatus should be tokenized");
     let start = offset_of(&source, token.0, token.1);
     assert_eq!(&source[start..start + token.2 as usize], "TokenStatus");
+
+    client.shutdown();
+}
+
+#[test]
+fn test_builtin_docs_skip_a_planted_shared_temp_dir() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let shared_tmp = tempfile::tempdir().expect("shared tmp");
+    let planted = shared_tmp.path().join("compact-lsp-docs");
+    std::fs::create_dir(&planted).expect("planted dir");
+    let victim_dir = tempfile::tempdir().expect("victim dir");
+    let victim = victim_dir.path().join("victim.txt");
+    std::fs::write(&victim, "keep me").expect("victim file");
+    std::os::unix::fs::symlink(&victim, planted.join("Counter.md")).expect("planted link");
+
+    let workspace = tempfile::tempdir().expect("workspace");
+    let (root_uri, uri) = virtual_uri(workspace.path(), "main.compact");
+    let mut client =
+        LspClient::start_with_env(&[("TMPDIR", shared_tmp.path().to_str().expect("utf-8 tmp"))]);
+    initialize(&mut client, &root_uri);
+    let source = "import CompactStandardLibrary;\n\nexport ledger hits: Counter;\n";
+    open_and_wait(&mut client, &uri, source);
+
+    let (line, character) = position_of(source, "Counter");
+    let response = client.request(
+        "textDocument/definition",
+        json!({
+            "textDocument": { "uri": uri },
+            "position": { "line": line, "character": character }
+        }),
+    );
+    let target = response
+        .pointer("/result/uri")
+        .or_else(|| response.pointer("/result/0/uri"))
+        .or_else(|| response.pointer("/result/0/targetUri"))
+        .and_then(Value::as_str)
+        .expect("a definition location")
+        .to_string();
+
+    assert_eq!(
+        std::fs::read_to_string(&victim).expect("read victim"),
+        "keep me"
+    );
+    let doc_path = lsp_types::Uri::from_str(&target)
+        .ok()
+        .and_then(|uri| uri.to_file_path().map(std::borrow::Cow::into_owned))
+        .expect("a file uri");
+    assert!(!doc_path.starts_with(&planted), "{}", doc_path.display());
+    let mode = std::fs::metadata(doc_path.parent().expect("doc dir"))
+        .expect("doc dir metadata")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o077, 0, "doc dir mode {mode:o}");
 
     client.shutdown();
 }

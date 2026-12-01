@@ -1,6 +1,7 @@
 // This file is part of compact-lsp.
 // Copyright (C) 2025 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
+// Modified by OpenZeppelin, 2026.
 
 //! Built-in type method registry for dot-completion and go-to-definition.
 //!
@@ -12,6 +13,7 @@
 use compact_analyzer::LanguageVersion;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use super::stdlib::is_available_range;
@@ -277,14 +279,47 @@ pub struct BuiltinDocLocation {
 
 static DOC_CACHE: OnceLock<HashMap<String, DocFileInfo>> = OnceLock::new();
 
-/// Get or create the doc file cache. Files are generated once in a temp directory.
+static DOCS_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// The directory generated doc files go in: created fresh once per process,
+/// with a random name and owner-only permissions, so no other user can plant
+/// files or links in it.
+pub(super) fn docs_dir() -> Option<&'static Path> {
+    DOCS_DIR
+        .get_or_init(|| {
+            let mut builder = tempfile::Builder::new();
+            builder.prefix("compact-lsp-docs-");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                builder.permissions(std::fs::Permissions::from_mode(0o700));
+            }
+            match builder.tempdir() {
+                Ok(dir) => Some(dir.keep()),
+                Err(e) => {
+                    tracing::warn!("Failed to create doc dir: {}", e);
+                    None
+                }
+            }
+        })
+        .as_deref()
+}
+
+/// Delete the generated doc files, if any were written.
+pub(super) fn remove_docs_dir() {
+    if let Some(Some(dir)) = DOCS_DIR.get()
+        && let Err(e) = std::fs::remove_dir_all(dir)
+    {
+        tracing::warn!("Failed to remove doc dir {:?}: {}", dir, e);
+    }
+}
+
+/// Get or create the doc file cache. Files are generated once in [`docs_dir`].
 fn doc_cache() -> &'static HashMap<String, DocFileInfo> {
     DOC_CACHE.get_or_init(|| {
-        let dir = std::env::temp_dir().join("compact-lsp-docs");
-        if let Err(e) = std::fs::create_dir_all(&dir) {
-            tracing::warn!("Failed to create doc dir {:?}: {}", dir, e);
+        let Some(dir) = docs_dir() else {
             return HashMap::new();
-        }
+        };
 
         let reg = registry();
         let mut cache = HashMap::new();

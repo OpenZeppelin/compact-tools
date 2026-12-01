@@ -496,6 +496,7 @@ impl CompactLanguageServer {
 
     pub(super) async fn handle_shutdown(&self) -> Result<()> {
         tracing::info!("Shutdown requested");
+        builtins::remove_docs_dir();
         Ok(())
     }
 

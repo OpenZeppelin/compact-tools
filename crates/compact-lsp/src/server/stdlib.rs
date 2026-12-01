@@ -295,9 +295,7 @@ static DOC_CACHE: OnceLock<StdlibDocCache> = OnceLock::new();
 
 fn doc_cache() -> &'static StdlibDocCache {
     DOC_CACHE.get_or_init(|| {
-        let dir = std::env::temp_dir().join("compact-lsp-docs");
-        if let Err(e) = std::fs::create_dir_all(&dir) {
-            tracing::warn!("Failed to create doc dir {:?}: {}", dir, e);
+        let Some(dir) = super::builtins::docs_dir() else {
             return StdlibDocCache {
                 structs: HashMap::new(),
                 circuits: CircuitsDocInfo {
@@ -305,7 +303,7 @@ fn doc_cache() -> &'static StdlibDocCache {
                     circuit_lines: HashMap::new(),
                 },
             };
-        }
+        };
 
         let reg = stdlib();
 
