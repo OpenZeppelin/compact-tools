@@ -24,7 +24,8 @@ const UNBOUND_FIXED: &str =
 
 fn start_client(root: &std::path::Path) -> LspClient {
     let mut client = LspClient::start();
-    initialize(&mut client, &format!("file://{}", root.display()));
+    let root_uri = format!("file://{}", root.display()).replace(' ', "%20");
+    initialize(&mut client, &root_uri);
     client
 }
 
@@ -138,6 +139,27 @@ fn test_compiler_layer_kept_on_keystroke_until_debounced_pass() {
     let cleared = client.wait_for_publish_until(&uri, |p| from_source(p, "compactc").is_empty());
     assert_eq!(version(&cleared), Some(3), "{cleared}");
     assert!(diagnostics(&cleared).is_empty(), "{cleared}");
+
+    client.shutdown();
+}
+
+#[test]
+fn test_compiler_layer_for_a_path_with_a_space() {
+    if !require_compiler() {
+        return;
+    }
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().join("with space");
+    std::fs::create_dir(&root).expect("create the spaced directory");
+    let path = root.join("unbound.compact");
+    std::fs::write(&path, UNBOUND).expect("write fixture");
+    let uri = format!("file://{}", path.display()).replace(' ', "%20");
+    let mut client = start_client(&root);
+
+    open(&mut client, &uri, UNBOUND);
+    let opened = client.wait_for_publish_until(&uri, |_| true);
+    assert_eq!(unbound_lines(&opened), [3], "{opened}");
 
     client.shutdown();
 }

@@ -60,14 +60,18 @@ async fn test_fixture_corpus_matches_engine() {
     let root = copy_fixtures_to(temp.path());
 
     for relative in &manifest.compiles {
-        let (uri, content) = read_fixture(&root, relative);
-        let diagnostics = engine.diagnose_content(&uri, &content).await;
+        let (_, content) = read_fixture(&root, relative);
+        let diagnostics = engine
+            .diagnose_content(&root.join(relative), &content)
+            .await;
         assert_compiles(&diagnostics, relative);
     }
 
     for failure in &manifest.fails {
-        let (uri, content) = read_fixture(&root, &failure.file);
-        let diagnostics = engine.diagnose_content(&uri, &content).await;
+        let (_, content) = read_fixture(&root, &failure.file);
+        let diagnostics = engine
+            .diagnose_content(&root.join(&failure.file), &content)
+            .await;
         assert_fails(
             &diagnostics,
             &failure.file,
@@ -80,8 +84,10 @@ async fn test_fixture_corpus_matches_engine() {
     for gated in &manifest.gated {
         let min = LanguageVersion::parse(&gated.min_language_version)
             .unwrap_or_else(|| panic!("bad min_language_version {}", gated.min_language_version));
-        let (uri, content) = read_fixture(&root, &gated.file);
-        let diagnostics = engine.diagnose_content(&uri, &content).await;
+        let (_, content) = read_fixture(&root, &gated.file);
+        let diagnostics = engine
+            .diagnose_content(&root.join(&gated.file), &content)
+            .await;
         let (expected, message_contains) = if language >= min {
             (&gated.above, gated.above_message_contains.as_deref())
         } else {

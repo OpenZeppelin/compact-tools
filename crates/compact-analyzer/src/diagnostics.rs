@@ -228,16 +228,15 @@ impl DiagnosticEngine {
         }
     }
 
-    /// Run diagnostics on a file and return LSP Diagnostic objects.
+    /// Run diagnostics on the file at `file_path` and return LSP Diagnostic objects.
     ///
     /// # How it works
     ///
-    /// 1. Extract file path from URI (file:///path/to/file.compact)
-    /// 2. Create temp directory for compiler output
-    /// 3. Run: `compactc.bin --vscode <file> <temp_dir>`
-    /// 4. Parse stderr for error messages
-    /// 5. Return LSP Diagnostic objects
-    pub async fn diagnose(&self, uri: &str, _content: &str) -> Vec<Diagnostic> {
+    /// 1. Create temp directory for compiler output
+    /// 2. Run: `compactc.bin --vscode <file> <temp_dir>`
+    /// 3. Parse stderr for error messages
+    /// 4. Return LSP Diagnostic objects
+    pub async fn diagnose(&self, file_path: &Path, _content: &str) -> Vec<Diagnostic> {
         // Check if compiler is available
         let compiler_path = match &self.compiler_path {
             Some(path) => path,
@@ -247,18 +246,9 @@ impl DiagnosticEngine {
             }
         };
 
-        // Extract file path from URI (e.g., "file:///path/to/file.compact" -> "/path/to/file.compact")
-        let file_path = match uri.strip_prefix("file://") {
-            Some(path) => path,
-            None => {
-                tracing::warn!("Invalid URI format: {}", uri);
-                return Vec::new();
-            }
-        };
-
         // Check if file exists
-        if !std::path::Path::new(file_path).exists() {
-            tracing::warn!("File does not exist: {}", file_path);
+        if !file_path.exists() {
+            tracing::warn!("File does not exist: {}", file_path.display());
             return Vec::new();
         }
 
@@ -274,7 +264,7 @@ impl DiagnosticEngine {
         tracing::debug!(
             "Running compiler: {} --vscode {} {}",
             compiler_path,
-            file_path,
+            file_path.display(),
             temp_dir.path().display()
         );
 
@@ -319,7 +309,7 @@ impl DiagnosticEngine {
 
         tracing::info!(
             "Diagnostics for {}: {} error(s)",
-            file_path,
+            file_path.display(),
             diagnostics.len()
         );
 
@@ -333,9 +323,9 @@ impl DiagnosticEngine {
     ///
     /// # Arguments
     ///
-    /// * `uri` - The original file URI (for logging and path resolution)
+    /// * `original_path` - The document's path, whose directory resolves imports
     /// * `content` - The current in-memory content to diagnose
-    pub async fn diagnose_content(&self, uri: &str, content: &str) -> Vec<Diagnostic> {
+    pub async fn diagnose_content(&self, original_path: &Path, content: &str) -> Vec<Diagnostic> {
         // Check if compiler is available
         let compiler_path = match &self.compiler_path {
             Some(path) => path,
@@ -345,20 +335,14 @@ impl DiagnosticEngine {
             }
         };
 
-        // Extract file path from URI to get the directory (for imports to resolve)
-        let original_path = match uri.strip_prefix("file://") {
-            Some(path) => path,
-            None => {
-                tracing::warn!("Invalid URI format: {}", uri);
-                return Vec::new();
-            }
-        };
-
         // Get the directory of the original file for proper import resolution
-        let original_dir = match std::path::Path::new(original_path).parent() {
+        let original_dir = match original_path.parent() {
             Some(dir) => dir,
             None => {
-                tracing::warn!("Could not get parent directory: {}", original_path);
+                tracing::warn!(
+                    "Could not get parent directory: {}",
+                    original_path.display()
+                );
                 return Vec::new();
             }
         };
@@ -434,7 +418,7 @@ impl DiagnosticEngine {
 
         tracing::trace!(
             "Live diagnostics for {}: {} error(s)",
-            uri,
+            original_path.display(),
             diagnostics.len()
         );
 

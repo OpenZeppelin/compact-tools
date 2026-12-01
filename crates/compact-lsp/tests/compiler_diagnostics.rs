@@ -85,7 +85,9 @@ async fn test_lsp_diagnostics_match_engine() {
         let published = client.wait_for_diagnostics(&uri);
         let published_entries = lsp_entries(&published);
 
-        let engine_diagnostics = engine.diagnose_content(&uri, &content).await;
+        let engine_diagnostics = engine
+            .diagnose_content(&root.join(&relative), &content)
+            .await;
         let expected_entries = engine_entries(&engine_diagnostics);
 
         assert_eq!(

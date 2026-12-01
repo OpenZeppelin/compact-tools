@@ -35,8 +35,10 @@ fn start_client(root: &Path) -> LspClient {
 }
 
 async fn assert_compiles(engine: &DiagnosticEngine, root: &Path, relative: &str) {
-    let (uri, content) = read_fixture(root, relative);
-    let diagnostics = engine.diagnose_content(&uri, &content).await;
+    let (_, content) = read_fixture(root, relative);
+    let diagnostics = engine
+        .diagnose_content(&root.join(relative), &content)
+        .await;
     assert!(
         diagnostics.is_empty(),
         "{relative} no longer compiles after the LSP edit: {diagnostics:#?}"

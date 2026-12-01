@@ -18,6 +18,14 @@ fn syntax_diagnostics(parser_engine: &Mutex<ParserEngine>, content: &str) -> Vec
         .collect()
 }
 
+/// The decoded path of a `file:` URI; `None` for any other scheme.
+fn file_path(uri: &Uri) -> Option<std::path::PathBuf> {
+    if !uri.scheme().as_str().eq_ignore_ascii_case("file") {
+        return None;
+    }
+    uri.to_file_path().map(std::borrow::Cow::into_owned)
+}
+
 /// Whether `uri` is still open at `version` or later. A result computed for a
 /// document that was closed, or closed and reopened, must not recreate its
 /// layers: a reopen restarts the version sequence.
@@ -75,18 +83,16 @@ impl CompactLanguageServer {
             handle.abort();
         }
 
+        let path = file_path(&uri);
         let (content, open) = match self.documents.get(&uri_string) {
             Some(doc) => (
                 doc.content.to_string(),
                 Some((doc.content.clone(), doc.version)),
             ),
-            None => {
-                let path = uri.path().as_str();
-                match std::fs::read_to_string(path) {
-                    Ok(content) => (content, None),
-                    Err(_) => return,
-                }
-            }
+            None => match path.as_deref().map(std::fs::read_to_string) {
+                Some(Ok(content)) => (content, None),
+                _ => return,
+            },
         };
         let version = open.as_ref().map(|(_, version)| *version);
 
@@ -101,12 +107,14 @@ impl CompactLanguageServer {
 
         // Prefer the live buffer for open documents: unsaved edits must be
         // diagnosed, not the stale copy on disk.
-        let compiler = if version.is_some() {
-            self.diagnostic_engine
-                .diagnose_content(&uri_string, &content)
-                .await
-        } else {
-            self.diagnostic_engine.diagnose(&uri_string, &content).await
+        let compiler = match (path.as_deref(), version) {
+            (Some(path), Some(_)) => {
+                self.diagnostic_engine
+                    .diagnose_content(path, &content)
+                    .await
+            }
+            (Some(path), None) => self.diagnostic_engine.diagnose(path, &content).await,
+            (None, _) => Vec::new(),
         };
 
         if let Some(version) = version
@@ -152,10 +160,14 @@ impl CompactLanguageServer {
             handle.abort();
         }
 
-        let compiler = self
-            .diagnostic_engine
-            .diagnose_content(&uri_string, &content)
-            .await;
+        let compiler = match file_path(&uri) {
+            Some(path) => {
+                self.diagnostic_engine
+                    .diagnose_content(&path, &content)
+                    .await
+            }
+            None => Vec::new(),
+        };
         if is_open_at(&self.documents, &uri_string, version) {
             self.publish_layer(uri, DiagnosticLayer::Compiler, Some(version), compiler)
                 .await;
@@ -178,14 +190,16 @@ impl CompactLanguageServer {
         let store = self.diagnostic_store.clone();
         let pending = self.pending_diagnostics.clone();
         let uri_clone = uri_string.clone();
+        let path = file_path(&uri);
 
         let handle = tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
             let content = rope.to_string();
-            let compiler = diagnostic_engine
-                .diagnose_content(&uri_clone, &content)
-                .await;
+            let compiler = match &path {
+                Some(path) => diagnostic_engine.diagnose_content(path, &content).await,
+                None => Vec::new(),
+            };
 
             // Only the current text's result applies; an older pass that was not
             // aborted in time must not replace it.

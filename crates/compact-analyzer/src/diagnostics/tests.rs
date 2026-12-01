@@ -430,8 +430,8 @@ async fn test_diagnose_content_uses_unique_temp_files() {
     let dir = tempfile::tempdir().expect("tempdir");
     let source =
         "import CompactStandardLibrary;\n\nexport circuit f(): Uint<8> {\n  return 1;\n}\n";
-    let a = format!("file://{}", dir.path().join("a.compact").display());
-    let b = format!("file://{}", dir.path().join("b.compact").display());
+    let a = dir.path().join("a.compact");
+    let b = dir.path().join("b.compact");
 
     let (a_diagnostics, b_diagnostics) = tokio::join!(
         engine.diagnose_content(&a, source),
