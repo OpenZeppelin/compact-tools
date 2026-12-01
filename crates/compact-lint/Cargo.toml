@@ -23,7 +23,6 @@ anstyle.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 globset.workspace = true
-portable-pty.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 similar.workspace = true
@@ -33,6 +32,7 @@ toml.workspace = true
 tree-sitter.workspace = true
 compact-tree-sitter.workspace = true
 compact-mock.workspace = true
+compact-toolchain.workspace = true
 walkdir.workspace = true
 
 [dev-dependencies]
