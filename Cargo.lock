@@ -438,6 +438,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "compact-build"
+version = "0.1.0"
+dependencies = [
+ "anstyle",
+ "compact-toolchain",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "compact-lint"
 version = "0.2.0"
 dependencies = [

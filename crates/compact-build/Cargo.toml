@@ -1,0 +1,22 @@
+[package]
+name = "compact-build"
+version = "0.1.0"
+description = "compact-compiler and compact-builder for Compact projects"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# Released as binaries, on crates that are not published.
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+name = "compact_build"
+path = "src/lib.rs"
+
+[dependencies]
+anstyle.workspace = true
+thiserror.workspace = true
+compact-toolchain.workspace = true

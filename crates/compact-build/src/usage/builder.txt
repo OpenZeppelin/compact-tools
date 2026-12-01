@@ -1,0 +1,29 @@
+Usage: compact-builder [options]
+
+Compiles the .compact files under --src like compact-compiler, then assembles dist/.
+
+Builder options:
+  --clean-dist      Delete and recreate dist/ after the compile, before the other steps
+  --copy <path>     Copy a file into dist/ (repeatable)
+
+Compiler options:
+  --dir <directory> Compile specific subdirectory within src
+  --src <directory> Source directory (default: src)
+  --out <directory> Output directory (default: artifacts)
+  --hierarchical    Preserve source directory structure in artifacts and in dist/
+  --exclude <glob>  Skip .compact files matching the glob (repeatable)
+                    Default for the dist copy: Mock*, *.mock.compact
+  --only <glob>     Compile and copy only .compact files matching the glob (repeatable)
+  --skip-zk         Skip zero-knowledge proof generation
+  +<version>        Pin the Compact toolchain version
+
+Steps after the compile:
+  Cleaning dist directory          with --clean-dist
+  Compiling TypeScript             tsc --project tsconfig.build.json
+  Copying artifacts                <src>/artifacts into dist/artifacts
+  Removing witness directories from dist
+  Copying .compact files           into dist/, by name or by path with --hierarchical
+  Copying additional files to dist with --copy
+
+Example:
+  compact-builder --hierarchical --out dist --clean-dist --exclude '*/archive/*' --copy package.json
