@@ -86,6 +86,12 @@ pub enum Issue {
         node_kind: String,
         missing: bool,
     },
+    /// A block comment the parser ran past its first `*/`, reported under `parse`.
+    CommentOverrun {
+        /// Position of the `*/` that ends the comment for compactc.
+        position: Position,
+        end: Position,
+    },
     MissingDoc {
         position: Position,
         end: Position,
@@ -179,6 +185,7 @@ impl Issue {
     pub const fn position(&self) -> Position {
         match self {
             Self::Parse { position, .. }
+            | Self::CommentOverrun { position, .. }
             | Self::MissingDoc { position, .. }
             | Self::MissingTag { position, .. }
             | Self::UnknownSection { position, .. }
@@ -196,7 +203,7 @@ impl Issue {
     #[must_use]
     pub const fn rule(&self) -> RuleId {
         match self {
-            Self::Parse { .. } => RuleId::PARSE,
+            Self::Parse { .. } | Self::CommentOverrun { .. } => RuleId::PARSE,
             Self::MissingDoc { .. } => RuleId::MISSING_DOC,
             Self::MissingTag { .. } => RuleId::MISSING_TAG,
             Self::UnknownSection { .. } => RuleId::UNKNOWN_SECTION,
@@ -224,6 +231,10 @@ impl Issue {
                 } else {
                     format!("parse error: unexpected {node_kind}")
                 }
+            }
+            Self::CommentOverrun { .. } => {
+                "parse error: the parser does not support a `**/`-style comment closer yet"
+                    .to_owned()
             }
             Self::MissingDoc { subject, .. } => format!("{subject} has no doc comment"),
             Self::MissingTag { subject, entry, .. } => match entry.heading {
@@ -281,6 +292,9 @@ impl Issue {
             Self::Parse { .. } => {
                 "Fix the syntax error; the doc rules are skipped for this file.".to_owned()
             }
+            Self::CommentOverrun { .. } => {
+                "Close the comment with `*/`; the doc rules are skipped for this file.".to_owned()
+            }
             Self::MissingDoc { .. } => {
                 "Add a doc comment above it, or run compact-lint fix.".to_owned()
             }
@@ -325,6 +339,7 @@ impl Issue {
     pub fn span(&self) -> Span {
         match self {
             Self::Parse { position, end, .. }
+            | Self::CommentOverrun { position, end }
             | Self::MissingDoc { position, end, .. }
             | Self::MissingTag { position, end, .. }
             | Self::MissingConstraints { position, end, .. }
@@ -400,8 +415,9 @@ impl Linter {
 
     /// Runs every rule over one file, in source order.
     ///
-    /// An `ERROR` or `MISSING` node outside a body yields a single `parse` issue and no
-    /// doc issues, because declarations around the defect are not trustworthy.
+    /// An `ERROR` or `MISSING` node outside a body, or a comment that overran its closer,
+    /// yields a single `parse` issue and no doc issues, because declarations around the
+    /// defect are not trustworthy.
     /// # Errors
     /// Returns an error when tree-sitter produces no tree for `source`.
     pub fn issues(
@@ -416,7 +432,7 @@ impl Linter {
             .ok_or_else(|| LintError::NoTree(display.to_owned()))?;
         let root = tree.root_node();
 
-        if let Some(defect) = first_defect(root) {
+        if let Some(defect) = first_defect(root, source) {
             return Ok(if config.rules.get(RuleId::PARSE) == Level::Off {
                 Vec::new()
             } else {
@@ -451,7 +467,7 @@ impl Linter {
             .ok_or_else(|| LintError::NoTree(display.to_owned()))?;
         let root = tree.root_node();
 
-        if first_defect(root).is_some() {
+        if first_defect(root, source).is_some() {
             return Ok(Vec::new());
         }
 
@@ -471,7 +487,7 @@ impl Linter {
             .ok_or_else(|| LintError::NoTree(display.to_owned()))?;
         let root = tree.root_node();
 
-        if first_defect(root).is_some() {
+        if first_defect(root, source).is_some() {
             return Ok(None);
         }
         Ok(Some(
@@ -483,10 +499,51 @@ impl Linter {
     }
 }
 
+/// The earlier of the first syntax defect and the first overrun comment.
+fn first_defect(root: Node<'_>, source: &str) -> Option<Issue> {
+    // The grammar only skips a `*/` that follows another `*`.
+    let overrun = if source.contains("**/") {
+        first_overrun(root, source)
+    } else {
+        None
+    };
+    match (first_syntax_defect(root), overrun) {
+        (Some(syntax), Some(overrun)) => Some(if overrun.position() < syntax.position() {
+            overrun
+        } else {
+            syntax
+        }),
+        (syntax, overrun) => syntax.or(overrun),
+    }
+}
+
+/// The first block comment, bodies included, that runs past its first `*/`. compactc
+/// accepts the file, so nothing else reports the code the comment swallowed.
+fn first_overrun(node: Node<'_>, source: &str) -> Option<Issue> {
+    if node.kind() == kinds::COMMENT {
+        let start = node.start_byte();
+        let closer = start + kinds::comment_overrun(source.get(node.byte_range())?)?;
+        return Some(Issue::CommentOverrun {
+            position: position_of(source, closer),
+            end: position_of(source, closer + "*/".len()),
+        });
+    }
+    let mut cursor = node.walk();
+    node.children(&mut cursor)
+        .find_map(|child| first_overrun(child, source))
+}
+
+/// The 1-based line and byte column of a byte offset.
+fn position_of(source: &str, offset: usize) -> Position {
+    let before = &source[..offset];
+    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+    Position::from_zero_based(before.matches('\n').count(), offset - line_start)
+}
+
 /// The first `ERROR` or `MISSING` node in document order outside circuit and
 /// constructor bodies. A body defect leaves every declaration intact and is the
 /// compiler's to report.
-fn first_defect(node: Node<'_>) -> Option<Issue> {
+fn first_syntax_defect(node: Node<'_>) -> Option<Issue> {
     if node.is_error() || node.is_missing() {
         let start = node.start_position();
         let end = node.end_position();
@@ -503,7 +560,7 @@ fn first_defect(node: Node<'_>) -> Option<Issue> {
     }
 
     let mut cursor = node.walk();
-    node.children(&mut cursor).find_map(first_defect)
+    node.children(&mut cursor).find_map(first_syntax_defect)
 }
 
 fn check_declaration(declaration: &Declaration, config: &Config, issues: &mut Vec<Issue>) {
@@ -1163,6 +1220,49 @@ mod tests {
     #[test]
     fn parse_set_to_off_leaves_a_broken_file_silent() {
         let source = "export module M {\nexport circuit\n";
+        let mut config = Config::default();
+        config.rules.parse = Level::Off;
+
+        assert!(reported(source, &config).is_empty());
+    }
+
+    #[test]
+    fn a_comment_overrunning_its_closer_is_a_parse_issue_at_the_closer() {
+        let source = "/** a **/\nledger first: Field;\n/* b */\nledger second: Field;\n";
+
+        assert_eq!(
+            reported(source, &Config::default()),
+            [
+                "1:8 parse Parse error: the parser does not support a `**/`-style comment closer yet."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_comment_overrunning_out_of_a_body_is_reported() {
+        let source =
+            "export circuit f(): [] {\n  /** a **/\n}\nexport circuit g(): [] {\n  /* b */\n}\n";
+
+        assert_eq!(
+            reported(source, &Config::default()),
+            [
+                "2:10 parse Parse error: the parser does not support a `**/`-style comment closer yet."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_syntax_defect_before_an_overrun_is_reported_first() {
+        let source = "module M {\nexport circuit\n}\n/** a **/\nledger x: Field;\n/* b */\n";
+
+        let issues = reported(source, &Config::default());
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert!(issues[0].starts_with("2:"), "{issues:?}");
+    }
+
+    #[test]
+    fn parse_set_to_off_leaves_an_overrun_silent() {
+        let source = "/** a **/\nledger first: Field;\n/* b */\n";
         let mut config = Config::default();
         config.rules.parse = Level::Off;
 

@@ -209,6 +209,20 @@ pub fn newline_of(source: &str) -> &'static str {
 /// Rewrites `source` with every edit, merging the edits that share a doc comment.
 #[must_use]
 pub fn apply(source: &str, edits: &[Edit], newline: &str) -> String {
+    let mut out = source.to_owned();
+    for (range, text) in replacements(source, edits, newline).into_iter().rev() {
+        if range.end <= out.len() {
+            out.replace_range(range, &text);
+        }
+    }
+    out
+}
+
+/// The byte replacements [`apply`] splices into `source`, in ascending order. Edits that
+/// share a doc comment merge into one replacement; inserts at one offset keep the order
+/// `apply` gives their text.
+#[must_use]
+pub fn replacements(source: &str, edits: &[Edit], newline: &str) -> Vec<(Range<usize>, String)> {
     let mut replacements: Vec<(Range<usize>, String)> = Vec::new();
     let mut docs: Vec<(Range<usize>, usize, Vec<&DocOp>)> = Vec::new();
 
@@ -231,15 +245,11 @@ pub fn apply(source: &str, edits: &[Edit], newline: &str) -> String {
         replacements.push((range, render_doc(original, indent, newline, &ops)));
     }
 
+    // Splicing runs from the highest offset down, so a later insert at a shared offset
+    // lands first; reversing the stable descending sort keeps that order ascending.
     replacements.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
-
-    let mut out = source.to_owned();
-    for (range, text) in replacements {
-        if range.end <= out.len() {
-            out.replace_range(range, &text);
-        }
-    }
-    out
+    replacements.reverse();
+    replacements
 }
 
 /// Applies every op to one doc comment and renders it back with `newline`.

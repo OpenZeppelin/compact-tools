@@ -100,31 +100,26 @@ pub fn run(options: &Options, cwd: &Path, timings: &mut Timings) -> Result<Outco
         issue_count += issues.len();
 
         let started = Instant::now();
-        // An edit that leaves the text as it was repairs nothing, so it is not reported.
-        let repairs: Vec<(&Issue, Edit, String)> = issues
-            .iter()
-            .filter(|issue| !supplied_elsewhere(issue, &issues, &target.config))
-            .filter_map(|issue| edit_for(issue, &target.config, newline).map(|edit| (issue, edit)))
-            .filter_map(|(issue, edit)| {
-                let after = apply(&source, std::slice::from_ref(&edit), newline);
-                (after != source).then_some((issue, edit, after))
-            })
-            .collect();
+        let repairs = repairs(&issues, &source, &target.config, newline);
 
         if repairs.is_empty() {
             editing += started.elapsed();
             continue;
         }
 
-        for (issue, edit, after) in &repairs {
-            diagnostics.push(diagnostic(path, issue, edit, &source, after, badge));
+        for repair in &repairs {
+            diagnostics.push(diagnostic(
+                path,
+                repair.issue,
+                &repair.edit,
+                &source,
+                &repair.after,
+                badge,
+            ));
         }
 
-        let edits: Vec<Edit> = repairs.into_iter().map(|(_, edit, _)| edit).collect();
-        let fixed = apply(&source, &edits, newline);
-        if changes_declarations(&mut linter, path, &source, &fixed)? {
-            return Err(FixError::Unsafe { path: path.clone() });
-        }
+        let edits: Vec<Edit> = repairs.into_iter().map(|repair| repair.edit).collect();
+        let fixed = rewrite(&mut linter, path, &source, &edits, newline)?;
         editing += started.elapsed();
 
         let started = Instant::now();
@@ -152,6 +147,52 @@ pub fn run(options: &Options, cwd: &Path, timings: &mut Timings) -> Result<Outco
         checked: target.files.len(),
         changed,
     })
+}
+
+/// One edit `fix` writes, beside the issue it repairs and the text it yields alone.
+pub(crate) struct Repair<'a> {
+    pub issue: &'a Issue,
+    pub edit: Edit,
+    pub after: String,
+}
+
+/// The edits `fix` writes for one file's issues, in issue order.
+///
+/// An edit another one already supplies is dropped, and so is one that leaves the text as
+/// it was, because it repairs nothing.
+pub(crate) fn repairs<'a>(
+    issues: &'a [Issue],
+    source: &str,
+    config: &Config,
+    newline: &str,
+) -> Vec<Repair<'a>> {
+    issues
+        .iter()
+        .filter(|issue| !supplied_elsewhere(issue, issues, config))
+        .filter_map(|issue| edit_for(issue, config, newline).map(|edit| (issue, edit)))
+        .filter_map(|(issue, edit)| {
+            let after = apply(source, std::slice::from_ref(&edit), newline);
+            (after != source).then_some(Repair { issue, edit, after })
+        })
+        .collect()
+}
+
+/// `source` with every edit applied, refused when the result parses into other
+/// declarations.
+pub(crate) fn rewrite(
+    linter: &mut Linter,
+    path: &Path,
+    source: &str,
+    edits: &[Edit],
+    newline: &str,
+) -> Result<String, FixError> {
+    let fixed = apply(source, edits, newline);
+    if changes_declarations(linter, path, source, &fixed)? {
+        return Err(FixError::Unsafe {
+            path: path.to_owned(),
+        });
+    }
+    Ok(fixed)
 }
 
 /// The `i` line above a fix diff: what it does, and whether it is already done.
@@ -353,6 +394,7 @@ pub fn edit_for(issue: &Issue, config: &Config, newline: &str) -> Option<Edit> {
         )),
 
         Issue::Parse { .. }
+        | Issue::CommentOverrun { .. }
         | Issue::UnknownSection { .. }
         | Issue::DocPlaceholder { .. }
         | Issue::ConstraintsFormat { .. }

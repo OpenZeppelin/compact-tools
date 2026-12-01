@@ -94,13 +94,27 @@ pub mod kinds {
     pub fn is_doc_comment_text(comment: &str) -> bool {
         comment.len() > "/**/".len() && comment.starts_with("/**") && comment.ends_with("*/")
     }
+
+    /// Byte offset of the first `*/` in a block comment's text when that is not its final
+    /// closer, so the comment ran past where compactc ends it. `None` for a well-formed
+    /// block comment and for a line comment.
+    ///
+    /// The grammar's block-comment token skips a `*/` preceded by an even run of `*`, so
+    /// `/** a **/ x /* b */` lexes as one comment holding `x`.
+    // TODO: remove once the vendored grammar ends a block comment at its first `*/`.
+    #[must_use]
+    pub fn comment_overrun(comment: &str) -> Option<usize> {
+        let body = comment.strip_prefix("/*")?;
+        let closer = body.find("*/")? + "/*".len();
+        (closer + "*/".len() != comment.len()).then_some(closer)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use tree_sitter::{Language, Node, Parser};
 
-    use super::kinds::{self, field, is_doc_comment_text};
+    use super::kinds::{self, comment_overrun, field, is_doc_comment_text};
 
     fn parser() -> Parser {
         let mut parser = Parser::new();
@@ -304,5 +318,31 @@ mod tests {
             .parse("/***/\nledger a: Field;\n", None)
             .expect("a parse tree");
         assert!(tree.root_node().has_error());
+    }
+
+    #[test]
+    fn an_overrun_comment_reports_its_first_closer() {
+        assert_eq!(comment_overrun("/** a **/ x /* b */"), Some(7));
+        let swallowed = &comments("/** a **/\nledger a: Field;\n/* b */\nledger b: Field;\n")[0].0;
+        assert_eq!(comment_overrun(swallowed), Some(7));
+    }
+
+    #[test]
+    fn a_well_formed_comment_has_no_overrun() {
+        assert_eq!(comment_overrun("/**/"), None);
+        assert_eq!(comment_overrun("/* a */"), None);
+        assert_eq!(comment_overrun("/*** a ***/"), None);
+        assert_eq!(comment_overrun("/** a\n * b\n */"), None);
+    }
+
+    #[test]
+    fn the_opener_star_does_not_start_a_closer() {
+        assert_eq!(comment_overrun("/*/ x */"), None);
+    }
+
+    #[test]
+    fn a_line_comment_has_no_overrun() {
+        assert_eq!(comment_overrun("// a */ b"), None);
+        assert_eq!(comment_overrun("// line"), None);
     }
 }

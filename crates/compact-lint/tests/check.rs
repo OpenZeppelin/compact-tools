@@ -196,6 +196,11 @@ fn a_broken_file_reports_parse_instead_of_crashing() {
 }
 
 #[test]
+fn a_comment_overrunning_a_star_run_closer_reports_parse_at_the_closer() {
+    assert_case("parse-comment-overrun", &[], EXIT_FINDINGS);
+}
+
+#[test]
 fn a_broken_circuit_body_still_reports_missing_doc_on_the_declarations_around_it() {
     assert_case("parse-body", &[], EXIT_FINDINGS);
 }

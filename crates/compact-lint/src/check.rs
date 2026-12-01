@@ -145,7 +145,7 @@ fn skipped(no_format: bool) -> &'static str {
 }
 
 /// `--strict` promotes a placeholder to an error; a rule turned off stays off.
-fn level_of(rule: RuleId, config: &Config, strict: bool) -> Level {
+pub(crate) fn level_of(rule: RuleId, config: &Config, strict: bool) -> Level {
     let level = config.rules.get(rule);
     let placeholder = matches!(
         rule,

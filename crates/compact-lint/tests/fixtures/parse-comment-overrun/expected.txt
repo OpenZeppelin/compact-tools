@@ -1,0 +1,13 @@
+Overrun.compact:3:8 parse ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Parse error: the parser does not support a `**/`-style comment closer yet.
+
+    1 │ pragma language_version >= 0.23.0;
+    2 │ 
+  > 3 │ /** a **/
+      │        ^^
+    4 │ export ledger first: Field;
+    5 │ /* b */
+
+  i Close the comment with `*/`; the doc rules are skipped for this file.
+

@@ -215,8 +215,15 @@ pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
         .map_err(|_| ParseFailure::NoTree)?;
     let tree = parser.parse(text, None).ok_or(ParseFailure::NoTree)?;
     let root = tree.root_node();
-    if let Some(defect) = first_defect(root) {
-        return Err(position(text, defect.start_byte()));
+    // The grammar only skips a `*/` that follows another `*`.
+    let overrun = if text.contains("**/") {
+        first_overrun(root, text)
+    } else {
+        None
+    };
+    let defect = first_defect(root).map(|node| node.start_byte());
+    if let Some(offset) = defect.into_iter().chain(overrun).min() {
+        return Err(position(text, offset));
     }
 
     let mut file = SourceFile {
@@ -262,6 +269,18 @@ fn first_defect(node: Node<'_>) -> Option<Node<'_>> {
     }
     let mut cursor = node.walk();
     node.children(&mut cursor).find_map(first_defect)
+}
+
+/// Byte offset of the first `*/` that ends a comment for compactc but not for the parser,
+/// whose comment then swallows the code up to the next closer.
+fn first_overrun(node: Node<'_>, text: &str) -> Option<usize> {
+    if node.kind() == kinds::COMMENT {
+        let closer = kinds::comment_overrun(text.get(node.byte_range())?)?;
+        return Some(node.start_byte() + closer);
+    }
+    let mut cursor = node.walk();
+    node.children(&mut cursor)
+        .find_map(|child| first_overrun(child, text))
 }
 
 /// 1-based line and column (in characters) of a byte offset.
@@ -648,6 +667,21 @@ mod tests {
     fn a_syntax_error_reports_its_position() {
         let failure = parse(Path::new("/m/Bad.compact"), "module M {\n  circuit (\n}\n");
         assert!(matches!(failure, Err(ParseFailure::At { line: 2, .. })));
+    }
+
+    #[test]
+    fn a_comment_overrunning_a_star_run_closer_reports_the_closer() {
+        let failure = parse(
+            Path::new("/m/Overrun.compact"),
+            "module M {\n  /** a **/\n  export ledger first: Field;\n  /* b */\n}\n",
+        );
+        assert_eq!(
+            failure.err(),
+            Some(ParseFailure::At {
+                line: 2,
+                column: 10
+            })
+        );
     }
 
     #[test]
