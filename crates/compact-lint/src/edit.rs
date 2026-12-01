@@ -264,13 +264,15 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
     let gutter = format!("{margin} * ");
 
     // Insertions and reorders work on the body only, so text on the `/**` or `*/` line
-    // moves first.
-    let restructures = ops.iter().any(|op| {
-        matches!(
-            op,
-            DocOp::InsertTag { .. } | DocOp::InsertConstraints(_) | DocOp::ReorderBlocks { .. }
-        )
-    });
+    // moves first. They split lines at `\n` alone, so a doc holding a lone `\r` keeps its
+    // layout and gets only the in-place ops.
+    let restructures = !has_lone_carriage_return(doc)
+        && ops.iter().any(|op| {
+            matches!(
+                op,
+                DocOp::InsertTag { .. } | DocOp::InsertConstraints(_) | DocOp::ReorderBlocks { .. }
+            )
+        });
     let shift = if restructures {
         isolate_delimiters(&mut lines, &margin, &gutter)
     } else {
@@ -310,6 +312,10 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
         }
     }
 
+    if !restructures {
+        return lines.join(newline);
+    }
+
     for op in ops {
         if let DocOp::InsertTag {
             lines: inserted,
@@ -336,6 +342,12 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
     }
 
     lines.join(newline)
+}
+
+/// Whether `text` holds a `\r` that does not start a `\r\n`.
+fn has_lone_carriage_return(text: &str) -> bool {
+    text.match_indices('\r')
+        .any(|(index, _)| text.as_bytes().get(index + 1) != Some(&b'\n'))
 }
 
 /// `rewrite` applied to the doc line of `row` that `tag` opens, where a lone `\r` splits
@@ -1211,6 +1223,22 @@ mod tests {
                 &[module]
             ),
             "/**\n * @dev See @module Old.\r * @module New\n */"
+        );
+    }
+
+    #[test]
+    fn a_doc_holding_a_lone_carriage_return_is_not_restructured() {
+        let doc = "/**\r * @description Bumps.\r * @return x\r */";
+        let rename = DocOp::RenameTag {
+            line: 0,
+            from: "@return".to_owned(),
+            to: "@returns".to_owned(),
+        };
+
+        assert_eq!(rendered(doc, 0, &[tag("@notice TODO", &[])]), doc);
+        assert_eq!(
+            rendered(doc, 0, &[tag("@notice TODO", &[]), rename]),
+            "/**\r * @description Bumps.\r * @returns x\r */"
         );
     }
 
