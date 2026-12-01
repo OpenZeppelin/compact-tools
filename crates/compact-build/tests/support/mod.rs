@@ -37,7 +37,7 @@ pub const BIN: &str = "<bin>";
 const RESPELLED: [(&str, &str); 2] = [("artifacts", "_artifacts"), ("dist", "_dist")];
 
 /// Variables the binaries or the stubs read. Every run starts without them.
-const SCRUBBED: [&str; 16] = [
+const SCRUBBED: [&str; 18] = [
     "SKIP_ZK",
     "COMPACT_BUILD_COMPACT_BIN",
     "COMPACT_MOCK_BINARY",
@@ -47,8 +47,10 @@ const SCRUBBED: [&str; 16] = [
     "FORCE_COLOR",
     "CI",
     "STUB_LOG",
+    "STUB_NAME",
     "STUB_FAIL_CALL",
     "STUB_KILL_CALL",
+    "STUB_VANISH_AFTER",
     "STUB_TTY",
     "STUB_ENV",
     "STUB_TSC",
@@ -62,10 +64,17 @@ pub fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-/// The stub toolchain: `compact`, and later `tsc` and `compact-mock-stub`.
+/// The stub toolchain: `compact`, `compact-alt`, `tsc` and `compact-mock-stub`.
 #[must_use]
 pub fn bin_dir() -> PathBuf {
     fixtures().join("bin")
+}
+
+/// `sh`, `bash`, `script`, `find`, `cp`, `rm` and `mkdir`, each logging `tripwire <name>`
+/// and exiting 97.
+#[must_use]
+pub fn tripwire_dir() -> PathBuf {
+    fixtures().join("tripwire")
 }
 
 /// One entry of a tree. Links are recorded by their text, never followed.
@@ -123,6 +132,19 @@ pub fn changed_files(before: &Tree, after: &Tree) -> BTreeMap<String, Vec<u8>> {
             Entry::File(bytes) => Some((path.clone(), bytes.clone())),
             _ => None,
         })
+        .collect()
+}
+
+/// `tree` minus every path at or below one of `prefixes`.
+#[must_use]
+pub fn without(tree: &Tree, prefixes: &[&str]) -> Tree {
+    tree.iter()
+        .filter(|(path, _)| {
+            !prefixes
+                .iter()
+                .any(|prefix| *path == prefix || path.starts_with(&format!("{prefix}/")))
+        })
+        .map(|(path, entry)| (path.clone(), entry.clone()))
         .collect()
 }
 
@@ -247,6 +269,31 @@ impl Workspace {
         let path = self.path().join(relative);
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("dirs are created");
         std::fs::write(path, contents).expect("the file is written");
+    }
+
+    /// A symlink at `relative` whose text is `target`, creating its parents.
+    pub fn link(&self, relative: &str, target: impl AsRef<Path>) {
+        let path = self.path().join(relative);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("dirs are created");
+        std::os::unix::fs::symlink(target, path).expect("the link is created");
+    }
+
+    /// A FIFO at `relative`, made by `mkfifo`.
+    pub fn fifo(&self, relative: &str) {
+        let path = self.path().join(relative);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("dirs are created");
+        let made = std::process::Command::new("/usr/bin/mkfifo")
+            .arg(&path)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success(), "mkfifo {}", path.display());
+    }
+
+    /// The text of the file at `relative`.
+    #[must_use]
+    pub fn read(&self, relative: &str) -> String {
+        std::fs::read_to_string(self.path().join(relative))
+            .unwrap_or_else(|error| panic!("{relative}: {error}"))
     }
 
     #[must_use]

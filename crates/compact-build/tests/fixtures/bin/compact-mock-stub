@@ -3,6 +3,7 @@
 #
 # Each call appends `compact-mock-stub [<arg>]...` to $STUB_LOG, or logs nothing when it
 # is unset. It exits $STUB_MOCK_EXIT (default 0); `kill` makes it die by SIGKILL.
+# STUB_ENV=1 also logs `env TERM=... NO_COLOR=... COMPACT_DIRECTORY=... SKIP_ZK=...`.
 
 PATH=/usr/bin:/bin
 export PATH
@@ -13,6 +14,12 @@ if [ -n "$STUB_LOG" ]; then
     [ "$#" -gt 0 ] && printf ' [%s]' "$@"
     printf '\n'
   } >> "$STUB_LOG"
+  if [ "$STUB_ENV" = 1 ]; then
+    no_color=unset
+    [ -n "${NO_COLOR+x}" ] && no_color=set
+    printf 'env TERM=%s NO_COLOR=%s COMPACT_DIRECTORY=%s SKIP_ZK=%s\n' \
+      "${TERM-unset}" "$no_color" "${COMPACT_DIRECTORY-unset}" "${SKIP_ZK-unset}" >> "$STUB_LOG"
+  fi
 fi
 
 case "${STUB_MOCK_EXIT:-0}" in

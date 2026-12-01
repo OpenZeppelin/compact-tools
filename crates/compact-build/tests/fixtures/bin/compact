@@ -11,19 +11,22 @@
 #     <in> named *RowsFail*       prints rows, then exits 3
 #     <in> named *Fail*           prints an error on stdout and stderr, exits 3
 #     <in> named *Empty*          prints no rows, writes <out>
+#     <in> named *Loud*           prints 1 MiB of other text first, then as below
 #     anything else               prints a redrawn row for `zeta`, then for `alpha`,
 #                                 and writes <out>/contract/index.js
 #   Rows are left out under --skip-zk or when NO_COLOR is set at all.
 #
-#   STUB_FAIL_CALL=<n>  the n-th call of this name prints to stderr and exits 1
-#   STUB_KILL_CALL=<n>  the n-th call of this name dies by SIGKILL
-#   STUB_TTY=1          a compile logs `tty <rows> <cols>`
-#   STUB_ENV=1          every call logs `env TERM=... NO_COLOR=... COMPACT_DIRECTORY=... SKIP_ZK=...`
+#   STUB_NAME=<name>      logs and counts calls as <name> instead of the file name
+#   STUB_FAIL_CALL=<n>    the n-th call of this name prints to stderr and exits 1
+#   STUB_KILL_CALL=<n>    the n-th call of this name dies by SIGKILL
+#   STUB_VANISH_AFTER=<n> the n-th call of this name deletes this file; use on a copy
+#   STUB_TTY=1            a compile logs `tty <rows> <cols>`
+#   STUB_ENV=1            every call logs `env TERM=... NO_COLOR=... COMPACT_DIRECTORY=... SKIP_ZK=...`
 
 PATH=/usr/bin:/bin
 export PATH
 
-name=$(basename "$0")
+name=${STUB_NAME:-$(basename "$0")}
 call=0
 if [ -n "$STUB_LOG" ]; then
   {
@@ -46,6 +49,9 @@ if [ "$call" = "${STUB_FAIL_CALL-}" ]; then
 fi
 if [ "$call" = "${STUB_KILL_CALL-}" ]; then
   kill -9 $$
+fi
+if [ "$call" = "${STUB_VANISH_AFTER-}" ]; then
+  rm -f "$0"
 fi
 
 case "$1" in
@@ -119,6 +125,11 @@ case $(basename "$input") in
     ;;
   *Empty*)
     echo "Compiling 0 circuits:"
+    write_output
+    ;;
+  *Loud*)
+    yes 'loud compiler output' | head -c 1048576
+    print_rows
     write_output
     ;;
   *)
