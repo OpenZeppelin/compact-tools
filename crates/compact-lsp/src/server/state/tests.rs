@@ -98,3 +98,29 @@ fn test_apply_change_position_one_past_last_line_is_eof() {
     document.apply_change(Some(&range((2, 0), (2, 0))), "X");
     assert_eq!(document.content.to_string(), "a\nbX");
 }
+
+#[test]
+fn test_unicode_line_breaks_do_not_end_an_lsp_line() {
+    for separator in ['\u{2028}', '\u{85}', '\u{b}', '\u{c}'] {
+        let mut document = doc(&format!("// a{separator}b\nexport ledger x: Field;\n"));
+        document.apply_change(Some(&range((1, 0), (1, 0))), "@");
+        assert_eq!(
+            document.content.to_string(),
+            format!("// a{separator}b\n@export ledger x: Field;\n"),
+            "{separator:?}"
+        );
+    }
+}
+
+#[test]
+fn test_lsp_line_breaks_end_a_line() {
+    for separator in ["\n", "\r\n", "\r"] {
+        let mut document = doc(&format!("a{separator}b"));
+        document.apply_change(Some(&range((1, 0), (1, 0))), "X");
+        assert_eq!(
+            document.content.to_string(),
+            format!("a{separator}Xb"),
+            "{separator:?}"
+        );
+    }
+}

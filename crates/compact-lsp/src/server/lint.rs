@@ -524,6 +524,24 @@ mod tests {
     }
 
     #[test]
+    fn test_lone_carriage_return_ending_a_declaration_line_agrees() {
+        assert_positions_agree(
+            "export ledger a: Field;\rexport ledger b: Field;\n",
+            &[("missing-doc", "export ledger a"), UNDOCUMENTED],
+        );
+    }
+
+    #[test]
+    fn test_unicode_line_breaks_inside_a_line_agree() {
+        for separator in ['\u{2028}', '\u{85}', '\u{b}', '\u{c}'] {
+            assert_positions_agree(
+                &format!("/* {separator} */\nexport ledger b: Field;\n"),
+                &[UNDOCUMENTED],
+            );
+        }
+    }
+
+    #[test]
     fn test_astral_characters_before_and_inside_ranges_agree() {
         assert_positions_agree(
             "/**\n * @description 𝄞 A 𝄞.\n * @return 𝄞\n */\nexport ledger a: Field;\n\
