@@ -252,6 +252,7 @@ mod tests {
                     from: "a".into(),
                     to: "b".into(),
                     source: gone(),
+                    skipped: String::new(),
                 },
                 EXIT_ERROR,
             ),

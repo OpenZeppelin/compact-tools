@@ -809,7 +809,7 @@ fn a_hierarchical_copy_onto_itself_is_that_files_failed_copy() {
     assert_eq!(outcome.code, 2, "{}", outcome.transcript());
     assert!(
         outcome.stderr.contains(
-            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/dist/A.compact to <root>/contracts/dist/A.compact: source and destination are the same file\n"
+            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/dist/A.compact to <root>/contracts/dist/A.compact: the destination is the source itself\n"
         ),
         "{}",
         outcome.stderr
@@ -1185,7 +1185,7 @@ fn a_hierarchical_copy_onto_a_dangling_symlink_fails_and_writes_nothing() {
     assert_eq!(outcome.code, 2, "{}", outcome.transcript());
     assert!(
         outcome.stderr.contains(
-            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/src/token/Zeta.compact to <root>/contracts/dist/token/Zeta.compact: not writing through dangling symlink\n"
+            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/src/token/Zeta.compact to <root>/contracts/dist/token/Zeta.compact: the destination is a dangling symlink\n"
         ),
         "{}",
         outcome.stderr
@@ -1229,7 +1229,7 @@ fn a_hierarchical_copy_onto_a_fifo_fails() {
     assert_eq!(outcome.code, 2, "{}", outcome.transcript());
     assert!(
         outcome.stderr.contains(
-            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/src/token/Zeta.compact to <root>/contracts/dist/token/Zeta.compact: not a regular file\n"
+            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/src/token/Zeta.compact to <root>/contracts/dist/token/Zeta.compact: the destination is a FIFO or device\n"
         ),
         "{}",
         outcome.stderr
@@ -1238,6 +1238,126 @@ fn a_hierarchical_copy_onto_a_fifo_fails() {
     assert_eq!(
         after.get("contracts/dist/token/Zeta.compact"),
         Some(&Entry::Special)
+    );
+}
+
+/// Asserts that stdout holds `line` as one indented step-output line.
+fn assert_step_line(outcome: &Outcome, line: &str) {
+    assert!(
+        outcome.stdout.contains(&format!("\n    {line}\n")),
+        "{line:?} missing:\n{}",
+        outcome.transcript()
+    );
+}
+
+#[test]
+fn a_dangling_dist_makes_each_copy_step_say_what_it_skipped() {
+    let workspace = Workspace::new(CASE);
+    workspace.link("contracts/dist", "../outside/made");
+
+    let outcome = run(&workspace, &["--skip-zk", "--copy", "package.json"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_step_line(
+        &outcome,
+        "skipped every artifact: dist is a dangling symlink",
+    );
+    assert_step_line(
+        &outcome,
+        "skipped every .compact file: dist is a dangling symlink",
+    );
+    assert_step_line(
+        &outcome,
+        "skipped every --copy file: dist is a dangling symlink",
+    );
+}
+
+#[test]
+fn a_refused_file_in_the_flat_artifact_and_extra_copies_prints_nothing_as_ts_did() {
+    let workspace = Workspace::new(CASE);
+    workspace.link("contracts/dist/Alpha.compact", "../nowhere");
+    workspace.link("contracts/dist/package.json", "../nowhere");
+    workspace.fifo("contracts/dist/artifacts/Old/index.js");
+
+    let outcome = run(&workspace, &["--skip-zk", "--copy", "package.json"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(
+        !outcome.stdout.contains("skipped"),
+        "{}",
+        outcome.transcript()
+    );
+}
+
+#[test]
+fn a_file_at_dist_artifacts_makes_the_artifact_copy_say_so() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/artifacts", "a file\n");
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_step_line(
+        &outcome,
+        "skipped every artifact: dist/artifacts is not a directory",
+    );
+}
+
+#[test]
+fn a_hierarchical_copy_says_why_it_skipped_each_file() {
+    type Case = (&'static str, fn(&Workspace), &'static [&'static str]);
+    let cases: [Case; 4] = [
+        (
+            "dangling destination",
+            |workspace| workspace.link("contracts/dist/token/Zeta.compact", "../../nowhere"),
+            &["skipped dist/token/Zeta.compact: the destination is a dangling symlink"],
+        ),
+        (
+            "FIFO destination",
+            |workspace| workspace.fifo("contracts/dist/token/Zeta.compact"),
+            &["skipped dist/token/Zeta.compact: the destination is a FIFO or device"],
+        ),
+        (
+            "dangling dist",
+            |workspace| workspace.link("contracts/dist", "../outside/made"),
+            &[
+                "skipped dist/Alpha.compact: dist is a dangling symlink",
+                "skipped dist/token/Zeta.compact: dist is a dangling symlink",
+            ],
+        ),
+        (
+            "file at a parent",
+            |workspace| workspace.write("contracts/dist/token", "a file\n"),
+            &["skipped dist/token/Zeta.compact: dist/token is not a directory"],
+        ),
+    ];
+    for (case, setup, lines) in cases {
+        let workspace = Workspace::new(CASE);
+        setup(&workspace);
+
+        let outcome = run(&workspace, &["--skip-zk", "--hierarchical"]);
+
+        assert_eq!(outcome.code, 2, "{case}: {}", outcome.transcript());
+        for line in lines {
+            assert_step_line(&outcome, line);
+        }
+    }
+}
+
+#[test]
+fn a_hierarchical_copy_onto_its_source_says_so() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/A.compact", "a\n");
+
+    let outcome = run(
+        &workspace,
+        &["--src", "dist", "--hierarchical", "--skip-zk"],
+    );
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert_step_line(
+        &outcome,
+        "skipped dist/A.compact: the destination is the source itself",
     );
 }
 

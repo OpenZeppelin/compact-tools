@@ -60,12 +60,14 @@ pub enum StepError {
         #[source]
         source: io::Error,
     },
+    /// `skipped` holds the step's skip lines, this copy's included.
     #[error("cannot copy {} to {}", from.display(), to.display())]
     CopyCompact {
         from: PathBuf,
         to: PathBuf,
         #[source]
         source: io::Error,
+        skipped: String,
     },
     /// A hierarchical copy whose destination would leave dist.
     #[error("refusing to copy outside dist: {path}")]
@@ -86,7 +88,8 @@ impl ToExitCode for StepError {
     }
 }
 
-/// What a step printed. Only `tsc` prints anything.
+/// What a step printed: `tsc` output, or a copy step's skip lines in `stderr`, where TS
+/// showed the shell tools' diagnostics.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StepOutput {
     pub stdout: String,
@@ -163,6 +166,7 @@ fn run_tsc(program: &OsStr, cwd: &Path) -> Result<StepOutput, StepError> {
 ///
 /// Recreates symlinks and skips special files. A source directory that is
 /// `dist/artifacts` itself is skipped, as `cp -R` refuses to copy a directory into itself.
+/// Says why only when `dist/artifacts` cannot be created; TS hid `cp`'s errors.
 #[must_use]
 pub fn copy_artifacts(cwd: &Path, src: &str) -> StepOutput {
     let source = cwd.join(src).join("artifacts");
@@ -173,7 +177,7 @@ pub fn copy_artifacts(cwd: &Path, src: &str) -> StepOutput {
         listing(&source).unwrap_or_default()
     };
     let destination = cwd.join(DIST).join("artifacts");
-    let _ = fs::create_dir_all(&destination);
+    let output = skip_all_unless_dir(cwd, &Path::new(DIST).join("artifacts"), "artifact");
     let destination_id = fs::metadata(&destination)
         .ok()
         .map(|metadata| (metadata.dev(), metadata.ino()));
@@ -187,7 +191,7 @@ pub fn copy_artifacts(cwd: &Path, src: &str) -> StepOutput {
             destination_id,
         );
     }
-    StepOutput::default()
+    output
 }
 
 /// Removes every real directory named `witnesses` below `<cwd>/dist`. Follows no symlink,
@@ -222,20 +226,21 @@ pub fn remove_witnesses(cwd: &Path) -> Result<StepOutput, StepError> {
 }
 
 /// Copies each selected `.compact` file to `dist/<file name>`, ignoring every error.
-/// Sorted walk: the last same-named file in name order wins.
+/// Sorted walk: the last same-named file in name order wins. Says why only when `dist`
+/// cannot be created; TS hid `cp`'s errors.
 #[must_use]
 pub fn copy_compact_flat(cwd: &Path, src: &str, filters: &CopyFilters) -> StepOutput {
     let dist = cwd.join(DIST);
-    let _ = fs::create_dir_all(&dist);
+    let output = skip_all_unless_dir(cwd, Path::new(DIST), ".compact file");
     for file in select_compact(cwd, src, filters) {
         let _ = copy_file(&file.path, &dist.join(&file.name), false);
     }
-    StepOutput::default()
+    output
 }
 
 /// Copies each selected `.compact` file to `dist/<rel>`, `rel` being its `find` text minus
 /// a literal `<src>/` prefix. Attempts every file; only the last one's failure fails the
-/// step.
+/// step. Each failed copy adds a skip line, as `cp` printed one.
 /// # Errors
 /// [`StepError::Escape`] before any copy when a `rel` holds `..`; else
 /// [`StepError::CopyCompact`] when the last copy fails.
@@ -266,34 +271,90 @@ pub fn copy_compact_hierarchical(
         });
     }
     let dist = cwd.join(DIST);
+    let mut skipped = Vec::new();
     let mut last = Ok(());
     for (file, rel) in &selected {
         let to = dist.join(rel);
-        last = to
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| copy_file(&file.path, &to, false))
-            .map_err(|source| StepError::CopyCompact {
-                from: file.path.clone(),
-                to,
-                source,
-            });
+        let shown = Path::new(DIST).join(rel);
+        let parent = shown.parent().unwrap_or(Path::new(DIST));
+        last = match fs::create_dir_all(cwd.join(parent)) {
+            Err(error) => {
+                skipped.push(format!(
+                    "skipped {}: {}",
+                    shown.display(),
+                    why_not_dir(cwd, parent, &error)
+                ));
+                Err(error)
+            }
+            Ok(()) => copy_file(&file.path, &to, false).inspect_err(|error| {
+                skipped.push(format!("skipped {}: {error}", shown.display()));
+            }),
+        }
+        .map_err(|source| (file.path.clone(), to, source));
     }
-    last.map(|()| StepOutput::default())
+    let skipped = skipped.join("\n");
+    match last {
+        Ok(()) => Ok(StepOutput {
+            stdout: String::new(),
+            stderr: skipped,
+        }),
+        Err((from, to, source)) => Err(StepError::CopyCompact {
+            from,
+            to,
+            source,
+            skipped,
+        }),
+    }
 }
 
 /// Copies each regular file among `paths` (symlinks followed) to `dist/<file name>`.
-/// Missing paths, directories and paths with no file name are skipped; never fails.
+/// Missing paths, directories and paths with no file name are skipped; never fails. Says
+/// why only when `dist` cannot be created; TS hid `cp`'s errors.
 #[must_use]
 pub fn copy_extra(cwd: &Path, paths: &[String]) -> StepOutput {
     let dist = cwd.join(DIST);
-    let _ = fs::create_dir_all(&dist);
+    let output = skip_all_unless_dir(cwd, Path::new(DIST), "--copy file");
     for path in paths {
         if let Some(name) = Path::new(path).file_name() {
             let _ = copy_file(&cwd.join(path), &dist.join(name), false);
         }
     }
-    StepOutput::default()
+    output
+}
+
+/// Creates `<cwd>/<dir>`; when that fails, one line saying every `what` is skipped and why.
+fn skip_all_unless_dir(cwd: &Path, dir: &Path, what: &str) -> StepOutput {
+    let stderr = match fs::create_dir_all(cwd.join(dir)) {
+        Ok(()) => String::new(),
+        Err(error) => format!("skipped every {what}: {}", why_not_dir(cwd, dir, &error)),
+    };
+    StepOutput {
+        stdout: String::new(),
+        stderr,
+    }
+}
+
+/// Why `<cwd>/<dir>` could not be created: its first part that is a dangling symlink or
+/// not a directory, else `error`.
+fn why_not_dir(cwd: &Path, dir: &Path, error: &io::Error) -> String {
+    let mut part = PathBuf::new();
+    for component in dir.components() {
+        part.push(component);
+        let path = cwd.join(&part);
+        let Ok(entry) = fs::symlink_metadata(&path) else {
+            break;
+        };
+        match fs::metadata(&path) {
+            Err(found) if entry.is_symlink() && found.kind() == io::ErrorKind::NotFound => {
+                return format!("{} is a dangling symlink", part.display());
+            }
+            Ok(target) if !target.is_dir() => {
+                return format!("{} is not a directory", part.display());
+            }
+            _ => {}
+        }
+    }
+    error.to_string()
 }
 
 /// A `.compact` file the dist copy selected. Names are bytes, as `find` and `cp` saw them.
@@ -404,14 +465,14 @@ fn copy_file(from: &Path, to: &Path, force: bool) -> io::Result<()> {
     if fs::symlink_metadata(to).is_ok_and(|entry| entry.is_symlink())
         && fs::metadata(to).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
     {
-        return Err(io::Error::other("not writing through dangling symlink"));
+        return Err(io::Error::other("the destination is a dangling symlink"));
     }
     if let Ok(existing) = fs::metadata(to) {
         if !existing.is_file() && !existing.is_dir() {
-            return Err(io::Error::other("not a regular file"));
+            return Err(io::Error::other("the destination is a FIFO or device"));
         }
         if (existing.dev(), existing.ino()) == (source.dev(), source.ino()) {
-            return Err(io::Error::other("source and destination are the same file"));
+            return Err(io::Error::other("the destination is the source itself"));
         }
         if force && existing.is_file() && fs::OpenOptions::new().write(true).open(to).is_err() {
             // A source that cannot be read leaves the destination in place, as `cp -f` does.

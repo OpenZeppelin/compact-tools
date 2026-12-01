@@ -230,6 +230,9 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
 - The artifact copy skips the source directory that is `dist/artifacts` itself. `cp -R`
   copied the same files and also left an empty directory at the point where it stopped.
 - Error details carry OS error text instead of Node's error object.
+- A copy step that skips a file prints a `skipped <what>: <why>` line in this crate's
+  wording, where TS printed the shell tool's message. Where TS sent `cp` errors to
+  `/dev/null`, per-file skips stay silent.
 - A spawned mock killed by a signal other than the twelve POSIX ones is named
   `signal <n>`; Node named every signal.
 - The mock build runs in process; `@openzeppelin/compact-mocker` is not needed.
