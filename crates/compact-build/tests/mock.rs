@@ -445,3 +445,24 @@ fn a_custom_test_dir_drops_only_its_own_artifacts_directory() {
         ]
     );
 }
+
+#[test]
+fn a_directory_named_compact_toml_is_skipped_for_the_one_above() {
+    let workspace = Workspace::new("mock");
+    std::fs::create_dir_all(workspace.path().join("proj/compact.toml"))
+        .expect("a directory named compact.toml");
+    workspace.write("proj/src/lib/A.compact", "");
+
+    let outcome = workspace
+        .command(BIN)
+        .cwd("proj")
+        .env("COMPACT_MOCK_BINARY", mock_stub())
+        .args(&["--skip-zk"])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        outcome.calls_of("compact-mock-stub"),
+        ["compact-mock-stub [build] [--skip-zk] [--dir] [src] [--config] [<root>/compact.toml]"]
+    );
+}
