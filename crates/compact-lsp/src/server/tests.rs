@@ -194,23 +194,36 @@ fn apply_line_edits(original: &str, edits: &[LineEdit]) -> String {
     lines.join("\n")
 }
 
-/// Apply LSP text edits (to verify range-formatting output).
+/// Apply ordered, disjoint LSP text edits by position. Every position must
+/// lie inside `original`, since clients clamp out-of-range ones differently.
 fn apply_text_edits(original: &str, edits: &[TextEdit]) -> String {
-    let mut lines: Vec<String> = original.split('\n').map(str::to_string).collect();
-    for e in edits.iter().rev() {
-        let repl: Vec<String> = if e.new_text.is_empty() {
-            Vec::new()
-        } else {
-            e.new_text
-                .strip_suffix('\n')
-                .unwrap_or(&e.new_text)
-                .split('\n')
-                .map(str::to_string)
-                .collect()
-        };
-        lines.splice(e.range.start.line as usize..e.range.end.line as usize, repl);
+    let lines: Vec<&str> = original.split('\n').collect();
+    let offset = |position: Position| {
+        let line = lines
+            .get(position.line as usize)
+            .unwrap_or_else(|| panic!("{position:?} is past the last line"));
+        let start: usize = lines[..position.line as usize]
+            .iter()
+            .map(|l| l.len() + 1)
+            .sum();
+        let mut units = 0;
+        for (index, ch) in line.char_indices() {
+            if units == position.character {
+                return start + index;
+            }
+            units += ch.len_utf16() as u32;
+        }
+        assert_eq!(units, position.character, "{position:?} is past the line");
+        start + line.len()
+    };
+    let mut text = original.to_string();
+    for edit in edits.iter().rev() {
+        text.replace_range(
+            offset(edit.range.start)..offset(edit.range.end),
+            &edit.new_text,
+        );
     }
-    lines.join("\n")
+    text
 }
 
 const ORIGINAL: &str = "circuit a(): Field {\n      return   1;\n}\ncircuit b():Field{return 2;}\n";
@@ -276,72 +289,67 @@ proptest! {
         }
     }
 
-    /// Range formatting only keeps edit groups that intersect the selection;
-    /// text outside every kept group is unchanged. A group that straddles the
-    /// selection is applied in full (pinned by
+    /// Range formatting applies exactly the line edits that intersect the
+    /// selection, so text outside them is unchanged. A group that straddles
+    /// the selection is applied in full (pinned by
     /// `test_range_format_straddling_group_applies_in_full`).
     #[test]
-    fn prop_range_format_outside_selection_is_unchanged(
+    fn prop_range_format_applies_the_selected_line_edits(
         original in "(?s).*",
         formatted in "(?s).*",
         start in 0u32..8,
         end in 0u32..8,
     ) {
         let (start, end) = if start <= end { (start, end) } else { (end, start) };
-        let edits = range_format_edits(&original, &formatted, start, end);
-        let applied = apply_text_edits(&original, &edits);
-
-        for edit in &edits {
-            let line = edit.range.start.line;
-            let end_line = edit.range.end.line;
-            // A zero-length edit is an insertion anchored between lines: the
-            // server keeps it when its anchor is inside the selection.
-            let intersects = if line == end_line {
-                line >= start && line <= end
-            } else {
-                line <= end && end_line > start
-            };
-            prop_assert!(intersects, "edit does not intersect selection: {edit:?}");
-        }
-
-        let Some(kept_start) = edits.iter().map(|e| e.range.start.line).min() else {
-            prop_assert_eq!(applied, original);
-            return Ok(());
-        };
-        let kept_end = edits.iter().map(|e| e.range.end.line).max().unwrap();
-        let delta: i64 = edits
-            .iter()
-            .map(|edit| {
-                let replacement_lines = if edit.new_text.is_empty() {
-                    0
+        let orig: Vec<&str> = original.split('\n').collect();
+        let fmt: Vec<&str> = formatted.split('\n').collect();
+        let selected: Vec<LineEdit> = line_edits(&orig, &fmt)
+            .into_iter()
+            .filter(|edit| {
+                let (first, past) = (edit.start as u32, edit.end as u32);
+                // A pure insertion is anchored between lines.
+                if first == past {
+                    first >= start && first <= end
                 } else {
-                    edit.new_text
-                        .strip_suffix('\n')
-                        .unwrap_or(&edit.new_text)
-                        .split('\n')
-                        .count() as i64
-                };
-                replacement_lines - (edit.range.end.line - edit.range.start.line) as i64
+                    first <= end && past > start
+                }
             })
-            .sum();
+            .collect();
 
-        let orig_lines: Vec<&str> = original.split('\n').collect();
-        let applied_lines: Vec<&str> = applied.split('\n').collect();
-        for (i, orig_line) in orig_lines.iter().enumerate() {
-            let i = i as i64;
-            let applied_index = if i < kept_start as i64 {
-                Some(i)
-            } else if i >= kept_end as i64 {
-                Some(i + delta)
-            } else {
-                None
-            };
-            let Some(j) = applied_index else { continue };
-            if j < 0 || j as usize >= applied_lines.len() {
-                continue;
-            }
-            prop_assert_eq!(applied_lines[j as usize], *orig_line, "line {} changed", i);
-        }
+        let edits = range_format_edits(&original, &formatted, start, end);
+        prop_assert_eq!(edits.len(), selected.len());
+        prop_assert_eq!(
+            apply_text_edits(&original, &edits),
+            apply_line_edits(&original, &selected)
+        );
+    }
+
+    #[test]
+    fn prop_range_format_full_selection_rebuilds_formatted(
+        original in "(?s).*",
+        formatted in "(?s).*",
+    ) {
+        let edits = range_format_edits(&original, &formatted, 0, u32::MAX);
+        prop_assert_eq!(apply_text_edits(&original, &edits), formatted);
+    }
+}
+
+#[test]
+fn test_range_format_edits_at_the_end_of_the_document() {
+    for (original, formatted) in [
+        ("a\nb", "a\nB\n"),
+        ("a\nb\n\n", "a\nb\n"),
+        ("a", "a\nb"),
+        ("a\nb", "a"),
+        ("a\nb\n", "a\nb"),
+        ("é\n😀", "é\n😀x"),
+    ] {
+        let edits = range_format_edits(original, formatted, 0, u32::MAX);
+        assert_eq!(
+            apply_text_edits(original, &edits),
+            formatted,
+            "{original:?} {edits:?}"
+        );
     }
 }
 

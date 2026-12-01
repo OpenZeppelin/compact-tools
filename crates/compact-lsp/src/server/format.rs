@@ -112,7 +112,9 @@ pub(super) fn line_edits(original: &[&str], formatted: &[&str]) -> Vec<LineEdit>
 }
 /// Whole-file formatting edits filtered to those intersecting the selected
 /// inclusive line range `[sel_start, sel_end]`. Newlines are re-added because
-/// each [`TextEdit`] spans whole lines (start/end at column 0).
+/// each [`TextEdit`] spans whole lines (start/end at column 0), except an edit
+/// reaching the last line: it ends at the document's end, which has no
+/// newline after it.
 ///
 /// A diff group that straddles the selection boundary is kept in full (the
 /// line mapping inside a group is ambiguous), so a neighbouring unselected
@@ -125,6 +127,11 @@ pub(super) fn range_format_edits(
 ) -> Vec<TextEdit> {
     let orig: Vec<&str> = original.split('\n').collect();
     let fmt: Vec<&str> = formatted.split('\n').collect();
+    let line_end = |line: usize| Position {
+        line: line as u32,
+        character: orig[line].encode_utf16().count() as u32,
+    };
+    let last = orig.len() - 1;
 
     let mut edits = Vec::new();
     for edit in line_edits(&orig, &fmt) {
@@ -138,22 +145,32 @@ pub(super) fn range_format_edits(
         if !overlaps {
             continue;
         }
-        let new_text = if edit.replacement.is_empty() {
-            String::new()
+        let line_start = |line: usize| Position {
+            line: line as u32,
+            character: 0,
+        };
+        let joined = edit.replacement.join("\n");
+        let (start, end, new_text) = if edit.end <= last {
+            let new_text = if edit.replacement.is_empty() {
+                String::new()
+            } else {
+                format!("{joined}\n")
+            };
+            (line_start(edit.start), line_start(edit.end), new_text)
+        } else if edit.replacement.is_empty() {
+            // Removing the last lines also removes the newline before them.
+            let start = match edit.start.checked_sub(1) {
+                Some(previous) => line_end(previous),
+                None => line_start(0),
+            };
+            (start, line_end(last), String::new())
+        } else if edit.start > last {
+            (line_end(last), line_end(last), format!("\n{joined}"))
         } else {
-            format!("{}\n", edit.replacement.join("\n"))
+            (line_start(edit.start), line_end(last), joined)
         };
         edits.push(TextEdit {
-            range: Range {
-                start: Position {
-                    line: edit.start as u32,
-                    character: 0,
-                },
-                end: Position {
-                    line: edit.end as u32,
-                    character: 0,
-                },
-            },
+            range: Range { start, end },
             new_text,
         });
     }
