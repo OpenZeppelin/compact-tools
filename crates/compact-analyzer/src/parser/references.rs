@@ -149,7 +149,7 @@ impl ParserEngine {
                     });
                 };
             }
-            "struct" | "enumdef" | "mdefn" => {
+            "struct" | "enumdef" | "mdefn" | "type_alias_declaration" | "ecdecl" => {
                 if let Some(name) = node.child_by_field_name("name")
                     && self.node_text(name, source) == symbol_name
                 {

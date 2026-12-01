@@ -1516,6 +1516,39 @@ circuit use_point(p: Point): Field {
     assert_eq!(definitions.len(), 1, "Should find exactly 1 definition");
 }
 
+fn reference_sites(parser: &mut ParserEngine, source: &str, name: &str) -> Vec<(u32, u32, bool)> {
+    parser
+        .find_references(source, name)
+        .iter()
+        .map(|r| (r.range.start.line, r.range.start.character, r.is_definition))
+        .collect()
+}
+
+#[test]
+fn test_find_references_type_alias_and_contract_declarations() {
+    let mut parser = ParserEngine::new();
+    let source = r#"type Amount = Uint<16>;
+
+contract Token {
+    circuit transfer(amount: Amount): Boolean;
+}
+
+contract implements Token;
+
+circuit useIt(ref: Token, a: Amount): Boolean {
+    return ref.transfer(a);
+}
+"#;
+    assert_eq!(
+        reference_sites(&mut parser, source, "Amount"),
+        [(0, 5, true), (3, 29, false), (8, 29, false)]
+    );
+    assert_eq!(
+        reference_sites(&mut parser, source, "Token"),
+        [(2, 9, true), (6, 20, false), (8, 19, false)]
+    );
+}
+
 #[test]
 fn test_find_references_no_match() {
     let mut parser = ParserEngine::new();
