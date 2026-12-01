@@ -214,6 +214,18 @@ impl ParserEngine {
                     });
                 }
             }
+            // A module imported by name: `import Utils;` (not a file path).
+            "import_name" => {
+                if let Some(id) = node.named_child(0)
+                    && id.kind() == "id"
+                    && self.node_text(id, source) == symbol_name
+                {
+                    refs.push(ReferenceLocation {
+                        range: self.node_range(id),
+                        is_definition: false,
+                    });
+                }
+            }
             // Member-access base that names a type: `EnumName.variant`. The
             // base may be an `id` or a `term` wrapping one, so compare text.
             "member_access_expr" if kinds.is_type => {

@@ -1550,6 +1550,24 @@ circuit useIt(ref: Token, a: Amount): Boolean {
 }
 
 #[test]
+fn test_find_references_module_identifier_import() {
+    let mut parser = ParserEngine::new();
+    let source = r#"module Utils {
+    export circuit inc(x: Field): Field {
+        return x + 1;
+    }
+}
+
+import Utils;
+import "Utils";
+"#;
+    assert_eq!(
+        reference_sites(&mut parser, source, "Utils"),
+        [(0, 7, true), (6, 7, false)]
+    );
+}
+
+#[test]
 fn test_find_references_no_match() {
     let mut parser = ParserEngine::new();
     let source = r#"
