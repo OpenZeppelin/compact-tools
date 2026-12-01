@@ -2,8 +2,10 @@
 //! `<cwd>/dist`, and `tsc` as a subprocess.
 //!
 //! Every copy destination is lexically inside dist: an absolute rel is re-rooted under it,
-//! a `..` rel is refused. No walk follows a symlink, the walk root included, and nothing
-//! is deleted through one.
+//! a `..` rel is refused. No walk follows a symlink, the walk root included. Copies follow
+//! a symlink at `dist` or at a destination, as `cp` does, but never a dangling one. Only
+//! the artifact copy deletes through a `dist` symlink: as `cp -Rf` does, it removes a
+//! destination file it cannot open, or an entry it replaces with a symlink.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
