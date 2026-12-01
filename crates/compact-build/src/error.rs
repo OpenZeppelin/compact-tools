@@ -29,8 +29,8 @@ pub enum CompileCause {
     /// `code` is `None` when a signal ended the compiler.
     #[error("compact exited with code {}", code.map_or_else(|| "null".to_owned(), |code| code.to_string()))]
     Exited { code: Option<i32> },
-    #[error("{0}")]
-    CannotRun(#[source] PtyError),
+    #[error(transparent)]
+    CannotRun(PtyError),
     /// The compiler is never called for such a file.
     #[error("the file name is not valid UTF-8")]
     NotUtf8,
@@ -46,7 +46,7 @@ pub enum CompileError {
     VersionCall { command: String, detail: String },
     #[error("Target directory {search_dir} does not exist")]
     DirectoryNotFound { search_dir: String },
-    #[error("Failed to compile {file}: {cause}")]
+    #[error("Failed to compile {file}")]
     Compilation {
         file: String,
         #[source]
@@ -113,18 +113,14 @@ impl ExitCode for CompileError {
     }
 }
 
-/// The error's text, then each source's text, joined by `: `. A source whose text the
-/// chain already ends with is skipped.
+/// The error's text, then each source's text, joined by `: `.
 #[must_use]
 pub fn chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut cause = error.source();
     while let Some(inner) = cause {
-        let part = inner.to_string();
-        if !text.ends_with(&part) {
-            text.push_str(": ");
-            text.push_str(&part);
-        }
+        text.push_str(": ");
+        text.push_str(&inner.to_string());
         cause = inner.source();
     }
     text
@@ -347,9 +343,16 @@ mod tests {
     }
 
     #[test]
-    fn chain_skips_a_source_the_text_already_ends_with() {
+    fn chain_prints_every_source_even_one_the_text_ends_with() {
         let error = Repeats(io::Error::other("inner"));
 
-        assert_eq!(chain(&error), "outer: inner");
+        assert_eq!(chain(&error), "outer: inner: inner");
+    }
+
+    #[test]
+    fn a_compilation_error_displays_without_its_cause() {
+        let error = compilation(CompileCause::Exited { code: Some(3) });
+
+        assert_eq!(error.to_string(), "Failed to compile A.compact");
     }
 }
