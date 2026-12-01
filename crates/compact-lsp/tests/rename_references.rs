@@ -278,3 +278,19 @@ fn test_rename_skips_files_that_do_not_import_the_declaration() {
     let response = ws.references("a.compact", nth(a, "check", 0));
     assert_eq!(locations(&response), [at("a.compact", 0, 15)], "{response}");
 }
+
+#[test]
+fn test_rename_keeps_an_alias_that_ends_with_the_old_name() {
+    let lib = "export circuit Foo(): Boolean {\n    return true;\n}\n";
+    let main = "import { Foo as MyFoo } from \"./lib\";\n\ncircuit f(): Boolean {\n    return MyFoo();\n}\n";
+    let mut ws = Workspace::new(&[("lib.compact", lib), ("main.compact", main)]);
+    ws.open("lib.compact");
+    ws.open("main.compact");
+
+    let response = ws.rename("lib.compact", nth(lib, "Foo", 0), "Bar");
+    let expected = BTreeMap::from([
+        ("lib.compact".to_string(), vec![edit(0, 15, "Bar")]),
+        ("main.compact".to_string(), vec![edit(0, 9, "Bar")]),
+    ]);
+    assert_eq!(edits(&response), expected, "{response}");
+}

@@ -109,11 +109,7 @@ impl CompactLanguageServer {
                 &target.defining_uri,
                 &target.name,
             );
-            for search_name in search_names {
-                // Search names are the plain symbol, `<prefix><symbol>`, or an alias.
-                let prefix = search_name
-                    .strip_suffix(target.name.as_str())
-                    .map(str::to_string);
+            for (search_name, prefix) in search_names {
                 let refs = {
                     let mut parser = self.parser_engine.lock().unwrap();
                     parser.find_imported_references(

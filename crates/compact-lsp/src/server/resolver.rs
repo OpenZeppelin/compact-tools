@@ -447,14 +447,15 @@ impl CompactLanguageServer {
     }
 
     /// Spellings of `defining_file`'s `symbol_name` in `searching_file`, one per
-    /// import of that file. Empty when the file does not import it.
+    /// import of that file, each with the import prefix it carries (`None` for
+    /// a selective-import alias). Empty when the file does not import it.
     pub(super) fn get_search_names_for_file(
         &self,
         searching_file: &str,
         searching_content: &str,
         defining_file: &str,
         symbol_name: &str,
-    ) -> Vec<String> {
+    ) -> Vec<(String, Option<String>)> {
         let mut names = Vec::new();
 
         let file_imports = {
@@ -471,15 +472,14 @@ impl CompactLanguageServer {
             {
                 // Selective imports may bind the symbol under an alias.
                 for (element, alias) in &import.elements {
-                    if element == symbol_name {
-                        names.push(alias.clone().unwrap_or_else(|| element.clone()));
+                    if element == symbol_name
+                        && let Some(alias) = alias
+                    {
+                        names.push((alias.clone(), None));
                     }
                 }
-                let prefixed_name = match &import.prefix {
-                    Some(prefix) => format!("{}{}", prefix, symbol_name),
-                    None => symbol_name.to_string(),
-                };
-                names.push(prefixed_name);
+                let prefix = import.prefix.clone().unwrap_or_default();
+                names.push((format!("{prefix}{symbol_name}"), Some(prefix)));
             }
         }
 
