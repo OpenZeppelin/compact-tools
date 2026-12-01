@@ -2195,6 +2195,25 @@ fn test_overlapping_comment_delimiters_yield_no_doc() {
 }
 
 #[test]
+fn test_a_block_comment_fallback_stops_at_the_previous_sibling() {
+    let mut parser = ParserEngine::new();
+    let source = "/* c */\nledger a: Field;\njunk */\nledger b: Field;\n";
+
+    let symbols = parser.get_completion_symbols(source);
+    let b = symbols
+        .iter()
+        .find(|s| s.name == "b")
+        .expect("b is a symbol");
+    assert!(
+        !b.documentation
+            .as_deref()
+            .unwrap_or_default()
+            .contains("ledger a"),
+        "{b:?}"
+    );
+}
+
+#[test]
 fn test_hover_no_doc_comment() {
     let mut parser = ParserEngine::new();
     // No doc comment, just the circuit

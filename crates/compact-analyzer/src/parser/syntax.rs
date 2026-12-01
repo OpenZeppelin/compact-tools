@@ -40,20 +40,23 @@ impl ParserEngine {
             return Some(comments.join("\n"));
         }
 
-        // The grammar only tokenizes `//` line comments, so block comments
-        // (`/* ... */`, `/** ... */`) never appear as sibling `comment` nodes.
-        // Fall back to scanning the raw source directly above the declaration.
-        let prefix = std::str::from_utf8(&source[..node.start_byte()]).ok()?;
-        let trimmed = prefix.trim_end();
-        if trimmed.ends_with("*/") {
-            let start = trimmed.rfind("/*")?;
-            let cleaned = self.clean_comment_text(&trimmed[start..]);
-            if !cleaned.is_empty() {
-                return Some(cleaned);
-            }
+        // A block comment that is not a sibling, as after error recovery, is read from
+        // the source between the previous sibling's start and the declaration.
+        let floor = node
+            .prev_sibling()
+            .map_or(0, |sibling| sibling.start_byte());
+        let before = &source[floor..node.start_byte()];
+        let end = before
+            .iter()
+            .rposition(|byte| !byte.is_ascii_whitespace())
+            .map_or(0, |last| last + 1);
+        let trimmed = &before[..end];
+        if !trimmed.ends_with(b"*/") {
+            return None;
         }
-
-        None
+        let start = trimmed.windows(2).rposition(|pair| pair == b"/*")?;
+        let cleaned = self.clean_comment_text(std::str::from_utf8(&trimmed[start..]).ok()?);
+        (!cleaned.is_empty()).then_some(cleaned)
     }
 
     /// Clean comment text by removing markers and normalizing.
