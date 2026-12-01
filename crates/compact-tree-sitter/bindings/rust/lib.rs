@@ -114,7 +114,7 @@ pub mod kinds {
 mod tests {
     use tree_sitter::{Language, Node, Parser};
 
-    use super::kinds::{self, comment_overrun, field, is_doc_comment_text};
+    use super::kinds::{self, comment_overrun, is_doc_comment_text};
 
     fn parser() -> Parser {
         let mut parser = Parser::new();
@@ -166,63 +166,244 @@ mod tests {
         parser();
     }
 
-    #[test]
-    fn every_kind_and_field_constant_exists_in_the_grammar() {
-        let language: Language = super::LANGUAGE.into();
-        let named_kinds = [
-            kinds::SOURCE_FILE,
-            kinds::PRAGMA,
-            kinds::INCLUDE,
-            kinds::IMPORT,
-            kinds::IMPORT_NAME,
-            kinds::IMPORT_SELECTION,
-            kinds::IMPORT_ELEMENT,
-            kinds::IMPORT_PREFIX,
-            kinds::FILE,
-            kinds::EXPORT_LIST,
-            kinds::MODULE,
-            kinds::CIRCUIT,
-            kinds::WITNESS,
-            kinds::LEDGER,
-            kinds::CONSTRUCTOR,
-            kinds::STRUCT,
-            kinds::ENUM,
-            kinds::CONTRACT,
-            kinds::CONTRACT_CIRCUIT,
-            kinds::TYPE_ALIAS,
-            kinds::GENERIC_PARAMS,
-            kinds::GENERIC_PARAM,
-            kinds::TYPE_VARIABLE,
-            kinds::GENERIC_ARGS,
-            kinds::BLOCK,
-            kinds::COMMENT,
-            kinds::EXPORT,
-            kinds::PURE,
-            kinds::SEALED,
-            kinds::ID,
-        ];
-        for kind in named_kinds {
-            assert_ne!(language.id_for_node_kind(kind, true), 0, "node kind {kind}");
+    /// The `pub const NAME: &str = "value";` items of `kinds` (`in_field` false) or of
+    /// `kinds::field`, read from this file so a new constant is checked without a list.
+    fn declared_constants(in_field: bool) -> Vec<(String, String)> {
+        let source = include_str!("lib.rs");
+        let kinds_start = source.find("pub mod kinds {").expect("mod kinds");
+        let field_start = source.find("pub mod field {").expect("mod field");
+        let field_end = field_start
+            + source[field_start..]
+                .find("\n    }\n")
+                .expect("end of mod field");
+        let kinds_end = source
+            .find("\n#[cfg(test)]")
+            .expect("the test module follows kinds");
+        let region = if in_field {
+            source[field_start..field_end].to_owned()
+        } else {
+            format!(
+                "{}{}",
+                &source[kinds_start..field_start],
+                &source[field_end..kinds_end]
+            )
+        };
+
+        let declarations: Vec<&str> = region
+            .lines()
+            .filter(|line| line.trim_start().starts_with("pub const "))
+            .collect();
+        let constants: Vec<(String, String)> = declarations
+            .iter()
+            .filter_map(|line| {
+                let rest = line.trim_start().strip_prefix("pub const ")?;
+                let (name, value) = rest.split_once(": &str = \"")?;
+                let value = value.strip_suffix("\";")?;
+                Some((name.to_owned(), value.to_owned()))
+            })
+            .collect();
+        assert_eq!(
+            constants.len(),
+            declarations.len(),
+            "every constant is a one-line `&str`: {declarations:#?}"
+        );
+        constants
+    }
+
+    /// A JSON value, enough to read `node-types.json` without a JSON dependency.
+    enum Json {
+        /// `true`, `false`, `null` or a number, as written.
+        Scalar(String),
+        Text(String),
+        List(Vec<Json>),
+        Object(Vec<(String, Json)>),
+    }
+
+    impl Json {
+        fn get(&self, key: &str) -> Option<&Json> {
+            match self {
+                Self::Object(entries) => entries
+                    .iter()
+                    .find_map(|(name, value)| (name == key).then_some(value)),
+                _ => None,
+            }
+        }
+    }
+
+    struct JsonReader<'a> {
+        bytes: &'a [u8],
+        at: usize,
+    }
+
+    impl JsonReader<'_> {
+        fn skip_space(&mut self) {
+            while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
+                self.at += 1;
+            }
         }
 
-        let fields = [
-            field::ID,
-            field::NAME,
-            field::TYPE,
-            field::BODY,
-            field::MODULE_ELEMENT,
-            field::SELECTION,
-            field::ELEMENT,
-            field::ALIAS,
-            field::PREFIX,
-            field::GENERIC_ARGS,
-            field::GENERIC_PARAMS,
-            field::GENERIC_PARAM,
-            field::CONTRACT_CIRCUIT,
-        ];
-        for name in fields {
-            assert!(language.field_id_for_name(name).is_some(), "field {name}");
+        fn expect(&mut self, byte: u8) {
+            self.skip_space();
+            assert_eq!(self.bytes.get(self.at), Some(&byte), "at byte {}", self.at);
+            self.at += 1;
         }
+
+        fn text(&mut self) -> String {
+            self.expect(b'"');
+            let mut out = Vec::new();
+            loop {
+                let byte = self.bytes[self.at];
+                self.at += 1;
+                match byte {
+                    b'"' => break,
+                    b'\\' => {
+                        out.push(self.bytes[self.at]);
+                        self.at += 1;
+                    }
+                    _ => out.push(byte),
+                }
+            }
+            String::from_utf8(out).expect("node-types.json is UTF-8")
+        }
+
+        fn value(&mut self) -> Json {
+            self.skip_space();
+            match self.bytes[self.at] {
+                b'"' => Json::Text(self.text()),
+                b'[' => {
+                    self.at += 1;
+                    let mut items = Vec::new();
+                    loop {
+                        self.skip_space();
+                        if self.bytes[self.at] == b']' {
+                            self.at += 1;
+                            break;
+                        }
+                        items.push(self.value());
+                        self.skip_space();
+                        if self.bytes[self.at] == b',' {
+                            self.at += 1;
+                        }
+                    }
+                    Json::List(items)
+                }
+                b'{' => {
+                    self.at += 1;
+                    let mut entries = Vec::new();
+                    loop {
+                        self.skip_space();
+                        if self.bytes[self.at] == b'}' {
+                            self.at += 1;
+                            break;
+                        }
+                        let key = self.text();
+                        self.expect(b':');
+                        entries.push((key, self.value()));
+                        self.skip_space();
+                        if self.bytes[self.at] == b',' {
+                            self.at += 1;
+                        }
+                    }
+                    Json::Object(entries)
+                }
+                _ => {
+                    let start = self.at;
+                    while self
+                        .bytes
+                        .get(self.at)
+                        .is_some_and(|byte| byte.is_ascii_alphanumeric() || b".-+".contains(byte))
+                    {
+                        self.at += 1;
+                    }
+                    Json::Scalar(String::from_utf8_lossy(&self.bytes[start..self.at]).into_owned())
+                }
+            }
+        }
+    }
+
+    /// The named node types and the field names `node-types.json` lists at top level.
+    fn node_types() -> (Vec<String>, Vec<String>) {
+        let mut reader = JsonReader {
+            bytes: super::NODE_TYPES.as_bytes(),
+            at: 0,
+        };
+        let Json::List(entries) = reader.value() else {
+            panic!("node-types.json is a list");
+        };
+        reader.skip_space();
+        assert_eq!(
+            reader.at,
+            reader.bytes.len(),
+            "node-types.json read to its end"
+        );
+
+        let mut named = Vec::new();
+        let mut fields = Vec::new();
+        for entry in &entries {
+            let Some(Json::Text(kind)) = entry.get("type") else {
+                panic!("every entry has a type");
+            };
+            if matches!(entry.get("named"), Some(Json::Scalar(flag)) if flag == "true") {
+                named.push(kind.clone());
+            }
+            if let Some(Json::Object(entry_fields)) = entry.get("fields") {
+                fields.extend(entry_fields.iter().map(|(name, _)| name.clone()));
+            }
+        }
+        named.sort();
+        named.dedup();
+        fields.sort();
+        fields.dedup();
+        (named, fields)
+    }
+
+    #[test]
+    fn every_kind_constant_is_a_named_node_type() {
+        let (named, _) = node_types();
+        let language: Language = super::LANGUAGE.into();
+        let constants = declared_constants(false);
+        assert!(constants.len() >= 30, "{constants:?}");
+
+        for (name, kind) in constants {
+            assert!(
+                named.contains(&kind),
+                "kinds::{name} = {kind:?} is not a named type in node-types.json"
+            );
+            assert_ne!(language.id_for_node_kind(&kind, true), 0, "kinds::{name}");
+        }
+    }
+
+    #[test]
+    fn every_field_constant_is_a_field_of_some_node_type() {
+        let (_, fields) = node_types();
+        let language: Language = super::LANGUAGE.into();
+        let constants = declared_constants(true);
+        assert!(constants.len() >= 13, "{constants:?}");
+
+        for (name, value) in constants {
+            assert!(
+                fields.contains(&value),
+                "field::{name} = {value:?} is not a field in node-types.json"
+            );
+            assert!(
+                language.field_id_for_name(&value).is_some(),
+                "field::{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn node_types_fields_equal_the_language_fields() {
+        let (_, fields) = node_types();
+        let language: Language = super::LANGUAGE.into();
+        let field_count = u16::try_from(language.field_count()).expect("fewer than 2^16 fields");
+        let mut from_language: Vec<String> = (1..=field_count)
+            .filter_map(|id| language.field_name_for_id(id))
+            .map(str::to_owned)
+            .collect();
+        from_language.sort();
+
+        assert_eq!(fields, from_language);
     }
 
     #[test]
@@ -338,6 +519,41 @@ mod tests {
     #[test]
     fn the_opener_star_does_not_start_a_closer() {
         assert_eq!(comment_overrun("/*/ x */"), None);
+    }
+
+    /// Every comment node's text, defects allowed.
+    fn comment_texts(source: &str) -> (Vec<String>, bool) {
+        fn walk(node: Node<'_>, source: &str, out: &mut Vec<String>) {
+            if node.kind() == kinds::COMMENT {
+                out.push(source[node.byte_range()].to_owned());
+            }
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                walk(child, source, out);
+            }
+        }
+        let tree = parser().parse(source, None).expect("a parse tree");
+        let mut out = Vec::new();
+        walk(tree.root_node(), source, &mut out);
+        (out, tree.root_node().has_error())
+    }
+
+    #[test]
+    fn block_comments_do_not_nest() {
+        assert_eq!(comment_overrun("/* a /* b */"), None);
+
+        let (comments, has_error) = comment_texts("/* a /* b */ c */\nledger x: Field;\n");
+        assert_eq!(comments, ["/* a /* b */"]);
+        assert!(has_error, "` c */` after the comment is a defect");
+    }
+
+    #[test]
+    fn a_closer_inside_quotes_ends_a_doc_comment() {
+        let (comments, has_error) = comment_texts("/** \"x */\" */\nledger a: Field;\n");
+
+        assert_eq!(comments, ["/** \"x */"]);
+        assert_eq!(comment_overrun(&comments[0]), None);
+        assert!(has_error, "`\" */` after the comment is a defect");
     }
 
     #[test]

@@ -302,12 +302,14 @@ fn test_malformed_json_closes_cleanly() {
     let temp = tempfile::tempdir().expect("tempdir");
     let root_uri = format!("file://{}", temp.path().display());
     let mut client = start_client(&root_uri);
+    // Exit waits for in-flight handlers, and `initialized` probes the compiler.
+    client.wait_for_log_message("server ready");
 
     client.send_raw("{ this is not json");
     // A parse-error response with a null id may arrive first.
     let _ = client.try_recv(Duration::from_millis(500));
 
-    let status = client.wait_for_exit(Duration::from_secs(5));
+    let status = client.wait_for_exit(Duration::from_secs(30));
     let status = status.expect("server did not terminate after a protocol error");
     assert!(status.success(), "server exited abnormally: {status}");
 }

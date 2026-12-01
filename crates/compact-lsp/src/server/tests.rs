@@ -116,6 +116,34 @@ fn test_stdlib_hover_and_signature_help_gate_keccak() {
 }
 
 #[test]
+fn test_stdlib_completion_lists_one_item_per_name_at_each_language() {
+    for language in [
+        None,
+        Some(LanguageVersion::new(0, 23, 0)),
+        Some(LanguageVersion::new(0, 26, 0)),
+        Some(LanguageVersion::new(0, 27, 0)),
+        Some(LanguageVersion::new(0, 28, 0)),
+    ] {
+        let items = stdlib_completion_items(language);
+        let mut labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
+        let total = labels.len();
+        labels.sort_unstable();
+        labels.dedup();
+        assert_eq!(labels.len(), total, "{language:?}");
+
+        let ec_mul: Vec<&CompletionItem> = items.iter().filter(|i| i.label == "ecMul").collect();
+        let expected = match language {
+            Some(detected) if detected < LanguageVersion::new(0, 26, 0) => {
+                "ecMul(a: JubjubPoint, b: Field): JubjubPoint"
+            }
+            _ => "ecMul(a: JubjubPoint, b: JubjubScalar): JubjubPoint",
+        };
+        assert_eq!(ec_mul.len(), 1, "{language:?}");
+        assert_eq!(ec_mul[0].detail.as_deref(), Some(expected), "{language:?}");
+    }
+}
+
+#[test]
 fn test_stdlib_completion_items_gate_keccak() {
     // The completion handler builds stdlib items through this helper, so
     // this test guards the actual wiring (not just the registry lookups).

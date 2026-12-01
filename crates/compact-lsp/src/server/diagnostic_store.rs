@@ -298,6 +298,63 @@ mod tests {
     }
 
     #[test]
+    fn test_a_stale_layer_update_leaves_every_layer_as_it_was() {
+        let store = DiagnosticStore::new();
+        store.replace(
+            URI,
+            DiagnosticLayer::Syntax,
+            Some(3),
+            vec![diagnostic("compact-syntax", "syntax")],
+        );
+        store.replace(
+            URI,
+            DiagnosticLayer::Compiler,
+            Some(2),
+            vec![diagnostic("compactc", "compiler")],
+        );
+        let current = store
+            .replace(
+                URI,
+                DiagnosticLayer::Lint,
+                Some(3),
+                vec![diagnostic("compact-lint", "lint")],
+            )
+            .expect("first lint replace applies");
+
+        let stale = store.replace(
+            URI,
+            DiagnosticLayer::Lint,
+            Some(2),
+            vec![diagnostic("compact-lint", "stale lint")],
+        );
+
+        assert_eq!(stale, None);
+        assert_eq!(store.merged(URI), Some(current));
+    }
+
+    #[test]
+    fn test_same_version_replace_applies() {
+        let store = DiagnosticStore::new();
+        store.replace(
+            URI,
+            DiagnosticLayer::Lint,
+            Some(4),
+            vec![diagnostic("compact-lint", "first")],
+        );
+
+        let merged = store
+            .replace(
+                URI,
+                DiagnosticLayer::Lint,
+                Some(4),
+                vec![diagnostic("compact-lint", "second")],
+            )
+            .expect("an equal version applies");
+
+        assert_eq!(messages(&merged), ["second"]);
+    }
+
+    #[test]
     fn test_remove_drops_every_layer() {
         let store = DiagnosticStore::new();
         store.replace(

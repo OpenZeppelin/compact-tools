@@ -12,7 +12,7 @@ use lsp_types::{
 use tower_lsp::jsonrpc::Result;
 
 use super::CompactLanguageServer;
-use super::lint::{PositionMap, SOURCE};
+use super::lint::{self, PositionMap, SOURCE};
 
 /// Every safe fix in the file; never inserts a placeholder.
 const FIX_ALL: CodeActionKind = CodeActionKind::new("source.fixAll.compact-lint");
@@ -92,10 +92,13 @@ impl CompactLanguageServer {
         if requested(only, &CodeActionKind::QUICKFIX) && !lint_diagnostics.is_empty() {
             let findings = self.lint.findings(&target, &content);
             for diagnostic in lint_diagnostics {
+                // Findings of one rule can share a range, such as two missing tags on
+                // one declaration, so the message tells them apart.
                 let matched = findings.iter().find(|finding| {
                     diagnostic.code
                         == Some(NumberOrString::String(finding.rule.as_str().to_owned()))
                         && diagnostic.range == positions.span(finding.span)
+                        && diagnostic.message == lint::message(finding)
                 });
                 let Some(fix) = matched.and_then(|finding| finding.fix.as_ref()) else {
                     continue;

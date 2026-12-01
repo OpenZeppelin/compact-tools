@@ -261,20 +261,24 @@ fn diagnostic(finding: &Finding, positions: &PositionMap<'_>, version: i32) -> O
         Level::Off => return None,
     };
     let rule = finding.rule.as_str();
-    let message = if finding.advice.is_empty() {
-        finding.message.clone()
-    } else {
-        format!("{}\n{}", finding.message, finding.advice)
-    };
     Some(Diagnostic {
         range: positions.span(finding.span),
         severity: Some(severity),
         code: Some(NumberOrString::String(rule.to_owned())),
         source: Some(SOURCE.to_owned()),
-        message,
+        message: message(finding),
         data: Some(json!({ "rule": rule, "version": version })),
         ..Default::default()
     })
+}
+
+/// The published diagnostic message: the finding's message, then its advice.
+pub(super) fn message(finding: &Finding) -> String {
+    if finding.advice.is_empty() {
+        finding.message.clone()
+    } else {
+        format!("{}\n{}", finding.message, finding.advice)
+    }
 }
 
 /// Maps compact-lint positions and byte offsets in one buffer to LSP positions.
@@ -380,5 +384,181 @@ mod tests {
         assert_eq!(range.start, Position::new(0, 2));
         assert_eq!(range.end, Position::new(1, 2));
         assert_eq!(map.byte_range(&(40..50)).end, Position::new(1, 2));
+    }
+
+    const CONFIG: &str = "[lint]\n\n\
+                          [lint.rules]\nmissing-doc = \"error\"\nmissing-constraints = \"off\"\n\n\
+                          [lint.fix]\nplaceholder = \"FILL-IN\"\n\n\
+                          [lint.tags]\nforbid = [\"@return\"]\nrename = { \"@return\" = \"@returns\" }\n\n\
+                          [lint.kinds.circuit]\ntags = [\"@description\"]\n\n\
+                          [lint.kinds.ledger]\ntags = [\"@description\"]\n";
+
+    fn config() -> (tempfile::TempDir, LoadedConfig) {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("compact.toml");
+        std::fs::write(&path, CONFIG).expect("the config is writable");
+        let config = buffer::load(&path)
+            .expect("the config loads")
+            .expect("the config has a [lint] table");
+        (directory, config)
+    }
+
+    /// Byte offset of an LSP position: `\r\n`, `\r` and `\n` break lines, `character`
+    /// counts UTF-16 code units and stops at the line's end.
+    fn lsp_offset(text: &str, position: Position) -> usize {
+        let bytes = text.as_bytes();
+        let mut offset = 0;
+        for _ in 0..position.line {
+            let Some(found) = text[offset..].find(['\r', '\n']) else {
+                return text.len();
+            };
+            offset += found + 1;
+            if bytes[offset - 1] == b'\r' && bytes.get(offset) == Some(&b'\n') {
+                offset += 1;
+            }
+        }
+        let line_end = text[offset..]
+            .find(['\r', '\n'])
+            .map_or(text.len(), |end| offset + end);
+        let mut units = 0;
+        for (index, character) in text[offset..line_end].char_indices() {
+            if units >= position.character as usize {
+                return offset + index;
+            }
+            units += character.len_utf16();
+        }
+        line_end
+    }
+
+    fn lsp_text(text: &str, range: Range) -> &str {
+        &text[lsp_offset(text, range.start)..lsp_offset(text, range.end)]
+    }
+
+    /// `text` with each replacement applied the way a client applies the `TextEdit`
+    /// mapped from it.
+    fn lsp_apply(text: &str, positions: &PositionMap<'_>, replacements: &[Replacement]) -> String {
+        let mut spans: Vec<(usize, usize, &str)> = replacements
+            .iter()
+            .map(|replacement| {
+                let range = positions.byte_range(&replacement.range);
+                (
+                    lsp_offset(text, range.start),
+                    lsp_offset(text, range.end),
+                    replacement.text.as_str(),
+                )
+            })
+            .collect();
+        spans.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
+        let mut out = text.to_owned();
+        for (start, end, new_text) in spans {
+            out.replace_range(start..end, new_text);
+        }
+        out
+    }
+
+    fn spliced(text: &str, replacements: &[Replacement]) -> String {
+        let mut out = text.to_owned();
+        for replacement in replacements.iter().rev() {
+            out.replace_range(replacement.range.clone(), &replacement.text);
+        }
+        out
+    }
+
+    /// Every finding's diagnostic covers `expected[rule]`, and every fix and the fix-all
+    /// land where their byte replacements do.
+    fn assert_positions_agree(source: &str, expected: &[(&str, &str)]) {
+        let (_directory, config) = config();
+        let mut session = Session::new().expect("the bundled grammar loads");
+        let display = Path::new("Buffer.compact");
+        let rope = Rope::from_str(source);
+        let positions = PositionMap::new(source, &rope);
+
+        let findings = session
+            .findings(display, source, &config)
+            .expect("the buffer lints");
+        let mut covered: Vec<(&str, &str)> = Vec::new();
+        for finding in &findings {
+            let published = diagnostic(finding, &positions, 1).expect("a published level");
+            covered.push((finding.rule.as_str(), lsp_text(source, published.range)));
+
+            let fix = finding.fix.as_ref().expect("every finding here has a fix");
+            assert_eq!(
+                lsp_apply(source, &positions, &fix.replacements),
+                spliced(source, &fix.replacements),
+                "{}: {source:?}",
+                fix.title
+            );
+        }
+        assert_eq!(covered, expected, "{source:?}");
+
+        let replacements = session
+            .fix_all(display, source, &config, false)
+            .expect("the buffer fixes");
+        assert!(!replacements.is_empty(), "{source:?}");
+        assert_eq!(
+            lsp_apply(source, &positions, &replacements),
+            spliced(source, &replacements),
+            "{source:?}"
+        );
+    }
+
+    const UNDOCUMENTED: (&str, &str) = ("missing-doc", "export ledger b");
+    const FORBIDDEN: (&str, &str) = ("forbidden-tag", "@return");
+
+    #[test]
+    fn test_crlf_ranges_and_edits_agree() {
+        assert_positions_agree(
+            "/**\r\n * @description A.\r\n * @return x\r\n */\r\nexport ledger a: Field;\r\n\r\n\
+             export ledger b: Field;\r\n",
+            &[FORBIDDEN, UNDOCUMENTED],
+        );
+    }
+
+    #[test]
+    fn test_lone_carriage_return_ranges_and_edits_agree() {
+        assert_positions_agree(
+            "/* x\ry */\n/**\n * @description A.\n * @return x\n */\nexport ledger a: Field;\n\
+             /* a\rb */ export ledger b: Field;\n",
+            &[FORBIDDEN, UNDOCUMENTED],
+        );
+    }
+
+    #[test]
+    fn test_astral_characters_before_and_inside_ranges_agree() {
+        assert_positions_agree(
+            "/**\n * @description 𝄞 A 𝄞.\n * @return 𝄞\n */\nexport ledger a: Field;\n\
+             /* 𝄞𝄞 */ export ledger b: Field;\n",
+            &[FORBIDDEN, UNDOCUMENTED],
+        );
+    }
+
+    #[test]
+    fn test_ranges_at_end_of_file_without_a_newline_agree() {
+        assert_positions_agree(
+            "/**\n * @description A.\n * @return x\n */\nexport ledger a: Field;\n\
+             export ledger b: Field;",
+            &[FORBIDDEN, UNDOCUMENTED],
+        );
+        assert_positions_agree("export ledger b: Field;", &[UNDOCUMENTED]);
+    }
+
+    #[test]
+    fn test_tab_indented_ranges_and_edits_agree() {
+        assert_positions_agree(
+            "\t/**\n\t * @description A.\n\t * @return x\n\t */\n\texport ledger a: Field;\n\
+             \t/* x */\texport ledger b: Field;\n",
+            &[FORBIDDEN, UNDOCUMENTED],
+        );
+    }
+
+    #[test]
+    fn test_an_empty_buffer_maps_to_the_origin() {
+        let rope = Rope::from_str("");
+        let map = PositionMap::new("", &rope);
+        let origin = Range::new(Position::new(0, 0), Position::new(0, 0));
+
+        assert_eq!(map.span(Span::new(at(1, 1), at(1, 1))), origin);
+        assert_eq!(map.span(Span::new(at(3, 4), at(9, 9))), origin);
+        assert_eq!(map.byte_range(&(0..0)), origin);
     }
 }

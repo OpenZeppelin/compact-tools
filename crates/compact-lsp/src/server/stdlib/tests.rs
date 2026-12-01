@@ -398,6 +398,109 @@ fn test_same_name_circuits_have_disjoint_ranges() {
     }
 }
 
+/// Language versions the toolchains in support target, plus the boundaries between them.
+const PROBE_LANGUAGES: [(u32, u32, u32); 4] = [(0, 23, 0), (0, 26, 0), (0, 27, 0), (0, 28, 0)];
+
+fn probes() -> Vec<Option<LanguageVersion>> {
+    std::iter::once(None)
+        .chain(
+            PROBE_LANGUAGES
+                .iter()
+                .map(|&(major, minor, patch)| Some(LanguageVersion::new(major, minor, patch))),
+        )
+        .collect()
+}
+
+/// Entries sharing a name leave no gap: each older entry ends where the next newer one
+/// starts, the oldest has no lower bound and the newest no upper bound.
+#[test]
+fn test_same_name_circuits_cover_a_continuous_span() {
+    let circuits = all_stdlib_circuits();
+    let mut names: Vec<&str> = circuits.iter().map(|c| c.name).collect();
+    names.sort_unstable();
+    names.dedup();
+
+    let mut checked = 0;
+    for name in names {
+        let entries: Vec<&StdlibCircuit> = circuits.iter().filter(|c| c.name == name).collect();
+        if entries.len() < 2 {
+            continue;
+        }
+        checked += 1;
+        assert_eq!(
+            entries[0].max_language_version, "",
+            "{name}: newest is open"
+        );
+        assert_eq!(
+            entries.last().map(|c| c.min_language_version),
+            Some(""),
+            "{name}: oldest is open"
+        );
+        for pair in entries.windows(2) {
+            assert_eq!(
+                pair[1].max_language_version, pair[0].min_language_version,
+                "{name}: the older entry ends where the newer starts"
+            );
+            assert!(
+                LanguageVersion::parse(pair[0].min_language_version).is_some(),
+                "{name}: {:?} parses",
+                pair[0].min_language_version
+            );
+        }
+    }
+    assert_eq!(checked, SIGNATURE_CHANGES.len());
+}
+
+/// With no compiler every entry is available and lookups take the first, so only a
+/// detected language is checked here.
+#[test]
+fn test_every_detected_language_resolves_a_changed_name_to_one_entry() {
+    for language in probes().into_iter().flatten() {
+        for (name, ..) in SIGNATURE_CHANGES {
+            let available = all_stdlib_circuits()
+                .iter()
+                .filter(|c| {
+                    c.name == *name
+                        && is_available_range(
+                            c.min_language_version,
+                            c.max_language_version,
+                            Some(language),
+                        )
+                })
+                .count();
+            assert_eq!(available, 1, "{name} on {language:?}");
+        }
+    }
+}
+
+#[test]
+fn test_signature_changes_resolve_at_each_probe_language() {
+    for (name, gate, current, previous) in SIGNATURE_CHANGES {
+        let gate = LanguageVersion::parse(gate).expect("the gate parses");
+        for language in probes() {
+            let expected = match language {
+                Some(detected) if detected < gate => *previous,
+                _ => *current,
+            };
+            assert_eq!(
+                find_stdlib_circuit_for(name, language).map(|c| c.signature),
+                Some(expected),
+                "{name} on {language:?}"
+            );
+        }
+    }
+}
+
+/// Struct lookups ignore version ranges, so a struct name must stay unique.
+#[test]
+fn test_struct_names_are_unique() {
+    let mut names: Vec<&str> = all_stdlib_structs().iter().map(|s| s.name).collect();
+    let total = names.len();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), total);
+}
+
 #[test]
 fn test_registry_uses_current_names() {
     // 0.21+ names present.
