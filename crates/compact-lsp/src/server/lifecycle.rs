@@ -124,9 +124,14 @@ impl CompactLanguageServer {
             (None, _) => Vec::new(),
         };
 
-        if let Some((_, version, session)) = open
-            && !is_open_at(&self.documents, &uri_string, session, version)
-        {
+        // A pass over a closed file's disk text is void once the file opens.
+        let current = match open {
+            Some((_, version, session)) => {
+                is_open_at(&self.documents, &uri_string, session, version)
+            }
+            None => !self.documents.contains_key(&uri_string),
+        };
+        if !current {
             return;
         }
 

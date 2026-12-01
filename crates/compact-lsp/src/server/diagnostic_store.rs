@@ -83,7 +83,8 @@ impl DiagnosticStore {
     /// Replace one layer for `uri` and return the merge to publish.
     ///
     /// Returns `None`, leaving the layer untouched, when `version` is older
-    /// than the version that layer already holds. `None` versions always apply.
+    /// than the version that layer already holds, or is `None` (a closed
+    /// file's result) while the layer holds a version.
     pub fn replace(
         &self,
         uri: &str,
@@ -93,9 +94,12 @@ impl DiagnosticStore {
     ) -> Option<MergedDiagnostics> {
         let mut entry = self.entries.entry(uri.to_string()).or_default();
         let slot = &mut entry.layers[layer.index()];
-        if let (Some(incoming), Some(held)) = (version, slot.version)
-            && incoming < held
-        {
+        let stale = match (version, slot.version) {
+            (Some(incoming), Some(held)) => incoming < held,
+            (None, Some(_)) => true,
+            (_, None) => false,
+        };
+        if stale {
             return None;
         }
         *slot = Layer {
@@ -273,6 +277,29 @@ mod tests {
 
         assert_eq!(merged.version, None);
         assert_eq!(messages(&merged), ["compiler"]);
+    }
+
+    #[test]
+    fn test_unversioned_replace_never_overwrites_a_versioned_layer() {
+        let store = DiagnosticStore::new();
+        let current = store
+            .replace(
+                URI,
+                DiagnosticLayer::Compiler,
+                Some(1),
+                vec![diagnostic("compactc", "buffer")],
+            )
+            .expect("first replace applies");
+
+        let disk = store.replace(
+            URI,
+            DiagnosticLayer::Compiler,
+            None,
+            vec![diagnostic("compactc", "disk")],
+        );
+
+        assert_eq!(disk, None);
+        assert_eq!(store.merged(URI), Some(current));
     }
 
     #[test]

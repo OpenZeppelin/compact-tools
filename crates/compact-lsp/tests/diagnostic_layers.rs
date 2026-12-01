@@ -383,3 +383,39 @@ fn test_a_pass_from_a_closed_session_is_dropped_after_reopen_at_the_same_version
 
     client.shutdown();
 }
+
+#[test]
+fn test_a_disk_pass_is_dropped_once_the_document_opens() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let lib_path = temp.path().join("lib.compact");
+    let main_path = temp.path().join("main.compact");
+    let lib_src = "// MARK_lib\n";
+    std::fs::write(&lib_path, lib_src).expect("write lib");
+    std::fs::write(&main_path, "import \"./lib\";\n// SLOW MARK_disk\n").expect("write main");
+    let lib_uri = format!("file://{}", lib_path.display());
+    let main_uri = format!("file://{}", main_path.display());
+    let mut client = start_stub_client(temp.path());
+    client.wait_for_log_message("server ready");
+
+    open(&mut client, &lib_uri, lib_src);
+    client.wait_for_publish_until(&lib_uri, |_| true);
+
+    // Saving the library recompiles the closed dependent from disk; the
+    // dependent opens with other text while that compile runs.
+    save(&mut client, &lib_uri);
+    wait_for_file(&temp.path().join("started-disk"));
+    open(
+        &mut client,
+        &main_uri,
+        "import \"./lib\";\n// MARK_buffer\n",
+    );
+    client.wait_for_publish_until(&main_uri, |p| compiled_marks(p) == ["buffer"]);
+
+    let later = client.publishes_within(&main_uri, Duration::from_secs(SLOW_SECONDS + 2));
+    assert!(
+        later.iter().all(|p| compiled_marks(p) == ["buffer"]),
+        "the disk text's result replaced the open buffer's: {later:#?}"
+    );
+
+    client.shutdown();
+}
