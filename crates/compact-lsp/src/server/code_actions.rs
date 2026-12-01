@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use compact_lint::buffer::Replacement;
+use compact_lint::buffer::{Finding, Replacement};
 use compact_lint::fix::FixError;
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
@@ -53,6 +53,14 @@ fn requested(only: Option<&[CodeActionKind]>, kind: &CodeActionKind) -> bool {
     })
 }
 
+/// Whether `diagnostic` is the one published for `finding`. Findings of one rule can share
+/// a range, such as two missing tags on one declaration, so the message tells them apart.
+fn reports(diagnostic: &Diagnostic, finding: &Finding, positions: &PositionMap<'_>) -> bool {
+    diagnostic.code == Some(NumberOrString::String(finding.rule.as_str().to_owned()))
+        && diagnostic.range == positions.span(finding.span)
+        && diagnostic.message == lint::message(finding)
+}
+
 fn workspace_edit(
     uri: &Uri,
     positions: &PositionMap<'_>,
@@ -98,16 +106,15 @@ impl CompactLanguageServer {
             .filter(|diagnostic| diagnostic.source.as_deref() == Some(SOURCE))
             .collect();
         if requested(only, &CodeActionKind::QUICKFIX) && !lint_diagnostics.is_empty() {
-            let findings = self.lint.findings(&target, &content);
+            let findings = self.lint.findings(&target, &content, |finding| {
+                lint_diagnostics
+                    .iter()
+                    .any(|diagnostic| reports(diagnostic, finding, &positions))
+            });
             for diagnostic in lint_diagnostics {
-                // Findings of one rule can share a range, such as two missing tags on
-                // one declaration, so the message tells them apart.
-                let matched = findings.iter().find(|finding| {
-                    diagnostic.code
-                        == Some(NumberOrString::String(finding.rule.as_str().to_owned()))
-                        && diagnostic.range == positions.span(finding.span)
-                        && diagnostic.message == lint::message(finding)
-                });
+                let matched = findings
+                    .iter()
+                    .find(|finding| reports(diagnostic, finding, &positions));
                 let Some(fix) = matched.and_then(|finding| finding.fix.as_ref()) else {
                     continue;
                 };

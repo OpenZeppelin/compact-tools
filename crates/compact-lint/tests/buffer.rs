@@ -485,3 +485,28 @@ fn a_relative_config_path_selects_only_below_its_directory() {
     assert_eq!(selects, [false, false, true]);
     assert!(absolute);
 }
+
+#[test]
+fn findings_fixing_computes_only_the_picked_fixes() {
+    let (source, config, all) = before_findings("fix-skeleton", "Bare.compact");
+    let picked = finding_on(&all, RuleId::MISSING_DOC, 29);
+    assert!(picked.fix.is_some(), "{picked:#?}");
+
+    let some = Session::new()
+        .expect("the bundled grammar loads")
+        .findings_fixing(Path::new("Bare.compact"), &source, &config, |finding| {
+            finding.rule == picked.rule && finding.span == picked.span
+        })
+        .expect("the buffer lints");
+
+    assert_eq!(some.len(), all.len());
+    for (some, all) in some.iter().zip(&all) {
+        let expected = if some.rule == picked.rule && some.span == picked.span {
+            all.fix.clone()
+        } else {
+            None
+        };
+        assert_eq!(some.fix, expected, "{some:#?}");
+        assert_eq!((some.rule, some.span), (all.rule, all.span));
+    }
+}

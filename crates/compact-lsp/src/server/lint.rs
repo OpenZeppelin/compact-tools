@@ -182,13 +182,18 @@ impl LintBridge {
             .collect()
     }
 
-    /// Every finding for `source`, each with its fix when it has one.
-    pub(super) fn findings(&self, target: &LintTarget, source: &str) -> Vec<Finding> {
+    /// Every finding for `source`, with its fix when `wants_fix` picks it and it has one.
+    pub(super) fn findings(
+        &self,
+        target: &LintTarget,
+        source: &str,
+        wants_fix: impl Fn(&Finding) -> bool,
+    ) -> Vec<Finding> {
         let Some(mut session) = self.session() else {
             return Vec::new();
         };
         session
-            .findings(&target.display, source, &target.config)
+            .findings_fixing(&target.display, source, &target.config, wants_fix)
             .unwrap_or_else(|error| {
                 tracing::warn!(
                     "compact-lint failed on {}: {error}",

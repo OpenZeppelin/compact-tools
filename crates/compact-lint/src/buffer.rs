@@ -106,7 +106,7 @@ impl Session {
         source: &str,
         config: &LoadedConfig,
     ) -> Result<Vec<Finding>, LintError> {
-        self.collect(display, source, config, true)
+        self.findings_fixing(display, source, config, |_| true)
     }
 
     /// [`Self::findings`] with every `fix` left `None`, for one parse instead of one per
@@ -119,15 +119,19 @@ impl Session {
         source: &str,
         config: &LoadedConfig,
     ) -> Result<Vec<Finding>, LintError> {
-        self.collect(display, source, config, false)
+        self.findings_fixing(display, source, config, |_| false)
     }
 
-    fn collect(
+    /// [`Self::findings`] with a fix computed only for the findings `wants_fix` picks, each
+    /// of which costs a parse.
+    /// # Errors
+    /// Returns an error when tree-sitter produces no tree for `source`.
+    pub fn findings_fixing(
         &mut self,
         display: &Path,
         source: &str,
         config: &LoadedConfig,
-        with_fixes: bool,
+        wants_fix: impl Fn(&Finding) -> bool,
     ) -> Result<Vec<Finding>, LintError> {
         let lint = &config.config;
         let issues = self.linter.issues(display, source, lint)?;
@@ -140,33 +144,31 @@ impl Session {
             if level == Level::Off {
                 continue;
             }
-            // An issue whose tag another edit writes takes that edit, which is what `fix`
-            // writes for both.
-            let edit = if with_fixes {
-                let repaired = fix::supplier(issue, &issues, lint).unwrap_or(issue);
-                fix::edit_for(repaired, lint, newline)
-            } else {
-                None
-            };
-            let fix = match edit {
-                Some(edit) => {
-                    if outline.is_none() {
-                        outline = Some(self.linter.outline(display, source)?);
-                    }
-                    let before = outline.as_ref().and_then(Option::as_ref);
-                    self.fix(display, source, before, &edit, newline)?
-                }
-                None => None,
-            };
-            findings.push(Finding {
+            let mut finding = Finding {
                 rule: issue.rule(),
                 level,
                 span: issue.span(),
                 message: issue.message(),
                 advice: issue.advice(lint),
                 syntax_error: matches!(issue, Issue::Parse { .. }),
-                fix,
-            });
+                fix: None,
+            };
+            // An issue whose tag another edit writes takes that edit, which is what `fix`
+            // writes for both.
+            let edit = if wants_fix(&finding) {
+                let repaired = fix::supplier(issue, &issues, lint).unwrap_or(issue);
+                fix::edit_for(repaired, lint, newline)
+            } else {
+                None
+            };
+            if let Some(edit) = edit {
+                if outline.is_none() {
+                    outline = Some(self.linter.outline(display, source)?);
+                }
+                let before = outline.as_ref().and_then(Option::as_ref);
+                finding.fix = self.fix(display, source, before, &edit, newline)?;
+            }
+            findings.push(finding);
         }
         Ok(findings)
     }

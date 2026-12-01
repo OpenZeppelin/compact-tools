@@ -99,7 +99,7 @@ is killed after 120 s; the timeout is logged and leaves the `compactc` layer emp
 ## compact-lint in the editor
 
 Lint runs on open, change and save, over the unsaved buffer. A code-action request
-recomputes the findings with their fixes.
+recomputes the findings, and the fixes of only the diagnostics it sends.
 
 ### Config
 
