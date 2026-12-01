@@ -741,6 +741,15 @@ mod tests {
                 column: 10
             })
         );
+
+        let top_level = parse(
+            Path::new("/m/Overrun.compact"),
+            "/** a **/\nexport ledger first: Field;\n/* b */\nexport ledger second: Field;\n",
+        );
+        assert_eq!(
+            top_level.err(),
+            Some(ParseFailure::At { line: 1, column: 8 })
+        );
     }
 
     #[test]

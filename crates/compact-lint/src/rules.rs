@@ -1220,13 +1220,14 @@ mod tests {
     #[test]
     fn a_comment_overrunning_its_closer_is_a_parse_issue_at_the_closer() {
         let source = "/** a **/\nledger first: Field;\n/* b */\nledger second: Field;\n";
+        let exported =
+            "/** a **/\nexport ledger first: Field;\n/* b */\nexport ledger second: Field;\n";
+        let expected = [
+            "1:8 parse Parse error: the parser does not end a block comment at a `*/` after an even run of `*`.",
+        ];
 
-        assert_eq!(
-            reported(source, &Config::default()),
-            [
-                "1:8 parse Parse error: the parser does not end a block comment at a `*/` after an even run of `*`."
-            ]
-        );
+        assert_eq!(reported(source, &Config::default()), expected);
+        assert_eq!(reported(exported, &Config::default()), expected);
     }
 
     #[test]
