@@ -367,8 +367,9 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Copies a regular file, following symlinks on both sides as `cp` does. Refuses a
-/// dangling destination link, as `cp` does, and a destination that is the source itself,
-/// which `fs::copy` would truncate.
+/// dangling destination link, as `cp` does; a FIFO or device destination, which would
+/// block or write to a device; and a destination that is the source itself, which
+/// `fs::copy` would truncate.
 fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
     let source = fs::metadata(from)?;
     if !source.is_file() {
@@ -379,10 +380,13 @@ fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
     {
         return Err(io::Error::other("not writing through dangling symlink"));
     }
-    if let Ok(existing) = fs::metadata(to)
-        && (existing.dev(), existing.ino()) == (source.dev(), source.ino())
-    {
-        return Err(io::Error::other("source and destination are the same file"));
+    if let Ok(existing) = fs::metadata(to) {
+        if !existing.is_file() && !existing.is_dir() {
+            return Err(io::Error::other("not a regular file"));
+        }
+        if (existing.dev(), existing.ino()) == (source.dev(), source.ino()) {
+            return Err(io::Error::other("source and destination are the same file"));
+        }
     }
     fs::copy(from, to).map(|_| ())
 }

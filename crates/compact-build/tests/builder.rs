@@ -1084,6 +1084,50 @@ fn a_hierarchical_copy_onto_a_dangling_symlink_fails_and_writes_nothing() {
 }
 
 #[test]
+fn a_fifo_in_dist_is_a_copy_error_and_is_never_opened() {
+    let workspace = Workspace::new(CASE);
+    let fifos = [
+        "contracts/dist/Alpha.compact",
+        "contracts/dist/package.json",
+        "contracts/dist/artifacts/Old/index.js",
+    ];
+    for fifo in fifos {
+        workspace.fifo(fifo);
+    }
+
+    let (outcome, before, after) =
+        run_tracked(&workspace, &["--skip-zk", "--copy", "package.json"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    for fifo in fifos {
+        assert_eq!(after.get(fifo), Some(&Entry::Special), "{fifo}");
+    }
+}
+
+#[test]
+fn a_hierarchical_copy_onto_a_fifo_fails() {
+    let workspace = Workspace::new(CASE);
+    workspace.fifo("contracts/dist/token/Zeta.compact");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk", "--hierarchical"]);
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.contains(
+            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/src/token/Zeta.compact to <root>/contracts/dist/token/Zeta.compact: not a regular file\n"
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert_eq!(
+        after.get("contracts/dist/token/Zeta.compact"),
+        Some(&Entry::Special)
+    );
+}
+
+#[test]
 fn a_dangling_dist_symlink_is_never_written_through() {
     let workspace = Workspace::new(CASE);
     workspace.write("outside/keep.txt", "keep\n");
