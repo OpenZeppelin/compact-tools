@@ -1,0 +1,22 @@
+tree-sitter-compact
+Copyright 2025 Nick Pappas and the compact-tree-sitter contributors
+
+This product is a community fork of the Compact grammar originally developed
+by the Midnight Foundation and contributors:
+
+    midnightntwrk/compact-tree-sitter
+    https://github.com/midnightntwrk/compact-tree-sitter
+
+Original work Copyright the Midnight Foundation and contributors.
+Modifications Copyright 2025 Nick Pappas and the compact-tree-sitter
+contributors.
+
+Both the original work and this fork are licensed under the Apache License,
+Version 2.0. See the LICENSE file for the full license text.
+
+compact-tree-sitter (OpenZeppelin/compact-tools)
+Vendors tree-sitter-compact 0.3.0 from
+https://github.com/1NickPappas/compact-tree-sitter at commit
+db96bab42e122bd72d9294192d7026d96c37cfc8. The grammar and generated parser are
+unmodified. Modifications Copyright 2026 OpenZeppelin: the Rust bindings, the
+`kinds` constants, and the doc-comment helper.

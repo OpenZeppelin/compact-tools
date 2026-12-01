@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use compact_tree_sitter::kinds;
 use tree_sitter::{Node, Parser, Tree};
 
 /// Directories that never hold first-party Compact sources.
@@ -191,29 +192,58 @@ fn doc_commented_export_pure_circuit_exposes_name_and_modifiers() {
         .expect("the snippet produced a parse tree");
     let root = tree.root_node();
     assert!(!root.has_error(), "the snippet parsed without defects");
-    assert_eq!(child_kinds(root), ["doc_comment", "circuit_declaration"]);
+    assert_eq!(child_kinds(root), [kinds::COMMENT, kinds::CIRCUIT]);
+
+    let comment = root.child(0).expect("the doc comment comes first");
+    assert!(kinds::is_doc_comment_text(
+        comment
+            .utf8_text(source.as_bytes())
+            .expect("the source is valid UTF-8")
+    ));
 
     let circuit = root.child(1).expect("the circuit follows its doc comment");
     assert_eq!(
         child_kinds(circuit),
         [
-            "export",
-            "pure",
+            kinds::EXPORT,
+            kinds::PURE,
             "circuit",
-            "identifier",
-            "parameter_list",
+            "function_name",
+            "(",
+            "parg",
+            ",",
+            "parg",
+            ")",
             ":",
-            "type_expression",
-            "block",
+            "type",
+            kinds::BLOCK,
         ]
     );
 
+    let name_field = kinds::name_field(circuit.kind()).expect("a circuit has a name field");
     let name = circuit
-        .child_by_field_name("name")
-        .expect("a circuit declaration carries a name field");
+        .child_by_field_name(name_field)
+        .expect("a circuit carries its name field");
     assert_eq!(
         name.utf8_text(source.as_bytes())
             .expect("the source is valid UTF-8"),
         "add"
     );
+}
+
+#[test]
+fn block_comment_inside_a_body_parses_clean() {
+    let source = "export circuit f(x: Field): Field { /* block */ return x; }\n";
+
+    let tree = parser()
+        .parse(source, None)
+        .expect("the snippet produced a parse tree");
+    let root = tree.root_node();
+    assert!(!root.has_error(), "the snippet parsed without defects");
+
+    let body = root
+        .child(0)
+        .and_then(|circuit| circuit.child_by_field_name(kinds::field::BODY))
+        .expect("the circuit has a body");
+    assert_eq!(child_kinds(body), ["{", kinds::COMMENT, "stmt", "}"]);
 }

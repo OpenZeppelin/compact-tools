@@ -42,7 +42,7 @@ jobs:
 
       - name: Check the generated parser is up to date
         working-directory: crates/compact-tree-sitter
-        run: npx -y tree-sitter-cli@0.25.8 generate
+        run: npx -y tree-sitter-cli@0.26.13 generate
 
       - name: Fail if regeneration changed the parser
         run: git diff --exit-code -- crates/compact-tree-sitter/src

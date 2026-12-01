@@ -1,37 +1,46 @@
 {
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
   "grammars": [
     {
       "name": "compact",
       "camelcase": "Compact",
+      "title": "Compact",
       "scope": "source.compact",
       "path": ".",
-      "file-types": ["compact"],
-      "highlights": ["queries/highlights.scm"],
-      "injection-regex": "^compact$"
+      "file-types": [
+        "compact"
+      ],
+      "highlights": "queries/highlights.scm",
+      "injection-regex": "^compact$",
+      "class-name": "TreeSitterCompact"
     }
   ],
   "metadata": {
-    "version": "0.1.0",
-    "license": "MIT",
-    "description": "Declaration-level Compact grammar for tree-sitter",
+    "version": "0.3.0",
+    "license": "Apache-2.0",
+    "description": "A zero-knowledge smart contract programming language",
     "authors": [
       {
-        "name": "OpenZeppelin"
+        "name": "Nick Pappas",
+        "url": "https://github.com/1NickPappas"
+      },
+      {
+        "name": "Lucas Rosa",
+        "email": "lucas.rosa@shielded.io",
+        "url": "https://rvcas.dev/"
       }
     ],
     "links": {
-      "repository": "https://github.com/OpenZeppelin/compact-tools"
+      "repository": "https://github.com/1NickPappas/compact-tree-sitter"
     }
   },
   "bindings": {
     "c": true,
-    "go": false,
-    "java": false,
-    "kotlin": false,
-    "node": false,
-    "python": false,
+    "go": true,
+    "node": true,
+    "python": true,
     "rust": true,
-    "swift": false,
+    "swift": true,
     "zig": false
   }
 }

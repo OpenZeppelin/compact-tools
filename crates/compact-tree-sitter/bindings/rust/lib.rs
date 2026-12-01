@@ -1,7 +1,7 @@
-//! Declaration-level tree-sitter grammar for Compact (Midnight).
+//! Tree-sitter grammar for Compact (Midnight), vendored from `tree-sitter-compact`.
 //!
-//! Declarations are named nodes with a `name` field; circuit and constructor
-//! bodies, parameter lists and statements stay opaque brace-balanced runs.
+//! The parser in `src/` is upstream's, unmodified. This crate adds the Rust bindings,
+//! the [`kinds`] constants consumers match on, and doc-comment recognition.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -22,13 +22,287 @@ pub const NODE_TYPES: &str = include_str!("../../src/node-types.json");
 /// The highlight query shipped with the grammar.
 pub const HIGHLIGHTS_QUERY: &str = include_str!("../../queries/highlights.scm");
 
+/// Node kinds and field names of the grammar, so an upstream rename touches one file.
+pub mod kinds {
+    pub const SOURCE_FILE: &str = "source_file";
+    pub const PRAGMA: &str = "pragma";
+    pub const INCLUDE: &str = "incld";
+    pub const IMPORT: &str = "idecl";
+    pub const IMPORT_NAME: &str = "import_name";
+    pub const IMPORT_SELECTION: &str = "import_selection";
+    pub const IMPORT_ELEMENT: &str = "import_element";
+    pub const IMPORT_PREFIX: &str = "prefix";
+    /// A quoted path in `import` or `include`.
+    pub const FILE: &str = "file";
+    pub const EXPORT_LIST: &str = "xdecl";
+    pub const MODULE: &str = "mdefn";
+    pub const CIRCUIT: &str = "cdefn";
+    pub const WITNESS: &str = "wdecl";
+    pub const LEDGER: &str = "ldecl";
+    pub const CONSTRUCTOR: &str = "lconstructor";
+    pub const STRUCT: &str = "struct";
+    pub const ENUM: &str = "enumdef";
+    /// `contract Name { circuit …; }`.
+    pub const CONTRACT: &str = "ecdecl";
+    pub const CONTRACT_CIRCUIT: &str = "ecdecl_circuit";
+    pub const TYPE_ALIAS: &str = "type_alias_declaration";
+    pub const GENERIC_PARAMS: &str = "gparams";
+    pub const GENERIC_PARAM: &str = "generic_param";
+    pub const TYPE_VARIABLE: &str = "tvar_name";
+    pub const GENERIC_ARGS: &str = "gargs";
+    /// A circuit or constructor body; statements below it are the only place
+    /// recovery puts body defects.
+    pub const BLOCK: &str = "block";
+    /// Line and block comments, doc comments included; see [`is_doc_comment_text`].
+    pub const COMMENT: &str = "comment";
+    pub const EXPORT: &str = "export";
+    pub const PURE: &str = "pure";
+    pub const SEALED: &str = "sealed";
+    pub const ID: &str = "id";
+
+    /// Field names.
+    pub mod field {
+        pub const ID: &str = "id";
+        pub const NAME: &str = "name";
+        pub const TYPE: &str = "type";
+        pub const BODY: &str = "body";
+        pub const MODULE_ELEMENT: &str = "module_element";
+        pub const SELECTION: &str = "selection";
+        pub const ELEMENT: &str = "element";
+        pub const ALIAS: &str = "alias";
+        pub const PREFIX: &str = "prefix";
+        pub const GENERIC_ARGS: &str = "gargs";
+        pub const GENERIC_PARAMS: &str = "gparams";
+        pub const GENERIC_PARAM: &str = "gparam";
+        pub const CONTRACT_CIRCUIT: &str = "contract_circuit";
+    }
+
+    /// The field holding a declaration's name: `id` for circuits and witnesses, `name`
+    /// for the other named declarations. `None` for a kind without one.
+    #[must_use]
+    pub fn name_field(kind: &str) -> Option<&'static str> {
+        match kind {
+            CIRCUIT | WITNESS => Some(field::ID),
+            LEDGER | STRUCT | ENUM | CONTRACT | TYPE_ALIAS | MODULE => Some(field::NAME),
+            _ => None,
+        }
+    }
+
+    /// Whether a `comment` node's text is a doc comment: `/**` opening a block comment
+    /// of at least one more character, so `/**/` stays an empty block comment.
+    #[must_use]
+    pub fn is_doc_comment_text(comment: &str) -> bool {
+        comment.len() > "/**/".len() && comment.starts_with("/**") && comment.ends_with("*/")
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn language_loads_into_a_parser() {
-        let mut parser = tree_sitter::Parser::new();
+    use tree_sitter::{Language, Node, Parser};
+
+    use super::kinds::{self, field, is_doc_comment_text};
+
+    fn parser() -> Parser {
+        let mut parser = Parser::new();
         parser
             .set_language(&super::LANGUAGE.into())
             .expect("the generated parser matches the tree-sitter ABI this crate builds against");
+        parser
+    }
+
+    /// Every comment node in document order, with whether it reads as a doc comment.
+    fn comments(source: &str) -> Vec<(String, bool)> {
+        fn walk(node: Node<'_>, source: &str, out: &mut Vec<(String, bool)>) {
+            if node.kind() == kinds::COMMENT {
+                let text = &source[node.byte_range()];
+                out.push((text.to_owned(), is_doc_comment_text(text)));
+            }
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                walk(child, source, out);
+            }
+        }
+        let tree = parser().parse(source, None).expect("a parse tree");
+        assert!(!tree.root_node().has_error(), "{source:?} parses clean");
+        let mut out = Vec::new();
+        walk(tree.root_node(), source, &mut out);
+        out
+    }
+
+    /// The node kind right after the first comment, as its next named sibling.
+    fn documented_kind(source: &str) -> String {
+        fn first_comment(node: Node<'_>) -> Option<Node<'_>> {
+            if node.kind() == kinds::COMMENT {
+                return Some(node);
+            }
+            let mut cursor = node.walk();
+            node.children(&mut cursor).find_map(first_comment)
+        }
+        let tree = parser().parse(source, None).expect("a parse tree");
+        let comment = first_comment(tree.root_node()).expect("a comment");
+        comment
+            .next_named_sibling()
+            .expect("a declaration follows the comment")
+            .kind()
+            .to_owned()
+    }
+
+    #[test]
+    fn language_loads_into_a_parser() {
+        parser();
+    }
+
+    #[test]
+    fn every_kind_and_field_constant_exists_in_the_grammar() {
+        let language: Language = super::LANGUAGE.into();
+        let named_kinds = [
+            kinds::SOURCE_FILE,
+            kinds::PRAGMA,
+            kinds::INCLUDE,
+            kinds::IMPORT,
+            kinds::IMPORT_NAME,
+            kinds::IMPORT_SELECTION,
+            kinds::IMPORT_ELEMENT,
+            kinds::IMPORT_PREFIX,
+            kinds::FILE,
+            kinds::EXPORT_LIST,
+            kinds::MODULE,
+            kinds::CIRCUIT,
+            kinds::WITNESS,
+            kinds::LEDGER,
+            kinds::CONSTRUCTOR,
+            kinds::STRUCT,
+            kinds::ENUM,
+            kinds::CONTRACT,
+            kinds::CONTRACT_CIRCUIT,
+            kinds::TYPE_ALIAS,
+            kinds::GENERIC_PARAMS,
+            kinds::GENERIC_PARAM,
+            kinds::TYPE_VARIABLE,
+            kinds::GENERIC_ARGS,
+            kinds::BLOCK,
+            kinds::COMMENT,
+            kinds::EXPORT,
+            kinds::PURE,
+            kinds::SEALED,
+            kinds::ID,
+        ];
+        for kind in named_kinds {
+            assert_ne!(language.id_for_node_kind(kind, true), 0, "node kind {kind}");
+        }
+
+        let fields = [
+            field::ID,
+            field::NAME,
+            field::TYPE,
+            field::BODY,
+            field::MODULE_ELEMENT,
+            field::SELECTION,
+            field::ELEMENT,
+            field::ALIAS,
+            field::PREFIX,
+            field::GENERIC_ARGS,
+            field::GENERIC_PARAMS,
+            field::GENERIC_PARAM,
+            field::CONTRACT_CIRCUIT,
+        ];
+        for name in fields {
+            assert!(language.field_id_for_name(name).is_some(), "field {name}");
+        }
+    }
+
+    #[test]
+    fn name_field_reads_each_declaration_name() {
+        let source = "module M { }\n\
+                      export circuit c(): [] { }\n\
+                      witness w(): Field;\n\
+                      ledger l: Field;\n\
+                      struct S { x: Field }\n\
+                      enum E { a }\n\
+                      contract C { circuit f(): []; }\n\
+                      type T = Field;\n";
+        let tree = parser().parse(source, None).expect("a parse tree");
+        let root = tree.root_node();
+        assert!(!root.has_error());
+
+        let mut cursor = root.walk();
+        let names: Vec<&str> = root
+            .named_children(&mut cursor)
+            .map(|declaration| {
+                let field = kinds::name_field(declaration.kind()).expect("a named kind");
+                let name = declaration.child_by_field_name(field).expect("a name");
+                &source[name.byte_range()]
+            })
+            .collect();
+        assert_eq!(names, ["M", "c", "w", "l", "S", "E", "C", "T"]);
+        assert_eq!(kinds::name_field(kinds::CONSTRUCTOR), None);
+    }
+
+    #[test]
+    fn a_doc_comment_before_a_circuit_is_recognised() {
+        let source = "/** Adds. */\nexport pure circuit add(a: Field): Field { return a; }\n";
+        assert_eq!(comments(source), [("/** Adds. */".to_owned(), true)]);
+        assert_eq!(documented_kind(source), kinds::CIRCUIT);
+    }
+
+    #[test]
+    fn a_doc_comment_before_a_ledger_is_recognised() {
+        let source = "/**\n * Count.\n */\nexport ledger count: Counter;\n";
+        assert_eq!(comments(source), [("/**\n * Count.\n */".to_owned(), true)]);
+        assert_eq!(documented_kind(source), kinds::LEDGER);
+    }
+
+    #[test]
+    fn a_doc_comment_inside_a_module_is_recognised() {
+        let source = "module M {\n  /** Inner. */\n  export ledger y: Field;\n}\n";
+        assert_eq!(comments(source), [("/** Inner. */".to_owned(), true)]);
+        assert_eq!(documented_kind(source), kinds::LEDGER);
+    }
+
+    #[test]
+    fn an_empty_block_comment_is_not_a_doc_comment() {
+        assert_eq!(comments("/**/\n"), [("/**/".to_owned(), false)]);
+    }
+
+    #[test]
+    fn an_empty_block_comment_and_a_block_comment_stay_two_comments() {
+        assert_eq!(
+            comments("/**/ /* a */\n"),
+            [("/**/".to_owned(), false), ("/* a */".to_owned(), false)]
+        );
+    }
+
+    #[test]
+    fn line_and_block_comments_are_not_doc_comments() {
+        assert_eq!(
+            comments("// line\n/* x */\n"),
+            [("// line".to_owned(), false), ("/* x */".to_owned(), false)]
+        );
+    }
+
+    #[test]
+    fn a_doc_comment_text_needs_a_body_after_the_opener() {
+        assert!(is_doc_comment_text("/** x */"));
+        assert!(is_doc_comment_text("/***/"));
+        assert!(!is_doc_comment_text("/**/"));
+        assert!(!is_doc_comment_text("/* x */"));
+        assert!(!is_doc_comment_text("/// x"));
+    }
+
+    // Upstream's block-comment token consumes `*` in pairs, so a `**/` closer does not
+    // end the comment: it runs on to the next `*/`, or is an `ERROR` without one.
+    // compactc accepts both inputs below.
+    #[test]
+    fn a_star_run_closer_runs_on_to_the_next_closer() {
+        let source = "/** a **/\nledger a: Field;\n/* b */\nledger b: Field;\n";
+        assert_eq!(
+            comments(source),
+            [("/** a **/\nledger a: Field;\n/* b */".to_owned(), true)]
+        );
+
+        let tree = parser()
+            .parse("/***/\nledger a: Field;\n", None)
+            .expect("a parse tree");
+        assert!(tree.root_node().has_error());
     }
 }
