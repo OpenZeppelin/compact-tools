@@ -575,20 +575,22 @@ fn rename_tag(line: &str, from: &str, to: &str) -> Option<String> {
     None
 }
 
-/// Replaces everything after the tag, keeping a one-line comment's closing delimiter.
+/// Replaces everything after the tag up to a lone `\r`, which ends the doc line inside
+/// this row, keeping a one-line comment's closing delimiter.
 fn set_tag_value(line: &str, tag: &str, value: &str) -> Option<String> {
     let start = line.find(tag)?;
     let rest = line.get(start + tag.len()..)?;
     if rest.starts_with(|character: char| character.is_ascii_alphabetic()) {
         return None;
     }
+    let (rest, tail) = rest.split_at(rest.find('\r').unwrap_or(rest.len()));
 
-    let closer = if rest.trim_end().ends_with("*/") {
+    let closer = if tail.is_empty() && rest.trim_end().ends_with("*/") {
         " */"
     } else {
         ""
     };
-    Some(format!("{}{tag} {value}{closer}", &line[..start]))
+    Some(format!("{}{tag} {value}{closer}{tail}", &line[..start]))
 }
 
 /// Replaces the first word after `@module`, keeping whatever follows it. A `*/` closing
@@ -1134,6 +1136,18 @@ mod tests {
         assert_eq!(
             set_tag_value(" * @constraintsX k=1", "@constraints", "k=3"),
             None
+        );
+    }
+
+    #[test]
+    fn a_value_rewrite_keeps_the_doc_lines_after_a_lone_carriage_return() {
+        assert_eq!(
+            set_tag_value(
+                " * @constraints k=?, rows=?\r * @dev Kept. */",
+                "@constraints",
+                "k=3, rows=4"
+            ),
+            Some(" * @constraints k=3, rows=4\r * @dev Kept. */".to_owned())
         );
     }
 

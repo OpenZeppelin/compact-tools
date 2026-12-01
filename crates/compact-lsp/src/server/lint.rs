@@ -532,6 +532,15 @@ mod tests {
     }
 
     #[test]
+    fn test_a_tag_after_a_lone_carriage_return_in_a_doc_agrees() {
+        assert_positions_agree(
+            "/**\n * @description A.\r * @return x\n */\nexport ledger a: Field;\n\
+             export ledger b: Field;\n",
+            &[FORBIDDEN, UNDOCUMENTED],
+        );
+    }
+
+    #[test]
     fn test_unicode_line_breaks_inside_a_line_agree() {
         for separator in ['\u{2028}', '\u{85}', '\u{b}', '\u{c}'] {
             assert_positions_agree(
