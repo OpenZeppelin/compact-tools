@@ -225,15 +225,20 @@ pub fn to_strings(args: Vec<OsString>) -> Result<Vec<String>, ArgsError> {
 }
 
 /// The first free `--help`, `-h` or `--version`. Shares the parser's tokenizer:
-/// `--exclude -h` is a pattern, `--dir --help` and `--copy --version` are local.
+/// `--exclude -h` is a pattern, `--dir --help` and `--copy --version` are local. The
+/// builder scan first takes out `--clean-dist` and `--copy`, as its parser does.
 #[must_use]
 pub fn scan_local(args: &[String], builder: bool) -> Option<Local> {
+    let args = if builder {
+        without_builder_flags(args)
+    } else {
+        args.to_vec()
+    };
     let mut index = 0;
     while index < args.len() {
         let arg = args[index].as_str();
-        let takes_value = ValueFlag::from_arg(arg).is_some() || (builder && arg == COPY_FLAG);
-        if takes_value {
-            index += if value_after(args, index).is_some() {
+        if ValueFlag::from_arg(arg).is_some() {
+            index += if value_after(&args, index).is_some() {
                 2
             } else {
                 1
@@ -247,6 +252,22 @@ pub fn scan_local(args: &[String], builder: bool) -> Option<Local> {
         }
     }
     None
+}
+
+/// `args` without `--clean-dist` and without `--copy` and its value, if it has one.
+fn without_builder_flags(args: &[String]) -> Vec<String> {
+    let mut kept = Vec::with_capacity(args.len());
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == COPY_FLAG && value_after(args, index).is_some() {
+            index += 1;
+        } else if arg != CLEAN_DIST_FLAG && arg != COPY_FLAG {
+            kept.push(arg.clone());
+        }
+        index += 1;
+    }
+    kept
 }
 
 /// Removes every occurrence, value positions included, so `--exclude --no-mocks` then
@@ -490,6 +511,15 @@ mod tests {
         assert_eq!(scan(&["--copy", "-h"], true), None);
         assert_eq!(scan(&["--copy", "-h"], false), Some(Local::Help));
         assert_eq!(scan(&["x", "--dir"], false), None);
+    }
+
+    #[test]
+    fn the_builder_scan_skips_the_builder_flags_as_its_parser_does() {
+        let scan = |args: &[&str]| scan_local(&strings(args), true);
+
+        assert_eq!(scan(&["--exclude", "--clean-dist", "-h"]), None);
+        assert_eq!(scan(&["--exclude", "--copy", "x", "-h"]), None);
+        assert_eq!(scan(&["--clean-dist", "--help"]), Some(Local::Help));
     }
 
     #[test]

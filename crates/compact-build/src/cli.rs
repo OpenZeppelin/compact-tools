@@ -86,7 +86,7 @@ pub fn compact_compiler(
             return failure.exit_code();
         }
     };
-    match args::scan_local(&args, false) {
+    match args::scan_local(&args::strip_no_mocks(&args), false) {
         Some(Local::Help) => {
             let usage = COMPILER_USAGE.strip_prefix('\n').unwrap_or(COMPILER_USAGE);
             ui.print(usage.trim_end_matches('\n'), Tone::Plain);
@@ -275,6 +275,29 @@ mod tests {
             assert_eq!(captured(args).0, code, "{args:?}");
             assert_eq!(run(args, &mut Closed, &mut Closed), code, "{args:?}");
         }
+    }
+
+    #[test]
+    fn help_after_a_stripped_no_mocks_is_an_exclude_pattern() {
+        let env = Env {
+            compact_bin: OsString::from("/nonexistent/compact"),
+            ..Env::default()
+        };
+        let args = ["--exclude", "--no-mocks", "-h"]
+            .map(OsString::from)
+            .to_vec();
+        let cwd = tempfile::tempdir().expect("a temporary directory");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut ui = Ui::new(&mut out, &mut err, false, false);
+
+        let code = compact_compiler(args, &env, Ok(cwd.path().to_owned()), &mut ui);
+
+        assert_eq!(code, 2);
+        assert!(
+            String::from_utf8_lossy(&err).contains("'compact' CLI not found"),
+            "{}",
+            String::from_utf8_lossy(&err)
+        );
     }
 
     #[test]
