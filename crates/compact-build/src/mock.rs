@@ -301,11 +301,12 @@ fn signal_name(signal: i32) -> String {
 mod tests {
     use super::{
         MockError, PrepareError, TomlError, builder_excludes, mock_build_argv, mock_build_request,
-        mock_excludes, nearest_config, signal_name,
+        mock_excludes, nearest_config, signal_name, spawn_mock,
     };
     use crate::args::{ArgsError, CompilerOptions, ValueFlag};
     use crate::env::Env;
     use crate::error::ExitCode;
+    use crate::ui::Ui;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
@@ -465,6 +466,34 @@ mod tests {
         assert_eq!(
             PrepareError::Args(ArgsError::MissingValue(ValueFlag::Dir)).exit_code(),
             2
+        );
+    }
+
+    #[test]
+    fn a_spawned_mock_runs_in_the_given_cwd_not_the_process_cwd() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().expect("a temporary directory");
+        let mock = root.path().join("compact-mock");
+        std::fs::write(&mock, "#!/bin/sh\npwd > \"$1\"\n").expect("the stub is written");
+        std::fs::set_permissions(&mock, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let cwd = root.path().join("project");
+        std::fs::create_dir(&cwd).expect("dirs");
+        let seen = root.path().join("seen");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut ui = Ui::new(&mut out, &mut err, false, false);
+
+        spawn_mock(
+            &mock.as_os_str().to_owned(),
+            &[seen.to_string_lossy().into_owned()],
+            &cwd,
+            &mut ui,
+        )
+        .expect("the stub runs");
+
+        let shown = cwd.canonicalize().expect("the cwd exists");
+        assert_eq!(
+            std::fs::read_to_string(&seen).expect("the stub wrote its cwd"),
+            format!("{}\n", shown.display())
         );
     }
 

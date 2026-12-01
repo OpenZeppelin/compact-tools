@@ -133,7 +133,11 @@ pub fn clean_dist(cwd: &Path) -> Result<StepOutput, StepError> {
 /// # Errors
 /// [`StepError::TscSpawn`] when it cannot start, [`StepError::TscFailed`] when it fails.
 pub fn compile_typescript(cwd: &Path) -> Result<StepOutput, StepError> {
-    let output = Command::new(TSC)
+    run_tsc(OsStr::new(TSC), cwd)
+}
+
+fn run_tsc(program: &OsStr, cwd: &Path) -> Result<StepOutput, StepError> {
+    let output = Command::new(program)
         .args(TSC_ARGS)
         .current_dir(cwd)
         .stdin(Stdio::null())
@@ -418,11 +422,26 @@ fn copy_file(from: &Path, to: &Path, force: bool) -> io::Result<()> {
 mod tests {
     use super::{
         CopyFilters, StepError, clean_dist, copy_artifacts, copy_compact_flat,
-        copy_compact_hierarchical, copy_extra, remove_witnesses,
+        copy_compact_hierarchical, copy_extra, remove_witnesses, run_tsc,
     };
     use std::fs;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::Path;
+
+    #[test]
+    fn tsc_runs_in_the_given_cwd_not_the_process_cwd() {
+        let root = tempfile::tempdir().expect("a temporary directory");
+        let tsc = root.path().join("tsc");
+        fs::write(&tsc, "#!/bin/sh\npwd\n").expect("the stub is written");
+        fs::set_permissions(&tsc, fs::Permissions::from_mode(0o755)).expect("chmod");
+        let cwd = root.path().join("project");
+        fs::create_dir(&cwd).expect("dirs");
+
+        let output = run_tsc(tsc.as_os_str(), &cwd).expect("the stub runs");
+
+        let shown = cwd.canonicalize().expect("the cwd exists");
+        assert_eq!(output.stdout, format!("{}\n", shown.display()));
+    }
 
     fn write(root: &Path, relative: &str, contents: &str) {
         let path = root.join(relative);
