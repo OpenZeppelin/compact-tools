@@ -255,6 +255,39 @@ fn test_compact_toml_edits_set_the_published_level() {
 }
 
 #[test]
+fn test_a_same_size_compact_toml_edit_with_its_mtime_kept_applies() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = copy_lint_case(temp.path(), "undocumented");
+    let path = root.join(UNDOCUMENTED);
+    let config = root.join("compact.toml");
+    let mut client = start_client(&root);
+
+    let opened = open_file(&mut client, &path);
+    let missing = with_code(&opened, "missing-doc");
+    assert_eq!(missing.len(), 1, "{opened}");
+    assert_eq!(severity(missing[0]), Some(1), "{opened}");
+
+    let before = std::fs::metadata(&config).expect("the config exists");
+    let text = read(&config);
+    let edited = text.replace("missing-doc = \"error\"", "missing-doc = \"warn\" ");
+    assert_ne!(edited, text, "the config sets missing-doc to error");
+    assert_eq!(edited.len(), text.len());
+    std::fs::write(&config, edited).expect("the config is writable");
+    std::fs::File::options()
+        .write(true)
+        .open(&config)
+        .and_then(|file| file.set_modified(before.modified()?))
+        .expect("the mtime is settable");
+
+    let warned = keystroke(&mut client, &path, 2);
+    let missing = with_code(&warned, "missing-doc");
+    assert_eq!(missing.len(), 1, "{warned}");
+    assert_eq!(severity(missing[0]), Some(2), "{warned}");
+
+    client.shutdown();
+}
+
+#[test]
 fn test_unconfigured_excluded_and_fragment_files_publish_no_lint() {
     let temp = tempfile::tempdir().expect("tempdir");
     let undocumented = copy_lint_case(temp.path(), "undocumented");

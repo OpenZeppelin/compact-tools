@@ -107,7 +107,7 @@ recomputes the findings with their fixes.
   `compact-lint check` does.
 - The `[lint]` table, its `include` / `exclude` globs and `[lint.rules]` levels apply as
   in the CLI. `--strict` is never applied.
-- A `compact.toml` change is picked up on the next run (modification time or size).
+- A `compact.toml` change is picked up on the next run.
 
 Lint is off for a document when:
 

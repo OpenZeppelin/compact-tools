@@ -7,7 +7,6 @@ use std::ops::Range as ByteRange;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
 
 use compact_lint::buffer::{self, Finding, LoadedConfig, Replacement, Session};
 use compact_lint::config;
@@ -40,20 +39,14 @@ struct Resolved {
     warning: Option<String>,
 }
 
-/// A config file's modification time and length; a change in either reloads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Stamp {
-    modified: Option<SystemTime>,
-    len: u64,
-}
+/// A config file's bytes; any change to them reloads it, even one that keeps
+/// the size and the mtime.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stamp(Option<Vec<u8>>);
 
 impl Stamp {
     fn of(path: &Path) -> Self {
-        let metadata = std::fs::metadata(path).ok();
-        Self {
-            modified: metadata.as_ref().and_then(|m| m.modified().ok()),
-            len: metadata.map_or(0, |m| m.len()),
-        }
+        Self(std::fs::read(path).ok())
     }
 }
 
