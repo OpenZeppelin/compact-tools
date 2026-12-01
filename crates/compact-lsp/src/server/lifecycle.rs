@@ -235,20 +235,20 @@ impl CompactLanguageServer {
             }
         };
 
-        let root_path = match root.strip_prefix("file://") {
-            Some(path) => path,
-            None => {
-                tracing::warn!("Workspace root is not a file URI: {}", root);
-                return;
-            }
+        let Some(root_path) = root.parse::<Uri>().ok().as_ref().and_then(file_path) else {
+            tracing::warn!("Workspace root is not a file URI: {}", root);
+            return;
         };
 
-        tracing::info!("Scanning workspace for .compact files: {}", root_path);
+        tracing::info!(
+            "Scanning workspace for .compact files: {}",
+            root_path.display()
+        );
 
         let mut files_found = 0;
         let mut symbols_found = 0;
 
-        if let Ok(entries) = workspace::find_compact_files(root_path) {
+        if let Ok(entries) = workspace::find_compact_files(&root_path.to_string_lossy()) {
             for file_path in entries {
                 let content = match std::fs::read_to_string(&file_path) {
                     Ok(content) => content,
@@ -263,12 +263,13 @@ impl CompactLanguageServer {
                     parser.get_completion_symbols(&content)
                 };
 
-                let canonical_path = std::path::Path::new(&file_path)
+                let canonical_path = Path::new(&file_path)
                     .canonicalize()
-                    .ok()
-                    .and_then(|p| p.to_str().map(|s| s.to_string()))
-                    .unwrap_or(file_path.clone());
-                let uri = format!("file://{}", canonical_path);
+                    .unwrap_or_else(|_| file_path.clone().into());
+                let Some(uri) = Uri::from_file_path(&canonical_path).map(|uri| uri.to_string())
+                else {
+                    continue;
+                };
 
                 self.source_cache.insert(uri.clone(), content.clone());
 

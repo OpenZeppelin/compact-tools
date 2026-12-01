@@ -153,15 +153,24 @@ pub(super) fn stdlib_signature_help(
 /// Canonical filesystem key for a `file://` URI, tolerating canonicalization
 /// differences (e.g. macOS `/var` vs `/private/var`).
 pub(super) fn canonical_key(uri: &str) -> String {
-    match uri.strip_prefix("file://") {
-        Some(p) => {
-            let path = Path::new(p);
-            path.canonicalize()
-                .unwrap_or_else(|_| path.to_path_buf())
-                .to_string_lossy()
-                .into_owned()
-        }
+    match uri_file_path(uri) {
+        Some(path) => path
+            .canonicalize()
+            .unwrap_or(path)
+            .to_string_lossy()
+            .into_owned(),
         None => uri.to_string(),
+    }
+}
+
+/// The percent-decoded path of a `file:` URI string; `None` for any other scheme.
+pub(super) fn uri_file_path(uri: &str) -> Option<std::path::PathBuf> {
+    match uri.parse::<Uri>() {
+        Ok(parsed) if parsed.scheme().as_str().eq_ignore_ascii_case("file") => {
+            parsed.to_file_path().map(std::borrow::Cow::into_owned)
+        }
+        Ok(_) => None,
+        Err(_) => uri.strip_prefix("file://").map(std::path::PathBuf::from),
     }
 }
 /// Compare two `file://` URIs, tolerating canonicalization differences (e.g.
@@ -170,12 +179,10 @@ pub(super) fn same_file(a: &str, b: &str) -> bool {
     if a == b {
         return true;
     }
-    match (a.strip_prefix("file://"), b.strip_prefix("file://")) {
+    match (uri_file_path(a), uri_file_path(b)) {
         (Some(pa), Some(pb)) => {
-            let pa = Path::new(pa);
-            let pb = Path::new(pb);
-            let ca = pa.canonicalize().unwrap_or_else(|_| pa.to_path_buf());
-            let cb = pb.canonicalize().unwrap_or_else(|_| pb.to_path_buf());
+            let ca = pa.canonicalize().unwrap_or(pa);
+            let cb = pb.canonicalize().unwrap_or(pb);
             ca == cb
         }
         _ => false,

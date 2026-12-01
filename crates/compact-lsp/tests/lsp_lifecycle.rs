@@ -212,6 +212,51 @@ fn test_did_save_reindexes_and_republishes_dependents() {
 }
 
 #[test]
+fn test_workspace_scan_and_dependents_under_a_percent_encoded_root() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().join("My Contracts é");
+    std::fs::create_dir(&root).expect("root dir");
+    std::fs::write(
+        root.join("lib.compact"),
+        "module lib {\n  export circuit spacedLib(): Uint<64> {\n    return 1;\n  }\n}\n",
+    )
+    .expect("write lib");
+    std::fs::write(
+        root.join("main.compact"),
+        "import CompactStandardLibrary;\nimport \"./lib\";\n\nexport circuit spacedMain(): Uint<64> {\n  return spacedLib();\n}\n",
+    )
+    .expect("write main");
+    let file_uri = |name: &str| {
+        let path = std::fs::canonicalize(root.join(name)).expect("canonical path");
+        lsp_types::Uri::from_file_path(path)
+            .expect("file uri")
+            .to_string()
+    };
+    let root_uri = lsp_types::Uri::from_file_path(&root)
+        .expect("root uri")
+        .to_string();
+    assert!(root_uri.contains("My%20Contracts%20%C3%A9"), "{root_uri}");
+
+    let mut client = start_client(&root_uri);
+    client.wait_for_log_message("server ready");
+
+    let response = client.request("workspace/symbol", json!({ "query": "spacedMain" }));
+    assert!(
+        response.to_string().contains("\"spacedMain\""),
+        "the unopened file was not indexed: {response}"
+    );
+
+    let lib_uri = file_uri("lib.compact");
+    let lib_src = std::fs::read_to_string(root.join("lib.compact")).expect("read lib");
+    open_and_wait(&mut client, &lib_uri, &lib_src);
+    save(&mut client, &lib_uri);
+    client.wait_for_diagnostics(&lib_uri);
+    client.wait_for_diagnostics(&file_uri("main.compact"));
+
+    client.shutdown();
+}
+
+#[test]
 fn test_did_close_clears_diagnostics_and_cancels_pending() {
     let temp = tempfile::tempdir().expect("tempdir");
     let root_uri = format!("file://{}", temp.path().display());

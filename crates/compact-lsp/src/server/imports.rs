@@ -7,8 +7,8 @@ use std::path::Path;
 /// Converts relative import paths like "../utils/Utils" to absolute file URIs.
 pub fn resolve_import_path(current_uri: &str, import_path: &str) -> Option<String> {
     // Get the directory of the current file
-    let current_path = current_uri.strip_prefix("file://")?;
-    let current_dir = Path::new(current_path).parent()?;
+    let current_path = super::helpers::uri_file_path(current_uri)?;
+    let current_dir = current_path.parent()?;
 
     // Resolve the relative import path
     let import_with_ext = if import_path.ends_with(".compact") {
@@ -20,8 +20,7 @@ pub fn resolve_import_path(current_uri: &str, import_path: &str) -> Option<Strin
     let resolved = current_dir.join(&import_with_ext);
     let normalized = normalize_path(&resolved)?;
 
-    // Return as file:// URI
-    Some(format!("file://{}", normalized))
+    lsp_types::Uri::from_file_path(normalized).map(|uri| uri.to_string())
 }
 
 /// Normalize a path by resolving .. and . components.
