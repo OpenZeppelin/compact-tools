@@ -302,7 +302,12 @@ fn select_compact(cwd: &Path, src: &str, filters: &CopyFilters) -> Vec<SelectedF
                 .map(|part| part.as_os_str().to_str())
                 .collect::<Option<Vec<_>>>()?
                 .join("/");
-            let find_text = format!("{src}{separator}{rel}");
+            // A `--src` that is itself a file is the walk's only entry; find prints it bare.
+            let find_text = if rel.is_empty() {
+                src.to_owned()
+            } else {
+                format!("{src}{separator}{rel}")
+            };
             filters.selects(&find_text, &name).then(|| SelectedFile {
                 path: entry.into_path(),
                 name,
@@ -618,6 +623,17 @@ mod tests {
         write(root.path(), "dist/n", "a file");
         let error = copy_compact_hierarchical(root.path(), "src", &filters).expect_err("n failed");
         assert!(error.to_string().starts_with("cannot copy "), "{error}");
+    }
+
+    #[test]
+    fn a_src_that_is_a_file_copies_to_its_own_path_under_dist() {
+        let root = tempfile::tempdir().expect("a temporary directory");
+        write(root.path(), "lib/A.compact", "a");
+
+        copy_compact_hierarchical(root.path(), "lib/A.compact", &CopyFilters::default())
+            .expect("the copy succeeds");
+
+        assert_eq!(read(root.path(), "dist/lib/A.compact"), "a");
     }
 
     #[test]
