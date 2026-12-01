@@ -1,6 +1,7 @@
 // This file is part of compact-lsp.
 // Copyright (C) 2025 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
+// Modified by OpenZeppelin, 2026.
 
 //! Diagnostic engine that wraps the compactc compiler.
 //!
