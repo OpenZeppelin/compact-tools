@@ -24,10 +24,34 @@ fn char_index_to_utf16(line: &str, char_index: usize) -> u32 {
         .sum::<usize>() as u32
 }
 
+/// Line `line` of `content`, breaking at `\r\n`, `\r` or `\n` as the document
+/// rope does.
+pub fn line_at(content: &str, line: u32) -> Option<&str> {
+    let mut rest = content;
+    for _ in 0..line {
+        let end = rest.find(['\r', '\n'])?;
+        let terminator = if rest[end..].starts_with("\r\n") {
+            2
+        } else {
+            1
+        };
+        rest = &rest[end + terminator..];
+    }
+    let end = rest.find(['\r', '\n']).unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
+/// Whether `content` has a `\r` that is not part of `\r\n`. The parser counts
+/// lines at `\n` only, so its ranges disagree with the document there.
+pub fn has_lone_carriage_return(content: &str) -> bool {
+    content
+        .match_indices('\r')
+        .any(|(index, _)| !content[index + 1..].starts_with('\n'))
+}
+
 /// Get the word (identifier) at a given position in the source.
 pub fn get_word_at_position(content: &str, line: u32, character: u32) -> Option<String> {
-    let lines: Vec<&str> = content.lines().collect();
-    let line_content = lines.get(line as usize)?;
+    let line_content = line_at(content, line)?;
 
     // Find word boundaries (identifiers can contain a-z, A-Z, 0-9, _)
     let chars: Vec<char> = line_content.chars().collect();
@@ -69,8 +93,7 @@ pub fn get_word_at_position(content: &str, line: u32, character: u32) -> Option<
 
 /// Get the range of the word at a given position.
 pub fn get_word_range_at_position(content: &str, line: u32, character: u32) -> Option<Range> {
-    let lines: Vec<&str> = content.lines().collect();
-    let line_content = lines.get(line as usize)?;
+    let line_content = line_at(content, line)?;
 
     let chars: Vec<char> = line_content.chars().collect();
     let char_idx = utf16_to_char_index(line_content, character);
@@ -117,8 +140,7 @@ pub fn get_word_range_at_position(content: &str, line: u32, character: u32) -> O
 
 /// Get the function name from a call context (e.g., "func_name(" before cursor).
 pub fn get_function_call_name(content: &str, line: u32, character: u32) -> Option<String> {
-    let lines: Vec<&str> = content.lines().collect();
-    let line_content = lines.get(line as usize)?;
+    let line_content = line_at(content, line)?;
 
     // Search backwards from cursor to find the opening paren
     let chars: Vec<char> = line_content.chars().collect();
@@ -176,10 +198,8 @@ pub fn get_function_call_name(content: &str, line: u32, character: u32) -> Optio
 
 /// Count commas before cursor position in a function call.
 pub fn count_commas_before_cursor(content: &str, line: u32, character: u32) -> u32 {
-    let lines: Vec<&str> = content.lines().collect();
-    let line_content = match lines.get(line as usize) {
-        Some(l) => *l,
-        None => return 0,
+    let Some(line_content) = line_at(content, line) else {
+        return 0;
     };
 
     let chars: Vec<char> = line_content.chars().collect();
@@ -249,7 +269,7 @@ pub fn parse_params_from_detail(detail: &str) -> Vec<String> {
 /// text-based: while the type name is being typed the tree-sitter parse may be
 /// incomplete, so the AST is not reliable here.
 pub fn is_after_contract_implements(content: &str, line: u32, character: u32) -> bool {
-    let Some(line_content) = content.lines().nth(line as usize) else {
+    let Some(line_content) = line_at(content, line) else {
         return false;
     };
     let before: String = line_content
@@ -263,8 +283,7 @@ pub fn is_after_contract_implements(content: &str, line: u32, character: u32) ->
 }
 
 pub fn detect_dot_context(content: &str, line: u32, character: u32) -> Option<String> {
-    let lines: Vec<&str> = content.lines().collect();
-    let line_content = lines.get(line as usize)?;
+    let line_content = line_at(content, line)?;
 
     let chars: Vec<char> = line_content.chars().collect();
     let char_idx = utf16_to_char_index(line_content, character);
@@ -324,8 +343,7 @@ pub fn detect_dot_context(content: &str, line: u32, character: u32) -> Option<St
 ///
 /// If the cursor is right after `round.`, this returns `Some("round")`.
 pub fn get_dot_access_variable(content: &str, line: u32, character: u32) -> Option<String> {
-    let lines: Vec<&str> = content.lines().collect();
-    let line_content = lines.get(line as usize)?;
+    let line_content = line_at(content, line)?;
 
     let chars: Vec<char> = line_content.chars().collect();
     let char_idx = utf16_to_char_index(line_content, character);

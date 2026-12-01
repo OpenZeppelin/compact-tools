@@ -339,3 +339,17 @@ fn test_rename_rejects_a_built_in_type() {
         "{response}"
     );
 }
+
+#[test]
+fn test_rename_refuses_a_document_with_lone_carriage_returns() {
+    let main = "// x\ry\ncircuit foo(): [] {}\nledger bar: Field;\n";
+    let mut ws = Workspace::new(&[("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", (2, 8), "bar");
+    assert_eq!(
+        response.pointer("/error/code").and_then(Value::as_i64),
+        Some(-32602),
+        "{response}"
+    );
+}

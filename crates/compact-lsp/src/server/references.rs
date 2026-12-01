@@ -465,6 +465,11 @@ impl CompactLanguageServer {
             None => return Ok(None),
         };
 
+        // Parser ranges count lines at `\n` only.
+        if utils::has_lone_carriage_return(&content) {
+            return Ok(None);
+        }
+
         // Contract-type circuit references: declaration or `base.circuit(...)`.
         if let Some((contract_uri, contract, circuit_name)) =
             self.contract_circuit_target(&uri_string, &content, position.line, position.character)
@@ -531,6 +536,11 @@ impl CompactLanguageServer {
             None => return Ok(None),
         };
 
+        // Parser ranges count lines at `\n` only.
+        if utils::has_lone_carriage_return(&content) {
+            return Ok(None);
+        }
+
         let symbol_name =
             match utils::get_word_at_position(&content, position.line, position.character) {
                 Some(name) => name,
@@ -562,6 +572,14 @@ impl CompactLanguageServer {
             Some(doc) => doc.content.to_string(),
             None => return Ok(None),
         };
+
+        // Parser ranges count lines at `\n` only, so edits would land on the
+        // wrong lines.
+        if utils::has_lone_carriage_return(&content) {
+            return Err(tower_lsp::jsonrpc::Error::invalid_params(
+                "Rename is not supported in a file with lone carriage-return line endings",
+            ));
+        }
 
         let old_name =
             match utils::get_word_at_position(&content, position.line, position.character) {

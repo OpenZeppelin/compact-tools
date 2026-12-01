@@ -191,3 +191,28 @@ fn test_get_word_at_position_includes_dollar_and_marks() {
         Some("x\u{0301}y".to_string())
     );
 }
+
+#[test]
+fn test_line_lookup_breaks_at_lone_carriage_returns() {
+    let content = "// x\ry\r\ncircuit foo() {}\nledger bar: Field;\n";
+    assert_eq!(get_word_at_position(content, 2, 8), Some("foo".to_string()));
+    assert_eq!(
+        get_word_range_at_position(content, 2, 8).map(|r| (r.start.line, r.start.character)),
+        Some((2, 8))
+    );
+    assert_eq!(
+        get_function_call_name("x\rf(a, b", 1, 6),
+        Some("f".to_string())
+    );
+    assert_eq!(count_commas_before_cursor("x\rf(a, b", 1, 6), 1);
+    assert!(is_after_contract_implements(
+        "x\rcontract implements T",
+        1,
+        22
+    ));
+    assert_eq!(detect_dot_context("x\ry.ab", 1, 4), Some("y".to_string()));
+    assert_eq!(
+        get_dot_access_variable("x\ry.", 1, 2),
+        Some("y".to_string())
+    );
+}

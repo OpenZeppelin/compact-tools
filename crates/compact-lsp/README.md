@@ -249,6 +249,8 @@ Fixture layout: [`tests/fixtures/README.md`](tests/fixtures/README.md).
 - The standard-library registry records one signature per name per language range.
   Further overloads, such as `ecMul` on other curves or `neg` and `inv` per field type, are
   named only in the entry's doc text.
+- The parser counts lines at `\n` only. Rename, prepare-rename and Find References refuse
+  a document with a lone `\r` line ending.
 - `compactc` diagnostics can sit at stale positions for up to 500 ms after an edit.
 - Live compiler diagnostics write `.compact-lsp-temp-*.compact` beside the source while
   `compactc` runs. A concurrent `compact-lint check` walk can pick it up.
