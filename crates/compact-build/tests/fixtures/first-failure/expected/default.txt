@@ -1,0 +1,23 @@
+exit: 1
+--- stdout
+      "zeta" (k=7, rows=74)
+      "alpha" (k=9, rows=301)
+    Compiling 1 circuits:
+    Error: type mismatch at src/Fail.compact line 3
+    Error: compilation aborted
+--- stderr
+ℹ [COMPILE] Compact compiler started
+ℹ [COMPILE] Compact developer tools: compact 0.2.0
+ℹ [COMPILE] Compact toolchain: 0.26.0
+ℹ [COMPILE] Found 3 .compact file(s) to compile
+- [COMPILE] [1/3] Compiling Alpha.compact
+✔ [COMPILE] [1/3] Compiled Alpha.compact
+- [COMPILE] [2/3] Compiling Fail.compact
+✖ [COMPILE] [2/3] Failed Fail.compact
+✖ [COMPILE] Compilation failed for file: Fail.compact
+--- calls
+compact [--version]
+compact [--version]
+compact [compile] [--version]
+compact [compile] [src/Alpha.compact] [artifacts/Alpha]
+compact [compile] [src/Fail.compact] [artifacts/Fail]

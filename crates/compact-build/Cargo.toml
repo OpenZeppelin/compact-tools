@@ -16,7 +16,15 @@ workspace = true
 name = "compact_build"
 path = "src/lib.rs"
 
+[[bin]]
+name = "compact-compiler"
+path = "src/bin/compact-compiler.rs"
+
 [dependencies]
 anstyle.workspace = true
 thiserror.workspace = true
 compact-toolchain.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+tempfile.workspace = true

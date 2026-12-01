@@ -1,0 +1,16 @@
+{
+  "generatedAt": "<generatedAt>",
+  "source": "token/Zeta.compact",
+  "circuits": [
+    {
+      "name": "zeta",
+      "k": 7,
+      "rows": 74
+    },
+    {
+      "name": "alpha",
+      "k": 9,
+      "rows": 301
+    }
+  ]
+}

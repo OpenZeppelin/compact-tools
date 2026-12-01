@@ -442,7 +442,9 @@ name = "compact-build"
 version = "0.1.0"
 dependencies = [
  "anstyle",
+ "assert_cmd",
  "compact-toolchain",
+ "tempfile",
  "thiserror 2.0.20",
 ]
 

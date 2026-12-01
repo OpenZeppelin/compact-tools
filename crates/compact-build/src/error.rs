@@ -1,6 +1,47 @@
-//! Exit codes and the one-line rendering of an error chain.
+//! The compile errors, every exit code, and the one-line rendering of an error chain.
+
+use std::io;
+
+use compact_toolchain::circuit_info::CircuitInfoError;
+use compact_toolchain::pty::PtyError;
+use thiserror::Error;
 
 use crate::args::ArgsError;
+
+/// Why one file's compile failed.
+#[derive(Debug, Error)]
+pub enum CompileCause {
+    /// `code` is `None` when a signal ended the compiler.
+    #[error("compact exited with code {}", code.map_or_else(|| "null".to_owned(), |code| code.to_string()))]
+    Exited { code: Option<i32> },
+    #[error("{0}")]
+    CannotRun(#[source] PtyError),
+}
+
+#[derive(Debug, Error)]
+pub enum CompileError {
+    #[error("'compact' CLI not found in PATH. Please install the Compact developer tools.")]
+    CliNotFound,
+    /// `detail` is the call's trimmed stderr, or why it could not start.
+    #[error("Command failed: {command}{}", if detail.is_empty() { String::new() } else { format!("\n{detail}") })]
+    VersionCall { command: String, detail: String },
+    #[error("Target directory {search_dir} does not exist")]
+    DirectoryNotFound { search_dir: String },
+    #[error("Failed to compile {file}: {cause}")]
+    Compilation {
+        file: String,
+        #[source]
+        cause: CompileCause,
+    },
+    #[error(transparent)]
+    CircuitInfo(#[from] CircuitInfoError),
+    #[error("cannot read {what}")]
+    Io {
+        what: String,
+        #[source]
+        source: io::Error,
+    },
+}
 
 /// A compile or `tsc` ran and failed.
 pub const EXIT_FAILED: u8 = 1;
@@ -18,6 +59,26 @@ impl ExitCode for ArgsError {
     fn exit_code(&self) -> u8 {
         match self {
             Self::MissingValue(_) | Self::CopyMissingValue | Self::NotUtf8 { .. } => EXIT_ERROR,
+        }
+    }
+}
+
+impl ExitCode for CompileError {
+    fn exit_code(&self) -> u8 {
+        match self {
+            Self::Compilation {
+                cause: CompileCause::Exited { .. },
+                ..
+            } => EXIT_FAILED,
+            Self::Compilation {
+                cause: CompileCause::CannotRun(_),
+                ..
+            }
+            | Self::CliNotFound
+            | Self::VersionCall { .. }
+            | Self::DirectoryNotFound { .. }
+            | Self::CircuitInfo(_)
+            | Self::Io { .. } => EXIT_ERROR,
         }
     }
 }
@@ -41,8 +102,10 @@ pub fn chain(error: &dyn std::error::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{EXIT_ERROR, ExitCode, chain};
+    use super::{CompileCause, CompileError, EXIT_ERROR, EXIT_FAILED, ExitCode, chain};
     use crate::args::{ArgsError, ValueFlag};
+    use compact_toolchain::circuit_info::CircuitInfoError;
+    use compact_toolchain::pty::PtyError;
     use std::io;
 
     #[derive(Debug, thiserror::Error)]
@@ -65,6 +128,103 @@ mod tests {
         for error in errors {
             assert_eq!(error.exit_code(), EXIT_ERROR, "{error}");
         }
+    }
+
+    fn compilation(cause: CompileCause) -> CompileError {
+        CompileError::Compilation {
+            file: "A.compact".to_owned(),
+            cause,
+        }
+    }
+
+    fn pty_error() -> PtyError {
+        PtyError::Read {
+            binary: "compact".to_owned(),
+            source: io::Error::other("gone"),
+        }
+    }
+
+    #[test]
+    fn every_compile_error_maps_to_its_documented_exit_code() {
+        let cases = [
+            (
+                compilation(CompileCause::Exited { code: Some(3) }),
+                EXIT_FAILED,
+            ),
+            (
+                compilation(CompileCause::Exited { code: None }),
+                EXIT_FAILED,
+            ),
+            (
+                compilation(CompileCause::CannotRun(pty_error())),
+                EXIT_ERROR,
+            ),
+            (CompileError::CliNotFound, EXIT_ERROR),
+            (
+                CompileError::VersionCall {
+                    command: String::new(),
+                    detail: String::new(),
+                },
+                EXIT_ERROR,
+            ),
+            (
+                CompileError::DirectoryNotFound {
+                    search_dir: String::new(),
+                },
+                EXIT_ERROR,
+            ),
+            (
+                CompileError::CircuitInfo(CircuitInfoError::Write {
+                    path: "x".into(),
+                    source: io::Error::other("full"),
+                }),
+                EXIT_ERROR,
+            ),
+            (
+                CompileError::Io {
+                    what: "cwd".to_owned(),
+                    source: io::Error::other("gone"),
+                },
+                EXIT_ERROR,
+            ),
+        ];
+        for (error, code) in cases {
+            assert_eq!(error.exit_code(), code, "{error}");
+        }
+    }
+
+    #[test]
+    fn compile_cause_renders_null_for_a_signal() {
+        assert_eq!(
+            chain(&compilation(CompileCause::Exited { code: None })),
+            "Failed to compile A.compact: compact exited with code null"
+        );
+        assert_eq!(
+            chain(&compilation(CompileCause::Exited { code: Some(3) })),
+            "Failed to compile A.compact: compact exited with code 3"
+        );
+    }
+
+    #[test]
+    fn a_pty_failure_chains_its_cause_once() {
+        assert_eq!(
+            chain(&compilation(CompileCause::CannotRun(pty_error()))),
+            "Failed to compile A.compact: cannot read the output of `compact`: gone"
+        );
+    }
+
+    #[test]
+    fn a_version_call_shows_its_detail_on_a_second_line() {
+        let error = |detail: &str| CompileError::VersionCall {
+            command: "compact --version".to_owned(),
+            detail: detail.to_owned(),
+        };
+
+        assert_eq!(error("").to_string(), "Command failed: compact --version");
+        assert_eq!(
+            error("bad").to_string(),
+            "Command failed: compact --version\nbad"
+        );
     }
 
     #[test]

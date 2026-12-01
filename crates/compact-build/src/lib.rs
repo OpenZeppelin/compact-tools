@@ -1,16 +1,25 @@
 //! `compact-compiler` and `compact-builder` for Compact projects.
 //!
-//! [`args`] is the argv grammar of both binaries, [`env`] the one snapshot of the
-//! environment they read, and [`ui`] their output streams. [`node_path`] reproduces the
-//! Node path rules the paths are built with. [`error`] maps every error to its exit code.
+//! [`cli`] is each binary minus `main`. [`args`] is their argv grammar, [`env`] the one
+//! snapshot of the environment they read, and [`ui`] their output streams. [`validate`]
+//! runs the version calls, [`discover`] finds the sources, and [`compile`] compiles each
+//! one under a pty; [`display`] cleans a failed compile's output. [`node_path`] reproduces
+//! the Node path rules the paths are built with. [`error`] maps every error to its exit
+//! code.
 //!
 //! Reads no process state: env and cwd arrive through [`env::Env`] and the `cwd` argument,
-//! and nothing here exits the process.
+//! and nothing here exits the process. Spawns only the compiler, `tsc` and
+//! `COMPACT_MOCK_BINARY`, each as argv with no shell.
 
 #![forbid(unsafe_code)]
 
 pub mod args;
+pub mod cli;
+pub mod compile;
+pub mod discover;
+pub mod display;
 pub mod env;
 pub mod error;
 pub mod node_path;
 pub mod ui;
+pub mod validate;
