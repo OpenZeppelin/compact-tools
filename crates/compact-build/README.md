@@ -226,8 +226,8 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
   anything is opened; `cp` failed it too, with another message.
 - The artifact copy skips FIFOs and devices, which `cp -R` recreated, and creates its
   directories with the default mode, where `cp -R` kept the source's.
-- The artifact copy skips only the source directory that is `dist/artifacts` itself;
-  `cp -R` refused the whole entry holding it.
+- The artifact copy skips the source directory that is `dist/artifacts` itself. `cp -R`
+  copied the same files and also left an empty directory at the point where it stopped.
 - Error details carry OS error text instead of Node's error object.
 - A spawned mock killed by a signal other than the twelve POSIX ones is named
   `signal <n>`; Node named every signal.
