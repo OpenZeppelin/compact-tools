@@ -44,11 +44,7 @@ fn version_call(binary: &OsStr, args: &[OsString]) -> Result<String, CompileErro
     };
     let output = run(binary, args).map_err(|error| failed(error.to_string()))?;
     if !output.status.success() {
-        return Err(failed(
-            String::from_utf8_lossy(&output.stderr)
-                .trim_end()
-                .to_owned(),
-        ));
+        return Err(failed(String::from_utf8_lossy(&output.stderr).into_owned()));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }

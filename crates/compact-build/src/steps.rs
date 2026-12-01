@@ -41,7 +41,7 @@ pub enum StepError {
         source: io::Error,
     },
     /// `code` is `None` when a signal ended `tsc`.
-    #[error("Command failed: tsc --project tsconfig.build.json{}", if stderr.trim_end().is_empty() { String::new() } else { format!("\n{}", stderr.trim_end()) })]
+    #[error("Command failed: tsc --project tsconfig.build.json\n{stderr}")]
     TscFailed {
         code: Option<i32>,
         stdout: String,

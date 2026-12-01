@@ -41,8 +41,8 @@ pub enum CompileCause {
 pub enum CompileError {
     #[error("'compact' CLI not found in PATH. Please install the Compact developer tools.")]
     CliNotFound,
-    /// `detail` is the call's trimmed stderr, or why it could not start.
-    #[error("Command failed: {command}{}", if detail.is_empty() { String::new() } else { format!("\n{detail}") })]
+    /// `detail` is the call's stderr as printed, or why it could not start.
+    #[error("Command failed: {command}\n{detail}")]
     VersionCall { command: String, detail: String },
     #[error("Target directory {search_dir} does not exist")]
     DirectoryNotFound { search_dir: String },
@@ -308,16 +308,34 @@ mod tests {
     }
 
     #[test]
-    fn a_version_call_shows_its_detail_on_a_second_line() {
+    fn a_version_call_ends_its_command_line_and_keeps_stderr_as_node_does() {
         let error = |detail: &str| CompileError::VersionCall {
             command: "compact --version".to_owned(),
             detail: detail.to_owned(),
         };
 
-        assert_eq!(error("").to_string(), "Command failed: compact --version");
+        assert_eq!(error("").to_string(), "Command failed: compact --version\n");
         assert_eq!(
-            error("bad").to_string(),
-            "Command failed: compact --version\nbad"
+            error("bad\n").to_string(),
+            "Command failed: compact --version\nbad\n"
+        );
+    }
+
+    #[test]
+    fn a_failed_tsc_ends_its_command_line_and_keeps_stderr_as_node_does() {
+        let error = |stderr: &str| StepError::TscFailed {
+            code: Some(2),
+            stdout: String::new(),
+            stderr: stderr.to_owned(),
+        };
+
+        assert_eq!(
+            error("").to_string(),
+            "Command failed: tsc --project tsconfig.build.json\n"
+        );
+        assert_eq!(
+            error("bad\n").to_string(),
+            "Command failed: tsc --project tsconfig.build.json\nbad\n"
         );
     }
 

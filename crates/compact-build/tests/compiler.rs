@@ -195,7 +195,7 @@ fn a_failed_second_version_call_is_an_environment_failure() {
         outcome.stderr,
         "ℹ [COMPILE] Compact compiler started\n\
          ✖ [COMPILE] Environment validation failed: Command failed: <bin>/compact --version\n\
-         stub: call 2 failed\n"
+         stub: call 2 failed\n\n"
     );
     assert_eq!(
         outcome.stdout,
@@ -558,7 +558,7 @@ fn a_third_version_call_killed_by_a_signal_is_an_environment_failure() {
     assert_eq!(
         outcome.stderr,
         "ℹ [COMPILE] Compact compiler started\n\
-         ✖ [COMPILE] Environment validation failed: Command failed: <bin>/compact compile --version\n"
+         ✖ [COMPILE] Environment validation failed: Command failed: <bin>/compact compile --version\n\n"
     );
     assert_eq!(
         outcome.calls,

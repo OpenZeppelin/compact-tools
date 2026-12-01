@@ -144,7 +144,7 @@ fn a_failed_tsc_exits_one_and_runs_no_later_step() {
     let message = "Command failed: tsc --project tsconfig.build.json";
     assert!(
         outcome.stderr.ends_with(&format!(
-            "✖ [BUILD] [1/4] Compiling TypeScript\n[BUILD] ❌ Build failed: {message}\n✖ [BUILD] Unexpected error: {message}\n"
+            "✖ [BUILD] [1/4] Compiling TypeScript\n[BUILD] ❌ Build failed: {message}\n\n✖ [BUILD] Unexpected error: {message}\n\n"
         )),
         "{}",
         outcome.stderr
