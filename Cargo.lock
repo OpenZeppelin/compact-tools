@@ -535,6 +535,7 @@ dependencies = [
  "insta",
  "ls-types",
  "proptest",
+ "regex",
  "ropey",
  "serde",
  "serde_json",

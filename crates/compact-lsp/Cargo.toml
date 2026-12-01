@@ -45,6 +45,9 @@ tempfile.workspace = true
 # TOML parsing for data-driven registries
 toml.workspace = true
 
+# Identifier character classes for rename validation
+regex.workspace = true
+
 # Our diagnostic engine crate
 compact-analyzer = { path = "../compact-analyzer", version = "0.6.1" }
 

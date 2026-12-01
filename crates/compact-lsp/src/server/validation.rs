@@ -1,5 +1,9 @@
 //! Validation utilities for Compact identifiers, keywords, and types.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 /// Check if a name is a Compact keyword.
 pub fn is_keyword(name: &str) -> bool {
     matches!(
@@ -49,19 +53,26 @@ pub fn is_keyword(name: &str) -> bool {
 /// semantic-token highlighting); re-exported here so the LSP shares one source.
 pub use compact_analyzer::is_builtin_type;
 
+/// The grammar's `id` rule.
+static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[\p{L}\p{Nl}_$][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$]*$")
+        .expect("identifier pattern is valid")
+});
+
+/// One character the grammar allows after the first in an identifier.
+static IDENTIFIER_CHAR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$]$")
+        .expect("identifier character pattern is valid")
+});
+
 /// Check if a name is a valid Compact identifier.
 pub fn is_valid_identifier(name: &str) -> bool {
-    if name.is_empty() {
-        return false;
-    }
-    let mut chars = name.chars();
-    // First char must be letter or underscore
-    match chars.next() {
-        Some(c) if c.is_alphabetic() || c == '_' => {}
-        _ => return false,
-    }
-    // Rest must be alphanumeric or underscore
-    chars.all(|c| c.is_alphanumeric() || c == '_')
+    IDENTIFIER.is_match(name)
+}
+
+/// Whether `c` can appear in a Compact identifier.
+pub fn is_identifier_char(c: char) -> bool {
+    IDENTIFIER_CHAR.is_match(c.encode_utf8(&mut [0; 4]))
 }
 
 #[cfg(test)]
@@ -179,5 +190,15 @@ mod tests {
         assert!(!is_valid_identifier("-foo"));
         assert!(!is_valid_identifier("foo-bar"));
         assert!(!is_valid_identifier("foo bar"));
+    }
+
+    #[test]
+    fn test_is_valid_identifier_follows_the_grammar_classes() {
+        for name in ["a$b", "$", "$x", "é", "x\u{0301}", "x\u{203F}y", "Ⅻ"] {
+            assert!(is_valid_identifier(name), "{name}");
+        }
+        for name in ["total²", "\u{0301}x", "Ⓐ", "x\u{00B7}", "1a"] {
+            assert!(!is_valid_identifier(name), "{name}");
+        }
     }
 }

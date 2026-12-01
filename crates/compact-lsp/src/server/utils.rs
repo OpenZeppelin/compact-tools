@@ -2,6 +2,8 @@
 
 use lsp_types::{Position, Range};
 
+use super::validation::is_identifier_char;
+
 /// Convert an LSP UTF-16 character offset into a `char` index in `line`.
 fn utf16_to_char_index(line: &str, character: u32) -> usize {
     let mut utf16 = 0usize;
@@ -40,7 +42,7 @@ pub fn get_word_at_position(content: &str, line: u32, character: u32) -> Option<
     let mut start = char_idx;
     while start > 0 {
         let c = chars.get(start - 1)?;
-        if c.is_alphanumeric() || *c == '_' {
+        if is_identifier_char(*c) {
             start -= 1;
         } else {
             break;
@@ -51,7 +53,7 @@ pub fn get_word_at_position(content: &str, line: u32, character: u32) -> Option<
     let mut end = char_idx;
     while end < chars.len() {
         let c = chars.get(end)?;
-        if c.is_alphanumeric() || *c == '_' {
+        if is_identifier_char(*c) {
             end += 1;
         } else {
             break;
@@ -80,7 +82,7 @@ pub fn get_word_range_at_position(content: &str, line: u32, character: u32) -> O
     let mut start = char_idx;
     while start > 0 {
         let c = chars.get(start - 1)?;
-        if c.is_alphanumeric() || *c == '_' {
+        if is_identifier_char(*c) {
             start -= 1;
         } else {
             break;
@@ -90,7 +92,7 @@ pub fn get_word_range_at_position(content: &str, line: u32, character: u32) -> O
     let mut end = char_idx;
     while end < chars.len() {
         let c = chars.get(end)?;
-        if c.is_alphanumeric() || *c == '_' {
+        if is_identifier_char(*c) {
             end += 1;
         } else {
             break;

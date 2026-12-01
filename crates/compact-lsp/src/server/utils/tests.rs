@@ -177,3 +177,17 @@ fn test_utf16_dot_context_after_non_ascii() {
         Some("obj")
     );
 }
+
+#[test]
+fn test_get_word_at_position_includes_dollar_and_marks() {
+    let content = "const a$b = x\u{0301}y;";
+    assert_eq!(get_word_at_position(content, 0, 7), Some("a$b".to_string()));
+    assert_eq!(
+        get_word_range_at_position(content, 0, 7).map(|r| (r.start.character, r.end.character)),
+        Some((6, 9))
+    );
+    assert_eq!(
+        get_word_at_position(content, 0, 13),
+        Some("x\u{0301}y".to_string())
+    );
+}
