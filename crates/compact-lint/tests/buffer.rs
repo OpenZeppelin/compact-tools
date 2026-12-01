@@ -305,6 +305,56 @@ fn fix_all_safe_only_never_inserts_a_placeholder() {
     assert!(applied > 0, "some case takes a safe fix");
 }
 
+/// The findings for `before/<file>` of fix case `case`, with the source.
+fn before_findings(case: &str, file: &str) -> (String, LoadedConfig, Vec<buffer::Finding>) {
+    let root = fixtures().join(case);
+    let config = loaded(&root);
+    let source = read(&root.join("before").join(file));
+    let findings = Session::new()
+        .expect("the bundled grammar loads")
+        .findings(Path::new(file), &source, &config)
+        .expect("the buffer lints");
+    (source, config, findings)
+}
+
+fn finding_on(findings: &[buffer::Finding], rule: RuleId, line: usize) -> &buffer::Finding {
+    findings
+        .iter()
+        .find(|finding| finding.rule == rule && finding.span.start.line == line)
+        .unwrap_or_else(|| panic!("a {rule} finding on line {line}: {findings:#?}"))
+}
+
+#[test]
+fn a_missing_constraints_tag_quick_fix_writes_the_constraints_line() {
+    let (source, config, findings) = before_findings("fix-constraints-once", "Once.compact");
+    let tag = finding_on(&findings, RuleId::MISSING_TAG, 12);
+    let constraints = finding_on(&findings, RuleId::MISSING_CONSTRAINTS, 12);
+    assert_eq!(tag.fix, constraints.fix);
+
+    let fix = tag.fix.as_ref().expect("the missing tag has a fix");
+    let fixed = spliced(&source, &fix.replacements);
+    let after = Session::new()
+        .expect("the bundled grammar loads")
+        .findings(Path::new("Once.compact"), &fixed, &config)
+        .expect("the fixed buffer lints");
+    assert!(
+        after
+            .iter()
+            .all(|finding| finding.rule != RuleId::CONSTRAINTS_FORMAT),
+        "{after:#?}"
+    );
+}
+
+#[test]
+fn an_undocumented_circuit_constraints_quick_fix_writes_the_skeleton() {
+    let (_, _, findings) = before_findings("fix-skeleton", "Bare.compact");
+
+    assert_eq!(
+        finding_on(&findings, RuleId::MISSING_CONSTRAINTS, 29).fix,
+        finding_on(&findings, RuleId::MISSING_DOC, 29).fix
+    );
+}
+
 #[test]
 fn load_is_none_without_a_lint_table() {
     let path = fixtures().join("no-lint-table/compact.toml");

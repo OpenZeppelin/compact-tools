@@ -168,7 +168,7 @@ pub(crate) fn repairs<'a>(
 ) -> Vec<Repair<'a>> {
     issues
         .iter()
-        .filter(|issue| !supplied_elsewhere(issue, issues, config))
+        .filter(|issue| supplier(issue, issues, config).is_none())
         .filter_map(|issue| edit_for(issue, config, newline).map(|edit| (issue, edit)))
         .filter_map(|(issue, edit)| {
             let after = apply(source, std::slice::from_ref(&edit), newline);
@@ -237,15 +237,17 @@ fn changes_declarations(
     Ok(linter.outline(path, before)? != linter.outline(path, after)?)
 }
 
-/// Whether another edit already writes the tag this `missing-tag` or
+/// The issue whose edit already writes the tag this `missing-tag` or
 /// `missing-constraints` issue would insert: a rename to it, the constraints line, or,
 /// for a circuit with no doc comment, the skeleton carrying that line.
 ///
-/// Inserting it as well would leave the comment carrying the tag twice. A headed entry
-/// is exempt: a rename writes a bare tag, which is not the section that is missing.
-fn supplied_elsewhere(issue: &Issue, issues: &[Issue], config: &Config) -> bool {
+/// Inserting it as well would leave the comment carrying the tag twice, so `fix` drops
+/// the issue and a per-finding fix offers the supplier's edit. A headed entry is exempt:
+/// a rename writes a bare tag, which is not the section that is missing.
+#[must_use]
+pub fn supplier<'a>(issue: &Issue, issues: &'a [Issue], config: &Config) -> Option<&'a Issue> {
     if let Issue::UndocumentedConstraints { offset, .. } = issue {
-        return issues.iter().any(|other| {
+        return issues.iter().find(|other| {
             matches!(
                 other,
                 Issue::MissingDoc { offset: skeleton, constraints: true, .. } if skeleton == offset
@@ -256,10 +258,10 @@ fn supplied_elsewhere(issue: &Issue, issues: &[Issue], config: &Config) -> bool 
     let (tag, doc, inserts_tag) = match issue {
         Issue::MissingTag { entry, doc, .. } if entry.heading.is_none() => (&entry.tag, doc, true),
         Issue::MissingConstraints { tag, doc, .. } => (tag, doc, false),
-        _ => return false,
+        _ => return None,
     };
 
-    issues.iter().any(|other| match other {
+    issues.iter().find(|other| match other {
         Issue::ForbiddenTag {
             tag: forbidden,
             doc: other_doc,
@@ -504,7 +506,7 @@ fn doc_comment(body: &[String], indent: usize, newline: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{changes_declarations, skeleton, supplied_elsewhere};
+    use super::{changes_declarations, skeleton, supplier};
     use crate::config::Config;
     use crate::doc::{Tag, TagSpec};
     use crate::model::DeclKind;
@@ -520,7 +522,7 @@ mod tests {
 
         issues
             .iter()
-            .filter(|issue| !supplied_elsewhere(issue, &issues, config))
+            .filter(|issue| supplier(issue, &issues, config).is_none())
             .map(Issue::message)
             .collect()
     }

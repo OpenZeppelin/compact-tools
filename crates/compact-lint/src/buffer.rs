@@ -134,13 +134,16 @@ impl Session {
         let mut outline = None;
         let mut findings = Vec::with_capacity(issues.len());
 
-        for issue in issues {
+        for issue in &issues {
             let level = level_of(issue.rule(), lint, false);
             if level == Level::Off {
                 continue;
             }
+            // An issue whose tag another edit writes takes that edit, which is what `fix`
+            // writes for both.
             let edit = if with_fixes {
-                fix::edit_for(&issue, lint, newline)
+                let repaired = fix::supplier(issue, &issues, lint).unwrap_or(issue);
+                fix::edit_for(repaired, lint, newline)
             } else {
                 None
             };
