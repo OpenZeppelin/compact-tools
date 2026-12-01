@@ -475,9 +475,14 @@ fn target_label(raw: &str) -> String {
 fn parse_error_line(line: &str) -> Option<Diagnostic> {
     // Regex pattern for compiler errors
     let re =
-        regex::Regex::new(r"^Exception:\s*(\S+)\s+line\s+(\d+)\s+char\s+(\d+):\s*(.+)$").ok()?;
+        regex::Regex::new(r"^Exception:\s*(.+?)\s+line\s+(\d+)\s+char\s+(\d+):\s*(.+)$").ok()?;
 
-    let caps = re.captures(line)?;
+    let Some(caps) = re.captures(line) else {
+        if line.starts_with("Exception:") {
+            tracing::warn!("Unrecognized compiler error line: {}", line);
+        }
+        return None;
+    };
 
     let _filename = caps.get(1)?.as_str();
     let line_num: u32 = caps.get(2)?.as_str().parse().ok()?;

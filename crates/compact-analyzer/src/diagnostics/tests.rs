@@ -414,6 +414,16 @@ fn test_parse_type_error() {
 }
 
 #[test]
+fn test_parse_error_line_with_spaces_in_the_filename() {
+    let line = "Exception: My Contract.compact line 4 char 3: mismatch between actual return type Boolean and declared return type Uint<8> of circuit f";
+    let diag = parse_error_line(line).expect("a filename with spaces parses");
+
+    assert_eq!(diag.range.start.line, 3);
+    assert_eq!(diag.range.start.character, 2);
+    assert!(diag.message.starts_with("mismatch"), "{}", diag.message);
+}
+
+#[test]
 fn test_parse_invalid_line() {
     let line = "This is not an error line";
     assert!(parse_error_line(line).is_none());
