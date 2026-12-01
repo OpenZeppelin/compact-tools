@@ -241,3 +241,181 @@ fn the_in_process_mock_compile_prefers_compact_mock_compact_bin() {
         outcome.stderr
     );
 }
+
+fn compile_calls<'o>(outcome: &'o Outcome, name: &str) -> Vec<&'o str> {
+    outcome
+        .calls_of(name)
+        .into_iter()
+        .filter(|call| !call.ends_with("[--version]"))
+        .collect()
+}
+
+#[test]
+fn the_mock_compiles_use_compact_mock_compact_bin_and_the_main_compiles_do_not() {
+    let workspace = Workspace::new("mock");
+
+    let outcome = workspace
+        .command(BIN)
+        .env("COMPACT_MOCK_COMPACT_BIN", bin_dir().join("compact-alt"))
+        .env("COMPACT_BUILD_COMPACT_BIN", bin_dir().join("compact"))
+        .args(&["--skip-zk"])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        outcome.calls_of("compact-alt"),
+        [
+            "compact-alt [compile] [--skip-zk] [src/lib/test/artifacts/MockAlpha.compact] [src/lib/test/artifacts/MockAlpha]",
+            "compact-alt [compile] [--skip-zk] [src/lib/test/artifacts/MockZeta.compact] [src/lib/test/artifacts/MockZeta]",
+        ]
+    );
+    assert_eq!(
+        compile_calls(&outcome, "compact"),
+        [
+            "compact [compile] [--skip-zk] [src/lib/Alpha.compact] [artifacts/Alpha]",
+            "compact [compile] [--skip-zk] [src/lib/Zeta.compact] [artifacts/Zeta]",
+        ]
+    );
+}
+
+#[test]
+fn mock_children_inherit_the_environment_unchanged() {
+    let parent = "env TERM=dumb NO_COLOR=set COMPACT_DIRECTORY=/x SKIP_ZK=true";
+    let pty = "env TERM=xterm-256color NO_COLOR=unset COMPACT_DIRECTORY=/x SKIP_ZK=true";
+    let env_lines = |spawned: bool| {
+        let workspace = Workspace::new("mock");
+        let mut command = workspace
+            .command(BIN)
+            .env("STUB_ENV", "1")
+            .env("NO_COLOR", "1")
+            .env("TERM", "dumb")
+            .env("COMPACT_DIRECTORY", "/x")
+            .env("SKIP_ZK", "true");
+        if spawned {
+            command = command.env("COMPACT_MOCK_BINARY", mock_stub());
+        }
+        let outcome = command.run();
+        assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+        outcome
+            .calls
+            .lines()
+            .filter(|line| line.starts_with("env "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        env_lines(false),
+        [parent, parent, parent, parent, parent, pty, pty]
+    );
+    assert_eq!(env_lines(true), [parent, parent, parent, parent, pty, pty]);
+}
+
+#[test]
+fn an_unrunnable_compact_mock_binary_exits_two() {
+    let workspace = Workspace::new("mock");
+
+    let outcome = workspace
+        .command(BIN)
+        .env("COMPACT_MOCK_BINARY", workspace.path().join("no/mock"))
+        .run();
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.ends_with(
+            "✖ [COMPILE] Mock build failed (cannot run <root>/no/mock: No such file or directory (os error 2))\n"
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(outcome.calls, "");
+}
+
+#[test]
+fn a_spawned_mock_exiting_three_exits_two() {
+    let workspace = Workspace::new("mock");
+
+    let outcome = workspace
+        .command(BIN)
+        .env("COMPACT_MOCK_BINARY", mock_stub())
+        .env("STUB_MOCK_EXIT", "3")
+        .run();
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert!(
+        outcome
+            .stderr
+            .ends_with("✖ [COMPILE] Mock build failed (compact-mock exit 3)\n"),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(outcome.calls_of("compact"), Vec::<&str>::new());
+}
+
+#[test]
+fn a_usage_error_with_a_mock_table_exits_two_before_the_mock_build() {
+    let workspace = Workspace::new("mock");
+
+    let outcome = workspace
+        .command(BIN)
+        .env("COMPACT_MOCK_BINARY", mock_stub())
+        .args(&["--dir"])
+        .run();
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert_eq!(
+        outcome.stderr,
+        "ℹ [COMPILE] Compact compiler started\n✖ [COMPILE] Error: --dir flag requires a directory name\n"
+    );
+    assert_eq!(outcome.calls, "");
+}
+
+#[test]
+fn sources_under_an_artifacts_dir_outside_the_test_tail_still_compile() {
+    let workspace = Workspace::new("mock");
+    workspace.write("src/lib/artifacts/Kept.compact", "");
+    workspace.write("src/lib/test/artifacts/MockAlpha.compact", "");
+
+    let outcome = workspace
+        .command(BIN)
+        .args(&["--no-mocks", "--skip-zk"])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome, "compact"),
+        [
+            "compact [compile] [--skip-zk] [src/lib/Alpha.compact] [artifacts/Alpha]",
+            "compact [compile] [--skip-zk] [src/lib/Zeta.compact] [artifacts/Zeta]",
+            "compact [compile] [--skip-zk] [src/lib/artifacts/Kept.compact] [artifacts/Kept]",
+        ]
+    );
+}
+
+#[test]
+fn a_nearer_compact_toml_without_mock_hides_a_farther_one() {
+    let workspace = Workspace::new("mock");
+    workspace.write("proj/compact.toml", "[profile]\n");
+    workspace.write("proj/src/lib/A.compact", "");
+
+    let outcome = workspace
+        .command(BIN)
+        .cwd("proj")
+        .env("COMPACT_MOCK_BINARY", mock_stub())
+        .args(&["--skip-zk"])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(
+        !outcome.stderr.contains("Building mocks"),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(
+        outcome.calls,
+        "compact [--version]\n\
+         compact [--version]\n\
+         compact [compile] [--version]\n\
+         compact [compile] [--skip-zk] [src/lib/A.compact] [artifacts/A]\n"
+    );
+}
