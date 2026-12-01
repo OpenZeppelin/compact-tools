@@ -1126,3 +1126,50 @@ fn extra_copies_follow_symlinks_and_skip_dangling_links_fifos_and_nameless_paths
         );
     }
 }
+
+#[test]
+fn a_src_holding_a_space_and_a_quote_compiles_and_copies_as_typed() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/my src's/A.compact", "a\n");
+
+    let outcome = run(
+        &workspace,
+        &["--src", "my src's", "--hierarchical", "--skip-zk"],
+    );
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome),
+        ["compact [compile] [--skip-zk] [my src's/A.compact] [artifacts/A]"]
+    );
+    assert_eq!(workspace.read("contracts/dist/A.compact"), "a\n");
+}
+
+#[test]
+fn compact_builder_reads_test_dir_from_the_mock_table() {
+    let workspace = Workspace::new(CASE);
+    workspace.write(
+        "contracts/compact.toml",
+        "[mock]\ntest_dir = \"{dir}/spec\"\n",
+    );
+    workspace.write("contracts/src/lib/spec/artifacts/Generated.compact", "");
+    workspace.write("contracts/src/lib/test/artifacts/Kept.compact", "");
+
+    let outcome = run(&workspace, &["--skip-zk", "--hierarchical"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome),
+        [
+            "compact [compile] [--skip-zk] [src/Alpha.compact] [artifacts/Alpha]",
+            "compact [compile] [--skip-zk] [src/MockAlpha.compact] [artifacts/MockAlpha]",
+            "compact [compile] [--skip-zk] [src/lib/test/artifacts/Kept.compact] [artifacts/lib/test/artifacts/Kept]",
+            "compact [compile] [--skip-zk] [src/token/Zeta.compact] [artifacts/token/Zeta]",
+        ]
+    );
+    assert!(!exists(&workspace, "contracts/dist/lib/spec"));
+    assert_eq!(
+        workspace.read("contracts/dist/lib/test/artifacts/Kept.compact"),
+        ""
+    );
+}

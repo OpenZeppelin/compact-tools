@@ -419,3 +419,29 @@ fn a_nearer_compact_toml_without_mock_hides_a_farther_one() {
          compact [compile] [--skip-zk] [src/lib/A.compact] [artifacts/A]\n"
     );
 }
+
+#[test]
+fn a_custom_test_dir_drops_only_its_own_artifacts_directory() {
+    let workspace = Workspace::new("mock");
+    workspace.write(
+        "compact.toml",
+        "[mock]\ntest_dir = \"{dir}/spec\"\n\n[[mock.rules]]\nmodules = [\"lib/*\"]\n",
+    );
+    workspace.write("src/lib/spec/artifacts/MockAlpha.compact", "");
+    workspace.write("src/lib/test/artifacts/Kept.compact", "");
+
+    let outcome = workspace
+        .command(BIN)
+        .args(&["--no-mocks", "--skip-zk"])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome, "compact"),
+        [
+            "compact [compile] [--skip-zk] [src/lib/Alpha.compact] [artifacts/Alpha]",
+            "compact [compile] [--skip-zk] [src/lib/Zeta.compact] [artifacts/Zeta]",
+            "compact [compile] [--skip-zk] [src/lib/test/artifacts/Kept.compact] [artifacts/Kept]",
+        ]
+    );
+}
