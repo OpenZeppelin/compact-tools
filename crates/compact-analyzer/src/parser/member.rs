@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Most identifiers, accesses and calls one receiver model reads.
+const MEMBER_BASE_BUDGET: usize = 32;
+
 impl ParserEngine {
     /// Get member access context at a cursor position.
     ///
@@ -91,13 +94,40 @@ impl ParserEngine {
     }
 
     /// Model a member-access base expression (`w.token`, `make()`, `arr[i]`).
+    ///
+    /// A receiver with more than [`MEMBER_BASE_BUDGET`] identifiers, accesses and calls is
+    /// `Other`, as an unresolvable one is, so modelling every access in a chain stays
+    /// linear.
     pub(super) fn member_base(&self, node: Node, source: &[u8]) -> MemberBase {
+        let mut budget = Some(MEMBER_BASE_BUDGET);
+        let base = self.member_base_within(node, source, &mut budget);
+        if budget.is_some() {
+            base
+        } else {
+            MemberBase::Other
+        }
+    }
+
+    /// [`Self::member_base`], spending one unit of `budget` per node but the expression
+    /// wrappers, whose nesting the depth limit bounds; `None` once spent.
+    fn member_base_within(
+        &self,
+        node: Node,
+        source: &[u8],
+        budget: &mut Option<usize>,
+    ) -> MemberBase {
+        if !matches!(node.kind(), "term" | "expr" | "expr_seq" | "expr_seq_term") {
+            *budget = budget.and_then(|left| left.checked_sub(1));
+        }
+        if budget.is_none() {
+            return MemberBase::Other;
+        }
         match node.kind() {
             "id" => MemberBase::Path(vec![self.node_text(node, source)]),
             "member_access_expr" => {
                 let base = node
                     .child_by_field_name("base")
-                    .map(|base| self.member_base(base, source));
+                    .map(|base| self.member_base_within(base, source, budget));
                 let member = node
                     .child_by_field_name("member")
                     .map(|member| self.node_text(member, source));
@@ -145,7 +175,7 @@ impl ParserEngine {
                         let mut args = Vec::new();
                         let mut cursor = node.walk();
                         for arg in node.children_by_field_name("expr", &mut cursor) {
-                            args.push(self.member_base(arg, source));
+                            args.push(self.member_base_within(arg, source, budget));
                         }
                         MemberBase::Call {
                             callee,
@@ -157,14 +187,16 @@ impl ParserEngine {
                 }
             }
             "index_access_expr" => match node.child_by_field_name("base") {
-                Some(base) => MemberBase::Index(Box::new(self.member_base(base, source))),
+                Some(base) => {
+                    MemberBase::Index(Box::new(self.member_base_within(base, source, budget)))
+                }
                 None => MemberBase::Other,
             },
             "term" | "expr" | "expr_seq" | "expr_seq_term" => {
                 let mut cursor = node.walk();
                 node.named_children(&mut cursor)
                     .next()
-                    .map(|child| self.member_base(child, source))
+                    .map(|child| self.member_base_within(child, source, budget))
                     .unwrap_or(MemberBase::Other)
             }
             _ => MemberBase::Other,

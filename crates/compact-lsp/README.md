@@ -261,6 +261,9 @@ Fixture layout: [`tests/fixtures/README.md`](tests/fixtures/README.md).
   completion, hover, semantic tokens or `compact-syntax` errors. That takes 49 nested
   parentheses, or a chain of 193 `+` or `.field` links. `compactc` diagnostics and lint
   still run.
+- Hover, definition, signature help, references and rename skip a member access whose
+  receiver holds more than 32 identifiers, accesses and calls, such as `x` followed by 32
+  `.field` links.
 - `compactc` diagnostics can sit at stale positions for up to 500 ms after an edit.
 - Live compiler diagnostics write `.compact-lsp-temp-*.compact` beside the source while
   `compactc` runs. A concurrent `compact-lint check` walk can pick it up.

@@ -813,6 +813,34 @@ circuit useIt(): Boolean {
 }
 
 #[test]
+fn test_a_long_member_chain_models_only_receivers_within_the_budget() {
+    let mut parser = ParserEngine::new();
+    let source = format!(
+        "circuit f(x: S): Field {{ return x{}; }}\n",
+        ".m".repeat(150)
+    );
+
+    let uses = parser.collect_member_accesses(&source, "m");
+
+    assert_eq!(uses.len(), 32);
+    assert_eq!(uses[0].base_name, format!("x{}", ".m".repeat(31)));
+    assert_eq!(uses[31].base_name, "x");
+}
+
+#[test]
+fn test_a_call_receiver_with_many_arguments_is_modelled() {
+    let mut parser = ParserEngine::new();
+    let source = "circuit f(): Field { return make(a, b, c, d, e, f, g, h, i, j, k, l).field; }\n";
+    let column = source.find("field").expect("the member") as u32;
+
+    let context = parser
+        .get_member_access_context(source, 0, column)
+        .expect("a member access");
+
+    assert_eq!(context.base_name, "make()");
+}
+
+#[test]
 fn test_collect_member_accesses() {
     let mut parser = ParserEngine::new();
     let source = r#"
