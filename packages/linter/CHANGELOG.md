@@ -24,6 +24,11 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/**/` no longer swallows the code up to the next `*/` (#260)
 - Identifiers with Unicode letters parse (#260)
 
+### Fixed
+
+- `check` previews the doc skeleton that `fix` writes for `missing-constraints` on an undocumented circuit, not a lone `@constraints` line (#260)
+- A lone `\r` ends a doc comment line, so a tag after one is no longer read as part of the line above (#260)
+
 ## 0.2.0 (2026-11-26)
 
 ### Added
