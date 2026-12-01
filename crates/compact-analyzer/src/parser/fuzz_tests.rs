@@ -88,3 +88,89 @@ fn test_parser_never_panics_on_mutated_sources() {
         }
     }
 }
+
+/// Sources whose tree deepens with `n`: nested parentheses, a member chain, an `if`
+/// chain, an operator chain and a nested generic type.
+const SHAPES: [fn(usize) -> String; 5] = [
+    |n| {
+        format!(
+            "circuit f(x: Field): Field {{ return {}x{}; }}\n",
+            "(".repeat(n),
+            ")".repeat(n)
+        )
+    },
+    |n| format!("circuit f(x: S): Field {{ return x{}; }}\n", ".m".repeat(n)),
+    |n| {
+        format!(
+            "circuit f(x: Field): Field {{ {}return x; }}\n",
+            "if (x == 0) return x; else ".repeat(n)
+        )
+    },
+    |n| {
+        format!(
+            "circuit f(x: Field): Field {{ return x{}; }}\n",
+            " + x".repeat(n)
+        )
+    },
+    |n| {
+        format!(
+            "ledger l: {}Field{};\n",
+            "Vector<1, ".repeat(n),
+            ">".repeat(n)
+        )
+    },
+];
+
+/// `exercise` on a thread with `stack` bytes, plus position queries inside the nest;
+/// panics if the thread overflows.
+fn exercise_on_stack(source: String, stack: usize) -> ParserEngine {
+    std::thread::Builder::new()
+        .stack_size(stack)
+        .spawn(move || {
+            let mut parser = ParserEngine::new();
+            exercise(&mut parser, &source);
+            let middle = (source.len() / 2) as u32;
+            let _ = parser.hover_info(&source, 0, middle);
+            let _ = parser.goto_definition(&source, 0, middle);
+            let _ = parser.signature_help(&source, 0, middle);
+            let _ = parser.get_member_access_context(&source, 0, middle);
+            let _ = parser.get_enclosing_member_call(&source, 0, middle);
+            let _ = parser.collect_member_accesses(&source, "m");
+            parser
+        })
+        .expect("the thread starts")
+        .join()
+        .expect("the analyses fit the stack")
+}
+
+fn depth_of(source: &str) -> usize {
+    tree_depth(&ParserEngine::new().parse_tree(source).expect("a tree"))
+}
+
+#[test]
+fn test_a_tree_deeper_than_the_limit_yields_empty_results_on_a_small_stack() {
+    for shape in SHAPES {
+        let source = shape(2_000);
+        let mut parser = exercise_on_stack(source.clone(), 256 * 1024);
+
+        assert!(parser.parse(&source).is_none(), "{}", &source[..40]);
+        assert!(parser.get_syntax_errors(&source).is_empty());
+        assert!(parser.get_completion_symbols(&source).is_empty());
+        assert!(parser.get_semantic_tokens(&source).is_empty());
+    }
+}
+
+#[test]
+fn test_a_tree_at_the_limit_is_analyzed_within_a_two_megabyte_stack() {
+    for shape in SHAPES {
+        let n = (0..)
+            .take_while(|&n| depth_of(&shape(n)) <= MAX_TREE_DEPTH)
+            .last()
+            .expect("a shallow source fits the limit");
+        let source = shape(n);
+        let mut parser = exercise_on_stack(source.clone(), 2 * 1024 * 1024);
+
+        assert!(parser.parse(&shape(n + 1)).is_none(), "{}", &source[..40]);
+        assert!(!parser.get_completion_symbols(&source).is_empty());
+    }
+}

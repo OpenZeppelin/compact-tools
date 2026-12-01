@@ -59,8 +59,14 @@ impl ParserEngine {
         }
     }
 
-    /// Parse source code and return the syntax tree.
+    /// Parse source code and return the syntax tree, or `None` when the tree is deeper
+    /// than [`MAX_TREE_DEPTH`].
     pub fn parse(&mut self, source: &str) -> Option<Tree> {
+        let tree = self.parse_tree(source)?;
+        (tree_depth(&tree) <= MAX_TREE_DEPTH).then_some(tree)
+    }
+
+    fn parse_tree(&mut self, source: &str) -> Option<Tree> {
         self.source.clear();
         self.source.push_str(source);
         self.line_starts.clear();
@@ -71,6 +77,31 @@ impl ParserEngine {
             }
         }
         self.parser.parse(source, None)
+    }
+}
+
+/// Deepest tree the analyses accept. They walk the tree recursively, and this depth
+/// keeps a debug build inside a 2 MB stack; real sources stay under depth 40. Every
+/// analysis returns an empty result for a deeper tree.
+pub const MAX_TREE_DEPTH: usize = 200;
+
+/// Node depth of the deepest leaf, measured with a cursor so it costs no stack.
+fn tree_depth(tree: &Tree) -> usize {
+    let mut cursor = tree.walk();
+    let mut depth = 0;
+    let mut deepest = 0;
+    loop {
+        if cursor.goto_first_child() {
+            depth += 1;
+            deepest = deepest.max(depth);
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return deepest;
+            }
+            depth -= 1;
+        }
     }
 }
 

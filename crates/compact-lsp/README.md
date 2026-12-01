@@ -257,6 +257,10 @@ Fixture layout: [`tests/fixtures/README.md`](tests/fixtures/README.md).
   named only in the entry's doc text.
 - The parser counts lines at `\n` only. Rename, prepare-rename and Find References refuse
   a document with a lone `\r` line ending.
+- A file whose syntax tree is deeper than 200 nodes gets no parser features: no symbols,
+  completion, hover, semantic tokens or `compact-syntax` errors. That takes 49 nested
+  parentheses, or a chain of 193 `+` or `.field` links. `compactc` diagnostics and lint
+  still run.
 - `compactc` diagnostics can sit at stale positions for up to 500 ms after an edit.
 - Live compiler diagnostics write `.compact-lsp-temp-*.compact` beside the source while
   `compactc` runs. A concurrent `compact-lint check` walk can pick it up.
