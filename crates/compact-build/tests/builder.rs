@@ -1335,9 +1335,10 @@ fn the_dist_copy_keeps_non_utf8_names_byte_for_byte() {
             args.push("--hierarchical");
         }
 
-        let outcome = run(&workspace, &args);
+        let (outcome, before, after) = run_tracked(&workspace, &args);
 
         assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+        assert_untouched_outside(&before, &after, &OUTPUTS);
         assert_eq!(
             std::fs::read(contracts.join(&copied)).ok(),
             Some(b"raw\n".to_vec()),
