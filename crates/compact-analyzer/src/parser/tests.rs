@@ -1894,6 +1894,26 @@ fn test_clean_comment_text_block() {
 }
 
 #[test]
+fn test_clean_comment_text_overlapping_delimiters() {
+    let parser = ParserEngine::new();
+    assert_eq!(parser.clean_comment_text("/*/"), "/*/");
+}
+
+#[test]
+fn test_completion_with_overlapping_comment_delimiters() {
+    let mut parser = ParserEngine::new();
+
+    let symbols = parser.get_completion_symbols("/* see dir/*/ struct S { x: Field; }");
+    let s = symbols.iter().find(|s| s.name == "S");
+    assert!(s.is_some(), "Should find struct S");
+    let doc = s.unwrap().documentation.as_deref().unwrap_or("");
+    assert!(
+        doc.ends_with("see dir/"),
+        "Should keep the block comment: {doc}"
+    );
+}
+
+#[test]
 fn test_clean_comment_text_jsdoc() {
     let parser = ParserEngine::new();
     // JSDoc-style with leading asterisks on each line

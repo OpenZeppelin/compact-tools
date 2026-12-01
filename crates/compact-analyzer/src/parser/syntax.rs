@@ -46,7 +46,13 @@ impl ParserEngine {
         let prefix = std::str::from_utf8(&source[..node.start_byte()]).ok()?;
         let trimmed = prefix.trim_end();
         if trimmed.ends_with("*/") {
-            let start = trimmed.rfind("/*")?;
+            // The opener must end before the closer starts: in `dir/*/` the
+            // last `/*` shares its `*` with the closing `*/`.
+            let closer = trimmed.len() - 2;
+            let mut start = trimmed.rfind("/*")?;
+            while start + 2 > closer {
+                start = trimmed[..start].rfind("/*")?;
+            }
             let cleaned = self.clean_comment_text(&trimmed[start..]);
             if !cleaned.is_empty() {
                 return Some(cleaned);
@@ -65,8 +71,9 @@ impl ParserEngine {
             return stripped.trim().to_string();
         }
 
-        // Handle block comments: /* ... */ or /** ... */
-        if text.starts_with("/*") && text.ends_with("*/") {
+        // Handle block comments: /* ... */ or /** ... */. The opener and the
+        // closer must not share a byte, as they do in `/*/`.
+        if text.len() >= 4 && text.starts_with("/*") && text.ends_with("*/") {
             let inner = &text[2..text.len() - 2];
             // Remove leading * from JSDoc-style (/** */)
             let inner = inner.trim_start_matches('*');
