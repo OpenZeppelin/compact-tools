@@ -61,6 +61,42 @@ fn mock_lines_and_compiler_stderr_interleave_in_order() {
     );
 }
 
+#[test]
+fn an_empty_src_fails_the_mock_build_in_process_and_spawned_alike() {
+    for spawned in [false, true] {
+        let workspace = Workspace::new("mock");
+        let before = workspace.snapshot();
+        let mut command = workspace.command(BIN).args(&["--src", "", "--skip-zk"]);
+        if spawned {
+            command = command.env("COMPACT_MOCK_BINARY", mock_stub());
+        }
+
+        let outcome = command.run();
+
+        assert_eq!(
+            outcome.code,
+            2,
+            "spawned {spawned}: {}",
+            outcome.transcript()
+        );
+        let refusal = if spawned {
+            "error: a value is required for '--dir <DIR>' but none was supplied\n"
+        } else {
+            ""
+        };
+        assert!(
+            outcome.stderr.ends_with(&format!(
+                "ℹ [COMPILE] Building mocks (compact-mock)\n{refusal}\
+                 ✖ [COMPILE] Mock build failed (compact-mock exit 2)\n"
+            )),
+            "spawned {spawned}: {}",
+            outcome.stderr
+        );
+        assert!(outcome.calls_of("compact").is_empty(), "{}", outcome.calls);
+        assert_eq!(workspace.snapshot(), before, "spawned {spawned}");
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn a_failing_stderr_stops_the_in_process_mock_build_with_exit_two() {

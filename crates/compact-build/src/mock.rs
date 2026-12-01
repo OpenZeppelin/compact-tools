@@ -167,6 +167,13 @@ pub fn prepare_compile(
         spawn_mock(binary, &mock_build_argv(&options, &config), cwd, ui)?;
         return Ok(compiler_args);
     }
+    // The spawned binary rejects an empty `--dir` with exit 2, before writing anything.
+    if options.search_dir().is_empty() {
+        return Err(MockError::Exit {
+            code: i32::from(mock_run::EXIT_ERROR),
+        }
+        .into());
+    }
     let request = mock_build_request(&options, &config, env);
     let paths = Paths {
         cwd: mock_config::normalize(cwd),

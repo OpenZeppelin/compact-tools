@@ -2,7 +2,8 @@
 # Stand-in for a spawned `compact-mock`, named by COMPACT_MOCK_BINARY.
 #
 # Each call appends `compact-mock-stub [<arg>]...` to $STUB_LOG, or logs nothing when it
-# is unset. It exits $STUB_MOCK_EXIT (default 0); `kill` makes it die by SIGKILL.
+# is unset. An empty `--dir` value exits 2, as compact-mock's clap does. Otherwise it
+# exits $STUB_MOCK_EXIT (default 0); `kill` makes it die by SIGKILL.
 # STUB_ENV=1 also logs `env TERM=... NO_COLOR=... COMPACT_DIRECTORY=... SKIP_ZK=...`.
 
 PATH=/usr/bin:/bin
@@ -21,6 +22,15 @@ if [ -n "$STUB_LOG" ]; then
       "${TERM-unset}" "$no_color" "${COMPACT_DIRECTORY-unset}" "${SKIP_ZK-unset}" >> "$STUB_LOG"
   fi
 fi
+
+previous=
+for arg in "$@"; do
+  if [ "$previous" = --dir ] && [ -z "$arg" ]; then
+    echo "error: a value is required for '--dir <DIR>' but none was supplied" >&2
+    exit 2
+  fi
+  previous=$arg
+done
 
 case "${STUB_MOCK_EXIT:-0}" in
   kill) kill -9 $$ ;;
