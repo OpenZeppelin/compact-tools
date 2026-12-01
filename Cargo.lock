@@ -465,6 +465,7 @@ version = "0.1.0"
 dependencies = [
  "assert_cmd",
  "clap",
+ "compact-toolchain",
  "compact-tree-sitter",
  "globset",
  "serde",

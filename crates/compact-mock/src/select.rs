@@ -187,43 +187,11 @@ pub fn unused_excludes(config: &Config, candidates: &[Candidate]) -> Vec<ConfigE
 /// working directory; any other glob matches the file name.
 #[must_use]
 pub fn file_glob(glob: &str, path: &Path, paths: &Paths) -> bool {
-    let text = if glob.contains('/') {
-        paths.show(path)
-    } else {
-        path.file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    };
-    let pattern: Vec<char> = glob.chars().collect();
-    let text: Vec<char> = text.chars().collect();
-    wildcard(&pattern, &text)
-}
-
-/// `*` and `?` matching with one backtrack point, linear in practice.
-fn wildcard(pattern: &[char], text: &[char]) -> bool {
-    let (mut p, mut t) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while t < text.len() {
-        match pattern.get(p) {
-            Some('*') => {
-                star = Some((p, t));
-                p += 1;
-            }
-            Some(&ch) if ch == '?' || ch == text[t] => {
-                p += 1;
-                t += 1;
-            }
-            _ => match star {
-                Some((at, from)) => {
-                    p = at + 1;
-                    t = from + 1;
-                    star = Some((at, from + 1));
-                }
-                None => return false,
-            },
-        }
-    }
-    pattern[p..].iter().all(|ch| *ch == '*')
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    compact_toolchain::glob::file_glob(glob, &paths.show(path), &file_name)
 }
 
 /// The rules that apply to no candidate `[mock].exclude` leaves, as information lines.
