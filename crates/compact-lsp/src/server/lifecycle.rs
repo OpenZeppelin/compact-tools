@@ -75,8 +75,11 @@ impl CompactLanguageServer {
             handle.abort();
         }
 
-        let (content, version) = match self.documents.get(&uri_string) {
-            Some(doc) => (doc.content.to_string(), Some(doc.version)),
+        let (content, open) = match self.documents.get(&uri_string) {
+            Some(doc) => (
+                doc.content.to_string(),
+                Some((doc.content.clone(), doc.version)),
+            ),
             None => {
                 let path = uri.path().as_str();
                 match std::fs::read_to_string(path) {
@@ -85,8 +88,16 @@ impl CompactLanguageServer {
                 }
             }
         };
+        let version = open.as_ref().map(|(_, version)| *version);
 
         let syntax = syntax_diagnostics(&self.parser_engine, &content);
+        // Only an open document has a lint layer; a closed dependent has no buffer.
+        let lint = match &open {
+            Some((rope, version)) => {
+                Some(self.lint_diagnostics(&uri, &content, rope, *version).await)
+            }
+            None => None,
+        };
 
         // Prefer the live buffer for open documents: unsaved edits must be
         // diagnosed, not the stale copy on disk.
@@ -107,13 +118,17 @@ impl CompactLanguageServer {
         let after_syntax =
             self.diagnostic_store
                 .replace(&uri_string, DiagnosticLayer::Syntax, version, syntax);
+        let after_lint = lint.and_then(|lint| {
+            self.diagnostic_store
+                .replace(&uri_string, DiagnosticLayer::Lint, version, lint)
+        });
         let after_compiler = self.diagnostic_store.replace(
             &uri_string,
             DiagnosticLayer::Compiler,
             version,
             compiler,
         );
-        if let Some(merged) = after_compiler.or(after_syntax) {
+        if let Some(merged) = after_compiler.or(after_lint).or(after_syntax) {
             publish_merged(&self.client, &self.diagnostic_store, uri, merged).await;
         }
     }
@@ -351,6 +366,14 @@ impl CompactLanguageServer {
             tracing::warn!("No workspace root provided by client");
         }
 
+        let lint_enabled = params
+            .initialization_options
+            .as_ref()
+            .and_then(|options| options.pointer("/lint/enable"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
+        self.lint.set_enabled(lint_enabled);
+
         Ok(InitializeResult {
             capabilities: ServerCapabilities {
                 text_document_sync: Some(TextDocumentSyncCapability::Options(
@@ -384,6 +407,7 @@ impl CompactLanguageServer {
                     prepare_provider: Some(true),
                     work_done_progress_options: Default::default(),
                 })),
+                code_action_provider: Some(code_actions::capability()),
                 signature_help_provider: Some(SignatureHelpOptions {
                     trigger_characters: Some(vec!["(".to_string(), ",".to_string()]),
                     retrigger_characters: None,
@@ -480,21 +504,32 @@ impl CompactLanguageServer {
         let uri = params.text_document.uri.clone();
         let uri_string = uri.to_string();
 
-        let Some((content, version)) = self.documents.get_mut(&uri_string).map(|mut doc| {
+        let Some((content, rope, version)) = self.documents.get_mut(&uri_string).map(|mut doc| {
             for change in params.content_changes {
                 doc.apply_change(change.range.as_ref(), &change.text);
             }
             doc.version = params.text_document.version;
-            (doc.content.to_string(), doc.version)
+            (doc.content.to_string(), doc.content.clone(), doc.version)
         }) else {
             return;
         };
 
-        // Syntax is replaced now; the compiler layer stays until the debounced
-        // pass replaces it.
+        // Syntax and lint are replaced now and published together; the compiler
+        // layer stays until the debounced pass replaces it.
         let syntax = syntax_diagnostics(&self.parser_engine, &content);
-        self.publish_layer(uri.clone(), DiagnosticLayer::Syntax, Some(version), syntax)
-            .await;
+        let lint = self.lint_diagnostics(&uri, &content, &rope, version).await;
+        let after_syntax = self.diagnostic_store.replace(
+            &uri_string,
+            DiagnosticLayer::Syntax,
+            Some(version),
+            syntax,
+        );
+        let after_lint =
+            self.diagnostic_store
+                .replace(&uri_string, DiagnosticLayer::Lint, Some(version), lint);
+        if let Some(merged) = after_lint.or(after_syntax) {
+            publish_merged(&self.client, &self.diagnostic_store, uri.clone(), merged).await;
+        }
 
         self.schedule_semantic_diagnostics(uri, content, version)
             .await;

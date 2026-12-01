@@ -14,13 +14,6 @@ use lsp_types::Diagnostic;
 pub enum DiagnosticLayer {
     Syntax,
     Compiler,
-    #[cfg_attr(
-        not(test),
-        allow(
-            dead_code,
-            reason = "set by the compact-lint bridge, which is not wired yet"
-        )
-    )]
     Lint,
 }
 

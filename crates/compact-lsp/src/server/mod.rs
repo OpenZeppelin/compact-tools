@@ -10,6 +10,7 @@
 
 mod base;
 mod builtins;
+mod code_actions;
 mod completion;
 mod diagnostic_store;
 mod format;
@@ -17,6 +18,7 @@ mod formatting;
 mod helpers;
 mod imports;
 mod lifecycle;
+mod lint;
 mod navigation;
 mod references;
 mod resolver;
@@ -34,6 +36,7 @@ use base::*;
 use diagnostic_store::{DiagnosticLayer, DiagnosticStore, MergedDiagnostics};
 use format::*;
 use helpers::*;
+use lint::LintBridge;
 
 use std::path::Path;
 use std::str::FromStr;
@@ -95,6 +98,9 @@ pub struct CompactLanguageServer {
 
     /// Reverse dependency map for cross-file error propagation.
     reverse_dependencies: Arc<DashMap<String, Vec<String>>>,
+
+    /// compact-lint session and config cache.
+    lint: LintBridge,
 }
 
 impl CompactLanguageServer {
@@ -139,6 +145,7 @@ impl CompactLanguageServer {
             pending_diagnostics: Arc::new(DashMap::new()),
             diagnostic_store: Arc::new(DiagnosticStore::new()),
             reverse_dependencies: Arc::new(DashMap::new()),
+            lint: LintBridge::new(),
         }
     }
 
@@ -255,6 +262,10 @@ impl LanguageServer for CompactLanguageServer {
     }
     async fn signature_help(&self, params: SignatureHelpParams) -> Result<Option<SignatureHelp>> {
         self.handle_signature_help(params).await
+    }
+
+    async fn code_action(&self, params: CodeActionParams) -> Result<Option<CodeActionResponse>> {
+        self.handle_code_action(params).await
     }
 }
 

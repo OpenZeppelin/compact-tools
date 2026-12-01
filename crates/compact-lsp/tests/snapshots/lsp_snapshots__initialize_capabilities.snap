@@ -3,6 +3,14 @@ source: crates/compact-lsp/tests/lsp_snapshots.rs
 expression: "response.pointer(\"/result/capabilities\")"
 ---
 {
+  "codeActionProvider": {
+    "codeActionKinds": [
+      "quickfix",
+      "source.fixAll.compact-lint",
+      "source.compact-lint.fixAllWithPlaceholders"
+    ],
+    "resolveProvider": false
+  },
   "completionProvider": {
     "resolveProvider": false,
     "triggerCharacters": [

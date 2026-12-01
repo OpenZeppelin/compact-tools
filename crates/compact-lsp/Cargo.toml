@@ -46,6 +46,9 @@ toml.workspace = true
 # Our diagnostic engine crate (version is required for `cargo publish`)
 compact-analyzer = { path = "../compact-analyzer", version = "0.6.1" }
 
+# Doc-comment lint diagnostics and fixes, without the CLI feature
+compact-lint.workspace = true
+
 [dev-dependencies]
 insta.workspace = true
 proptest.workspace = true

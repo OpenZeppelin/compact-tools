@@ -12,7 +12,7 @@ use crate::diagnostic::{Badge, Level, Span};
 use crate::edit::{self, Edit, apply, newline_of};
 use crate::fix::{self, FixError};
 use crate::report::RuleId;
-use crate::rules::{LintError, Linter};
+use crate::rules::{Issue, LintError, Linter};
 use crate::target::Selection;
 
 /// A `compact.toml` whose `[lint]` table loaded, with the file selection it implies.
@@ -74,6 +74,9 @@ pub struct Finding {
     pub span: Span,
     pub message: String,
     pub advice: String,
+    /// A tree-sitter `ERROR` or `MISSING` node, which any syntax check over the grammar
+    /// also reports. A comment overrun parses clean, so it is `false` there.
+    pub syntax_error: bool,
     pub fix: Option<Fix>,
 }
 
@@ -102,6 +105,29 @@ impl Session {
         source: &str,
         config: &LoadedConfig,
     ) -> Result<Vec<Finding>, LintError> {
+        self.collect(display, source, config, true)
+    }
+
+    /// [`Self::findings`] with every `fix` left `None`, for one parse instead of one per
+    /// fixable finding.
+    /// # Errors
+    /// Returns an error when tree-sitter produces no tree for `source`.
+    pub fn findings_without_fixes(
+        &mut self,
+        display: &Path,
+        source: &str,
+        config: &LoadedConfig,
+    ) -> Result<Vec<Finding>, LintError> {
+        self.collect(display, source, config, false)
+    }
+
+    fn collect(
+        &mut self,
+        display: &Path,
+        source: &str,
+        config: &LoadedConfig,
+        with_fixes: bool,
+    ) -> Result<Vec<Finding>, LintError> {
         let lint = &config.config;
         let issues = self.linter.issues(display, source, lint)?;
         let newline = newline_of(source);
@@ -113,7 +139,12 @@ impl Session {
             if level == Level::Off {
                 continue;
             }
-            let fix = match fix::edit_for(&issue, lint, newline) {
+            let edit = if with_fixes {
+                fix::edit_for(&issue, lint, newline)
+            } else {
+                None
+            };
+            let fix = match edit {
                 Some(edit) => {
                     if outline.is_none() {
                         outline = Some(self.linter.outline(display, source)?);
@@ -129,6 +160,7 @@ impl Session {
                 span: issue.span(),
                 message: issue.message(),
                 advice: issue.advice(lint),
+                syntax_error: matches!(issue, Issue::Parse { .. }),
                 fix,
             });
         }

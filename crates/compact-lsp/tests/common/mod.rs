@@ -239,6 +239,30 @@ impl LspClient {
         }
     }
 
+    /// Receive messages until one satisfies `predicate`, and return every
+    /// message received, the matching one last.
+    pub fn collect_until(&mut self, predicate: impl Fn(&Value) -> bool) -> Vec<Value> {
+        let deadline = Instant::now() + TIMEOUT;
+        let mut received = Vec::new();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "timed out; received so far: {received:#?}"
+            );
+            match self.rx.recv_timeout(remaining) {
+                Ok(value) => {
+                    let done = predicate(&value);
+                    received.push(value);
+                    if done {
+                        return received;
+                    }
+                }
+                Err(e) => panic!("timed out; received so far: {received:#?}: {e}"),
+            }
+        }
+    }
+
     /// Assert no `publishDiagnostics` notification for `uri` arrives within
     /// `window` (used to prove a pending debounce was cancelled).
     pub fn assert_no_diagnostics_for(&mut self, uri: &str, window: Duration) {
@@ -491,6 +515,21 @@ pub fn initialize_and_capture(client: &mut LspClient, root_uri: &str) -> Value {
     init
 }
 
+/// `initialize` with `initializationOptions`, then `initialized`.
+pub fn initialize_with_options(client: &mut LspClient, root_uri: &str, options: Value) {
+    let init = client.request(
+        "initialize",
+        json!({
+            "processId": null,
+            "rootUri": root_uri,
+            "capabilities": {},
+            "initializationOptions": options
+        }),
+    );
+    assert!(init.get("result").is_some(), "initialize failed: {init}");
+    client.notify("initialized", json!({}));
+}
+
 pub fn open(client: &mut LspClient, uri: &str, text: &str) {
     client.notify(
         "textDocument/didOpen",
@@ -654,6 +693,13 @@ pub fn copy_dir(from: &Path, to: &Path) {
 pub fn copy_fixtures_to(temp: &Path) -> PathBuf {
     let root = temp.join("fixtures");
     copy_dir(&fixtures_dir(), &root);
+    root
+}
+
+/// Copy the `tests/fixtures/lint/<name>` case into `temp` and return the copy.
+pub fn copy_lint_case(temp: &Path, name: &str) -> PathBuf {
+    let root = temp.join(name);
+    copy_dir(&fixtures_dir().join("lint").join(name), &root);
     root
 }
 

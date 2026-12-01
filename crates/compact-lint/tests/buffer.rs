@@ -176,7 +176,63 @@ fn an_overrun_comment_is_a_parse_finding() {
     assert_eq!(findings[0].rule, RuleId::PARSE);
     assert_eq!(findings[0].span.start.line, 3);
     assert_eq!(findings[0].span.start.column, 8);
+    assert!(!findings[0].syntax_error);
     assert!(findings[0].fix.is_none());
+}
+
+#[test]
+fn an_error_node_is_a_syntax_error_parse_finding() {
+    let root = fixtures().join("parse");
+    let findings = Session::new()
+        .expect("the bundled grammar loads")
+        .findings(
+            Path::new("Broken.compact"),
+            &read(&root.join("Broken.compact")),
+            &loaded(&root),
+        )
+        .expect("the buffer lints");
+
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].rule, RuleId::PARSE);
+    assert!(findings[0].syntax_error);
+}
+
+#[test]
+fn findings_without_fixes_equal_findings_but_for_the_fix() {
+    let mut session = Session::new().expect("the bundled grammar loads");
+    let mut fixable = 0;
+    for name in [
+        "missing-doc",
+        "fix-skeleton",
+        "forbidden-tag",
+        "parse",
+        "parse-comment-overrun",
+    ] {
+        let root = fixtures().join(name);
+        let config = loaded(&root);
+        for file in compact_files(&root) {
+            let display = file.strip_prefix(&root).expect("the file is in the case");
+            let source = read(&file);
+            let full = session
+                .findings(display, &source, &config)
+                .expect("the buffer lints");
+            let cheap = session
+                .findings_without_fixes(display, &source, &config)
+                .expect("the buffer lints");
+
+            fixable += full.iter().filter(|finding| finding.fix.is_some()).count();
+            assert!(cheap.iter().all(|finding| finding.fix.is_none()));
+            let unfixed: Vec<_> = full
+                .into_iter()
+                .map(|finding| buffer::Finding {
+                    fix: None,
+                    ..finding
+                })
+                .collect();
+            assert_eq!(cheap, unfixed, "{}", file.display());
+        }
+    }
+    assert!(fixable > 0, "some case offers a fix");
 }
 
 /// Every `fix-*` case with a committed `before/` and `after/` tree.
