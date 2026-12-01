@@ -93,6 +93,9 @@ A keystroke keeps the previous `compactc` layer until the debounced pass replace
 A `compactc` error in an included or imported file is shown on the line that includes
 it, prefixed with that file's name and position.
 
+A `compactc` run is killed when a newer pass supersedes it, or after 120 s. A timeout is
+logged and leaves the `compactc` layer empty.
+
 ## compact-lint in the editor
 
 Lint runs on open, change and save, over the unsaved buffer. A code-action request
