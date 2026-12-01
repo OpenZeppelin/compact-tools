@@ -414,6 +414,8 @@ fn copy_file(from: &Path, to: &Path, force: bool) -> io::Result<()> {
             return Err(io::Error::other("source and destination are the same file"));
         }
         if force && existing.is_file() && fs::OpenOptions::new().write(true).open(to).is_err() {
+            // A source that cannot be read leaves the destination in place, as `cp -f` does.
+            fs::File::open(from)?;
             fs::remove_file(to)?;
         }
     }

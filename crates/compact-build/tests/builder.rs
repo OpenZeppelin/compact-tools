@@ -977,6 +977,35 @@ fn copying_artifacts_skips_top_level_dotfiles_and_keeps_nested_ones() {
 }
 
 #[test]
+fn an_unreadable_artifact_leaves_its_read_only_dist_copy_in_place() {
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = Workspace::new(CASE);
+    let source = workspace.path().join("contracts/src/artifacts/Old/key.bin");
+    std::fs::write(&source, "v1\n").expect("the source is written");
+    std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+    assert_eq!(run(&workspace, &["--skip-zk"]).code, 0);
+    std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    // Root reads a mode-000 file anyway, so there is nothing to refuse.
+    let readable = std::fs::read(&source).is_ok();
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+    std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    if readable {
+        return;
+    }
+    assert_eq!(
+        workspace.read("contracts/dist/artifacts/Old/key.bin"),
+        "v1\n"
+    );
+    assert_eq!(
+        workspace.read("contracts/src/artifacts/Old/key.bin"),
+        "v1\n"
+    );
+}
+
+#[test]
 fn a_read_only_artifact_in_dist_is_replaced_like_cp_f() {
     use std::os::unix::fs::PermissionsExt;
     let workspace = Workspace::new(CASE);
