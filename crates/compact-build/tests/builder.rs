@@ -1110,6 +1110,37 @@ fn a_missing_src_is_reported_and_the_build_exits_zero() {
 }
 
 #[test]
+fn an_empty_src_ships_nothing_from_the_cwd() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/Root.compact", "root\n");
+    workspace.write("contracts/artifacts/Prev/key.bin", "key\n");
+
+    let (outcome, before, after) =
+        run_tracked(&workspace, &["--src", "", "--hierarchical", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(compile_calls(&outcome).is_empty(), "{}", outcome.calls);
+    assert_untouched_outside(&before, &after, &["contracts/dist"]);
+    let dist: Vec<(&str, &Entry)> = after
+        .iter()
+        .filter(|(path, _)| *path == "contracts/dist" || path.starts_with("contracts/dist/"))
+        .map(|(path, entry)| (path.as_str(), entry))
+        .collect();
+    assert_eq!(
+        dist,
+        [
+            ("contracts/dist", &Entry::Dir),
+            ("contracts/dist/a", &Entry::Dir),
+            ("contracts/dist/artifacts", &Entry::Dir),
+            (
+                "contracts/dist/index.js",
+                &Entry::File(b"export {};\n".to_vec())
+            ),
+        ]
+    );
+}
+
+#[test]
 fn extra_copies_follow_symlinks_and_skip_dangling_links_fifos_and_nameless_paths() {
     let workspace = Workspace::new(CASE);
     workspace.write("outside/real.txt", "real\n");

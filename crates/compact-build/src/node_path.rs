@@ -4,6 +4,19 @@
 //! The TypeScript tools built every input, artifact and match path with these, so a glob
 //! holding `/` sees the same text here as it did there.
 
+use std::path::{Path, PathBuf};
+
+/// The file Node's `fs` opens for `path` from `cwd`. An empty `path` stays empty, so a
+/// call on it fails with `ENOENT` as Node's did, never reading `cwd`.
+#[must_use]
+pub fn fs_path(cwd: &Path, path: &str) -> PathBuf {
+    if path.is_empty() {
+        PathBuf::new()
+    } else {
+        cwd.join(path)
+    }
+}
+
 /// `path.posix.join`: empty parts dropped, the rest joined with `/` and normalized.
 #[must_use]
 pub fn join(parts: &[&str]) -> String {

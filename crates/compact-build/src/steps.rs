@@ -16,6 +16,7 @@ use walkdir::WalkDir;
 
 use crate::error::{EXIT_ERROR, EXIT_FAILED, ExitCode};
 use crate::fnmatch::fnmatch;
+use crate::node_path;
 
 /// The fixed output directory, relative to `cwd`; `--out` never changes it.
 pub const DIST: &str = "dist";
@@ -157,7 +158,12 @@ pub fn compile_typescript(cwd: &Path) -> Result<StepOutput, StepError> {
 #[must_use]
 pub fn copy_artifacts(cwd: &Path, src: &str) -> StepOutput {
     let source = cwd.join(src).join("artifacts");
-    let entries = listing(&source).unwrap_or_default();
+    // An empty src names no directory, so nothing is read from the cwd.
+    let entries = if src.is_empty() {
+        Vec::new()
+    } else {
+        listing(&source).unwrap_or_default()
+    };
     let destination = cwd.join(DIST).join("artifacts");
     let _ = fs::create_dir_all(&destination);
     for name in entries {
@@ -284,7 +290,7 @@ struct SelectedFile {
 /// Regular `*.compact` files under `<src>`, sorted pre-order, that pass `filters`. Walk
 /// errors are skipped, as `find` reports them and goes on.
 fn select_compact(cwd: &Path, src: &str, filters: &CopyFilters) -> Vec<SelectedFile> {
-    let root = cwd.join(src);
+    let root = node_path::fs_path(cwd, src);
     let separator = if src.ends_with('/') { "" } else { "/" };
     walk(&root)
         .into_iter()

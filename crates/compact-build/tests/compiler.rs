@@ -273,6 +273,28 @@ fn a_missing_src_without_dir_warns_and_exits_zero() {
 }
 
 #[test]
+fn an_empty_src_reads_no_directory_and_compiles_nothing() {
+    let workspace = Workspace::new("compiler");
+    workspace.write("Root.compact", "");
+    let before = workspace.snapshot();
+
+    let outcome = workspace.command(BIN).args(&["--src", ""]).run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.ends_with(
+            "ℹ [COMPILE] Compact toolchain: 0.26.0\n\
+             Failed to read dir:  No such file or directory (os error 2)\n\
+             ⚠ [COMPILE] No .compact files found in .\n"
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert!(compile_calls(&outcome).is_empty(), "{}", outcome.calls);
+    assert_eq!(workspace.snapshot(), before);
+}
+
+#[test]
 fn an_argument_holding_a_space_reaches_compact_as_one_argument() {
     let workspace = Workspace::new("compiler");
 

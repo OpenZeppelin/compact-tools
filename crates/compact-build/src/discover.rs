@@ -45,7 +45,7 @@ struct Walk<'a> {
 
 impl Walk<'_> {
     fn dir(&self, dir: &str, ui: &mut Ui<'_>, found: &mut Vec<String>) {
-        let listing = match fs::read_dir(self.cwd.join(dir)) {
+        let listing = match fs::read_dir(node_path::fs_path(self.cwd, dir)) {
             Ok(listing) => listing,
             Err(error) => {
                 ui.eprint(&format!("Failed to read dir: {dir} {error}"), Tone::Plain);
