@@ -1,0 +1,44 @@
+[package]
+name = "compact-analyzer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Analysis engines (diagnostics, formatter, tree-sitter parser) for the Compact smart contract language"
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+
+# This is a library crate (not a binary)
+[lib]
+name = "compact_analyzer"
+path = "src/lib.rs"
+
+[dependencies]
+# LSP types (Diagnostic, Position, Range, etc.)
+lsp-types.workspace = true
+
+# We also need tower-lsp for some re-exports
+tower-lsp.workspace = true
+
+# Async - we spawn compactc as an async subprocess
+tokio.workspace = true
+
+# Error handling for library code
+anyhow.workspace = true
+
+# Parse compiler error output
+regex.workspace = true
+
+# Create temp directories for compiler output
+tempfile.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Tree-sitter for parsing
+tree-sitter.workspace = true
+tree-sitter-compact.workspace = true
+
+[dev-dependencies]
+# Used by the grammar-schema validation test.
+serde_json.workspace = true
