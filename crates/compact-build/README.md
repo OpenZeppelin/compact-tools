@@ -212,7 +212,7 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
 - No spinner animation: a step prints its start line, then its outcome line.
 - `FORCE_COLOR` is not read: colour needs a terminal.
 - The pty sets `TERM` and removes `NO_COLOR`, so `circuit-info.json` is written in
-  environments where the TS bins wrote none. It also sets `SHELL`, which `script` did not.
+  environments where the TS bins wrote none. `portable-pty` also sets `SHELL`.
 - A compile killed by a signal reports `code null`; under `script` TS reported `137`.
 - A hierarchical copy that would leave `dist/` is an error.
 - The flat copy keeps the last same-named file in name order; TS kept the last in
@@ -222,6 +222,8 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
 - A copied file gets its source's mode bits; `cp` applied the umask to a new file and
   kept an existing file's mode.
 - A FIFO or device at a copy destination is a copy error; `cp` opened it and blocked.
+- A copy onto its own source, as under `--src dist`, is skipped as a failed copy before
+  anything is opened; `cp` failed it too, with another message.
 - The artifact copy skips FIFOs and devices, which `cp -R` recreated, and creates its
   directories with the default mode, where `cp -R` kept the source's.
 - The artifact copy skips only the source directory that is `dist/artifacts` itself;
