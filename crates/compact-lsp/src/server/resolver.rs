@@ -92,27 +92,33 @@ impl CompactLanguageServer {
             return Some((file_uri, info));
         }
 
-        // 3. Any workspace file that declares a contract type with this name.
-        let candidates: Vec<String> = self
-            .symbol_cache
-            .iter()
-            .filter(|entry| {
-                entry
-                    .value()
-                    .iter()
-                    .any(|s| s.kind == CompletionSymbolKind::Contract && s.name == type_name)
-            })
-            .map(|entry| entry.key().clone())
-            .collect();
-        for file_uri in candidates {
-            let content = self.source_for(&file_uri);
-            if let Some(content) = content
-                && let Some(info) = self.parse_contract_type(&content, type_name)
-            {
-                return Some((file_uri, info));
+        // 3. The one workspace file that declares a contract type with this name.
+        let (file_uri, _) = self.sole_declaration(|s| {
+            s.kind == CompletionSymbolKind::Contract && s.name == type_name
+        })?;
+        let content = self.source_for(&file_uri)?;
+        let info = self.parse_contract_type(&content, type_name)?;
+        Some((file_uri, info))
+    }
+
+    /// The declaration matching `matches` when exactly one workspace file has
+    /// one. A name declared in several unimported files is ambiguous.
+    fn sole_declaration(
+        &self,
+        matches: impl Fn(&CompletionSymbol) -> bool,
+    ) -> Option<(String, CompletionSymbol)> {
+        let mut found: Option<(String, CompletionSymbol)> = None;
+        for entry in self.symbol_cache.iter() {
+            let Some(symbol) = entry.value().iter().find(|s| matches(s)) else {
+                continue;
+            };
+            match &found {
+                Some((uri, _)) if canonical_key(uri) == canonical_key(entry.key()) => {}
+                Some(_) => return None,
+                None => found = Some((entry.key().clone(), symbol.clone())),
             }
         }
-        None
+        found
     }
 
     pub(super) fn parse_contract_type(
@@ -124,7 +130,8 @@ impl CompactLanguageServer {
         parser.contract_type(content, name)
     }
 
-    /// Resolve a bare symbol name: a `prefix` import first, then any workspace file.
+    /// Resolve a bare symbol name: an import first, then the one workspace file
+    /// that declares it.
     pub(super) fn find_symbol_anywhere(
         &self,
         current_uri: &str,
@@ -133,12 +140,7 @@ impl CompactLanguageServer {
         if let Some(found) = self.find_imported_symbol(current_uri, name) {
             return Some(found);
         }
-        for entry in self.symbol_cache.iter() {
-            if let Some(symbol) = entry.value().iter().find(|s| s.name == name) {
-                return Some((entry.key().clone(), symbol.clone()));
-            }
-        }
-        None
+        self.sole_declaration(|s| s.name == name)
     }
 
     /// Resolve the contract type of a value named `var_name` in `content`.
@@ -568,17 +570,15 @@ impl CompactLanguageServer {
                 }
             }
 
-            // Prefix import: `import "./mod" prefix P_`.
-            let prefix = match &import.prefix {
-                Some(p) => p,
-                None => continue,
-            };
-
-            if !name.starts_with(prefix) {
+            if !import.elements.is_empty() {
                 continue;
             }
 
-            let symbol_name = &name[prefix.len()..];
+            // Prefix import (`import "./mod" prefix P_`) or plain import.
+            let prefix = import.prefix.as_deref().unwrap_or_default();
+            let Some(symbol_name) = name.strip_prefix(prefix) else {
+                continue;
+            };
             if symbol_name.is_empty() {
                 continue;
             }

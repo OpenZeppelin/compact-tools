@@ -389,3 +389,50 @@ fn test_contract_circuit_rename_resolves_each_receiver_in_its_own_circuit() {
     )]);
     assert_eq!(edits(&response), expected, "{response}");
 }
+
+const TOKEN: &str = "export contract Token {\n    circuit transfer(): Boolean;\n}\n";
+
+#[test]
+fn test_contract_circuit_rename_follows_the_plain_import() {
+    let main =
+        "import \"./b/token\";\n\ncircuit f(t: Token): Boolean {\n    return t.transfer();\n}\n";
+    let mut ws = Workspace::new(&[
+        ("a/token.compact", TOKEN),
+        ("b/token.compact", TOKEN),
+        ("main.compact", main),
+    ]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "transfer", 0), "send");
+    let changed: Vec<String> = response
+        .pointer("/result/changes")
+        .and_then(Value::as_object)
+        .map(|changes| changes.keys().cloned().collect())
+        .unwrap_or_default();
+    assert_eq!(changed.len(), 2, "{response}");
+    assert!(
+        changed.iter().any(|uri| uri.ends_with("/b/token.compact")),
+        "{response}"
+    );
+    assert!(
+        changed.iter().any(|uri| uri.ends_with("/main.compact")),
+        "{response}"
+    );
+}
+
+#[test]
+fn test_contract_circuit_rename_refuses_an_ambiguous_unimported_type() {
+    let main = "circuit f(t: Token): Boolean {\n    return t.transfer();\n}\n";
+    let mut ws = Workspace::new(&[
+        ("a/token.compact", TOKEN),
+        ("b/token.compact", TOKEN),
+        ("main.compact", main),
+    ]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "transfer", 0), "send");
+    assert!(
+        response.get("result").is_none_or(Value::is_null),
+        "{response}"
+    );
+}
