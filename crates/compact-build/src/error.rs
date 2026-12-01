@@ -7,6 +7,21 @@ use compact_toolchain::pty::PtyError;
 use thiserror::Error;
 
 use crate::args::ArgsError;
+use crate::mock::TomlError;
+use crate::steps::StepError;
+
+/// Why a `compact-builder` run stopped.
+#[derive(Debug, Error)]
+pub enum BuilderError {
+    #[error(transparent)]
+    Args(#[from] ArgsError),
+    #[error(transparent)]
+    Toml(#[from] TomlError),
+    #[error(transparent)]
+    Compile(#[from] CompileError),
+    #[error(transparent)]
+    Step(#[from] StepError),
+}
 
 /// Why one file's compile failed.
 #[derive(Debug, Error)]
@@ -63,6 +78,17 @@ impl ExitCode for ArgsError {
     }
 }
 
+impl ExitCode for BuilderError {
+    fn exit_code(&self) -> u8 {
+        match self {
+            Self::Args(error) => error.exit_code(),
+            Self::Toml(error) => error.exit_code(),
+            Self::Compile(error) => error.exit_code(),
+            Self::Step(error) => error.exit_code(),
+        }
+    }
+}
+
 impl ExitCode for CompileError {
     fn exit_code(&self) -> u8 {
         match self {
@@ -102,8 +128,12 @@ pub fn chain(error: &dyn std::error::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CompileCause, CompileError, EXIT_ERROR, EXIT_FAILED, ExitCode, chain};
+    use super::{
+        BuilderError, CompileCause, CompileError, EXIT_ERROR, EXIT_FAILED, ExitCode, chain,
+    };
     use crate::args::{ArgsError, ValueFlag};
+    use crate::mock::TomlError;
+    use crate::steps::StepError;
     use compact_toolchain::circuit_info::CircuitInfoError;
     use compact_toolchain::pty::PtyError;
     use std::io;
@@ -191,6 +221,65 @@ mod tests {
         for (error, code) in cases {
             assert_eq!(error.exit_code(), code, "{error}");
         }
+    }
+
+    #[test]
+    fn every_step_error_maps_to_its_documented_exit_code() {
+        let gone = || io::Error::other("gone");
+        let cases = [
+            (
+                StepError::TscFailed {
+                    code: None,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                },
+                EXIT_FAILED,
+            ),
+            (StepError::Clean { source: gone() }, EXIT_ERROR),
+            (StepError::TscSpawn { source: gone() }, EXIT_ERROR),
+            (StepError::ReadDist { source: gone() }, EXIT_ERROR),
+            (
+                StepError::RemoveWitnesses {
+                    path: "w".into(),
+                    source: gone(),
+                },
+                EXIT_ERROR,
+            ),
+            (
+                StepError::CopyCompact {
+                    from: "a".into(),
+                    to: "b".into(),
+                    source: gone(),
+                },
+                EXIT_ERROR,
+            ),
+            (
+                StepError::Escape {
+                    path: "../x".to_owned(),
+                },
+                EXIT_ERROR,
+            ),
+        ];
+        for (error, code) in cases {
+            assert_eq!(error.exit_code(), code, "{error}");
+            assert_eq!(BuilderError::Step(error).exit_code(), code);
+        }
+        assert_eq!(
+            BuilderError::Compile(compilation(CompileCause::Exited { code: Some(1) })).exit_code(),
+            EXIT_FAILED
+        );
+        assert_eq!(
+            BuilderError::Args(ArgsError::CopyMissingValue).exit_code(),
+            EXIT_ERROR
+        );
+        assert_eq!(
+            BuilderError::Toml(TomlError {
+                path: "c".into(),
+                reason: String::new(),
+            })
+            .exit_code(),
+            EXIT_ERROR
+        );
     }
 
     #[test]

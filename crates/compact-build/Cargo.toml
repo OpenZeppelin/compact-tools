@@ -20,9 +20,14 @@ path = "src/lib.rs"
 name = "compact-compiler"
 path = "src/bin/compact-compiler.rs"
 
+[[bin]]
+name = "compact-builder"
+path = "src/bin/compact-builder.rs"
+
 [dependencies]
 anstyle.workspace = true
 thiserror.workspace = true
+walkdir.workspace = true
 compact-mock.workspace = true
 compact-toolchain.workspace = true
 

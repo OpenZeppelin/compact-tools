@@ -7,11 +7,14 @@ use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
-use crate::args::{self, ArgsError, COMPILER_USAGE, CompilerOptions, Local};
+use crate::args::{
+    self, ArgsError, BUILDER_USAGE, BuilderOptions, COMPILER_USAGE, CompilerOptions, Local,
+};
+use crate::builder::Builder;
 use crate::compile::Compiler;
 use crate::env::Env;
-use crate::error::{CompileError, ExitCode, chain};
-use crate::mock::{MockError, PrepareError, TomlError, prepare_compile};
+use crate::error::{BuilderError, CompileError, ExitCode, chain};
+use crate::mock::{MockError, PrepareError, TomlError, builder_excludes, prepare_compile};
 use crate::ui::{Tone, Ui};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -103,6 +106,61 @@ pub fn compact_compiler(
             failure.exit_code()
         }
     }
+}
+
+/// `compact-builder` with `args` (the argv after the program name), returning its exit
+/// code. Never builds mocks; applies the `[mock]` excludes anyway.
+#[must_use]
+pub fn compact_builder(
+    args: Vec<OsString>,
+    env: &Env,
+    cwd: io::Result<PathBuf>,
+    ui: &mut Ui<'_>,
+) -> u8 {
+    let args = match args::to_strings(args) {
+        Ok(args) => args,
+        Err(error) => return render_builder(&BuilderError::Args(error), ui),
+    };
+    match args::scan_local(&args, true) {
+        Some(Local::Help) => {
+            ui.print(BUILDER_USAGE.trim_end_matches('\n'), Tone::Plain);
+            return 0;
+        }
+        Some(Local::Version) => {
+            ui.print(&format!("compact-builder {VERSION}"), Tone::Plain);
+            return 0;
+        }
+        None => {}
+    }
+    ui.info("[BUILD] Compact Builder started", Tone::Blue);
+    match run_builder(&args, env, cwd, ui) {
+        Ok(()) => 0,
+        Err(error) => render_builder(&error, ui),
+    }
+}
+
+fn run_builder(
+    args: &[String],
+    env: &Env,
+    cwd: io::Result<PathBuf>,
+    ui: &mut Ui<'_>,
+) -> Result<(), BuilderError> {
+    let cwd = cwd.map_err(|source| CompileError::Io {
+        what: "cwd".to_owned(),
+        source,
+    })?;
+    let mut options = BuilderOptions::parse(args, env.skip_zk)?;
+    options.always_exclude = builder_excludes(&cwd)?;
+    Builder::new(options, env.compact_bin.clone(), cwd).build(ui)
+}
+
+/// Prints the one failure line and returns the exit code.
+fn render_builder(error: &BuilderError, ui: &mut Ui<'_>) -> u8 {
+    ui.fail(
+        &format!("[BUILD] Unexpected error: {}", chain(error)),
+        Tone::Red,
+    );
+    error.exit_code()
 }
 
 fn run_compiler(

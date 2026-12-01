@@ -1,0 +1,45 @@
+exit: 0
+--- stdout
+
+
+
+
+
+
+
+
+
+
+
+
+--- stderr
+ℹ [BUILD] Compact Builder started
+ℹ [COMPILE] Compact developer tools: compact 0.2.0
+ℹ [COMPILE] Compact toolchain: 0.26.0
+ℹ [COMPILE] Found 3 .compact file(s) to compile
+- [COMPILE] [1/3] Compiling Alpha.compact
+✔ [COMPILE] [1/3] Compiled Alpha.compact
+- [COMPILE] [2/3] Compiling MockAlpha.compact
+✔ [COMPILE] [2/3] Compiled MockAlpha.compact
+- [COMPILE] [3/3] Compiling token/Zeta.compact
+✔ [COMPILE] [3/3] Compiled token/Zeta.compact
+- [BUILD] [1/6] Cleaning dist directory
+✔ [BUILD] [1/6] Cleaning dist directory
+- [BUILD] [2/6] Compiling TypeScript
+✔ [BUILD] [2/6] Compiling TypeScript
+- [BUILD] [3/6] Copying artifacts
+✔ [BUILD] [3/6] Copying artifacts
+- [BUILD] [4/6] Removing witness directories from dist
+✔ [BUILD] [4/6] Removing witness directories from dist
+- [BUILD] [5/6] Copying .compact files (preserving structure)
+✔ [BUILD] [5/6] Copying .compact files (preserving structure)
+- [BUILD] [6/6] Copying additional files to dist
+✔ [BUILD] [6/6] Copying additional files to dist
+--- calls
+compact [--version]
+compact [--version]
+compact [compile] [--version]
+compact [compile] [--skip-zk] [src/Alpha.compact] [artifacts/Alpha]
+compact [compile] [--skip-zk] [src/MockAlpha.compact] [artifacts/MockAlpha]
+compact [compile] [--skip-zk] [src/token/Zeta.compact] [artifacts/token/Zeta]
+tsc [--project] [tsconfig.build.json]

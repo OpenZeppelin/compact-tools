@@ -447,6 +447,7 @@ dependencies = [
  "compact-toolchain",
  "tempfile",
  "thiserror 2.0.20",
+ "walkdir",
 ]
 
 [[package]]
