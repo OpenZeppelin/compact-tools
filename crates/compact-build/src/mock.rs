@@ -32,6 +32,8 @@ pub struct TomlError {
     pub reason: String,
 }
 
+/// Why the mock build failed. Exits 1 only when compact-mock exits 1, which is a failed
+/// mock compile.
 #[derive(Debug, Error)]
 pub enum MockError {
     /// Only a spawned `COMPACT_MOCK_BINARY` fails this way.

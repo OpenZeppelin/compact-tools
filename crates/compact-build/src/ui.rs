@@ -118,7 +118,6 @@ impl<'a> Ui<'a> {
 
     /// Flushes both streams, so nothing is reordered against a child that inherits them.
     pub fn flush(&mut self) {
-        // Best effort, as every write here.
         let _ = self.out.flush();
         let _ = self.err.flush();
     }

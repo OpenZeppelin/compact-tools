@@ -1,6 +1,6 @@
 //! `compact-compiler` and `compact-builder` for Compact projects.
 //!
-//! [`cli`] is each binary minus `main`. [`args`] is their argv grammar, [`env`] the one
+//! [`cli`] is each binary minus `main`. [`args`] is their argv grammar, [`env`](mod@env) the one
 //! snapshot of the environment they read, and [`ui`] their output streams. [`validate`]
 //! runs the version calls, [`discover`] finds the sources, and [`compile`] compiles each
 //! one under a pty; [`display`] cleans a failed compile's output. [`mock`] reads the

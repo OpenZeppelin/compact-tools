@@ -8,7 +8,9 @@ use crate::error::CompileError;
 /// What the version calls report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnvInfo {
+    /// `compact --version`, trimmed.
     pub dev_tools: String,
+    /// `compact compile [+<version>] --version`, trimmed.
     pub toolchain: String,
 }
 

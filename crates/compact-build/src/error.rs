@@ -33,6 +33,7 @@ pub enum CompileCause {
     CannotRun(#[source] PtyError),
 }
 
+/// Why a compile run stopped. Only a compile that ran and failed exits 1.
 #[derive(Debug, Error)]
 pub enum CompileError {
     #[error("'compact' CLI not found in PATH. Please install the Compact developer tools.")]
@@ -58,7 +59,7 @@ pub enum CompileError {
     },
 }
 
-/// A compile or `tsc` ran and failed.
+/// A compile, a mock compile or `tsc` ran and failed.
 pub const EXIT_FAILED: u8 = 1;
 
 /// Usage, config, IO or a missing toolchain.

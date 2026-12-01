@@ -17,6 +17,7 @@ use crate::node_path;
 use crate::ui::{Tone, Ui};
 use crate::validate::{EnvInfo, validate};
 
+/// One `compact-compiler` run after the mock build.
 pub struct Compiler {
     options: CompilerOptions,
     binary: OsString,

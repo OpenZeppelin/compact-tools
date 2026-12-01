@@ -118,7 +118,7 @@ impl Default for CompilerOptions {
 }
 
 impl CompilerOptions {
-    /// Parses the compiler grammar. `skip_zk` puts one `--skip-zk` before every flag.
+    /// `skip_zk` puts one `--skip-zk` before every forwarded flag.
     /// # Errors
     /// [`ArgsError::MissingValue`] for a value flag that is last or followed by `--…`.
     pub fn parse(args: &[String], skip_zk: bool) -> Result<Self, ArgsError> {

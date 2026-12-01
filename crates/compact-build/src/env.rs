@@ -4,7 +4,8 @@ use std::ffi::OsString;
 
 use compact_toolchain::command::{DEFAULT_BINARY, SKIP_ZK_ENV};
 
-/// Names the `compact` executable for every compile.
+/// Names the `compact` executable for the version calls, every compile, and the
+/// in-process mock build when `COMPACT_MOCK_COMPACT_BIN` is unset.
 pub const COMPACT_BIN_ENV: &str = "COMPACT_BUILD_COMPACT_BIN";
 
 /// A `compact-mock` executable to spawn for the mock build instead of running it in process.

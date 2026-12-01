@@ -24,6 +24,7 @@ const TSC: &str = "tsc";
 
 const TSC_ARGS: [&str; 2] = ["--project", "tsconfig.build.json"];
 
+/// Why a builder step failed. Only a failed `tsc` exits 1.
 #[derive(Debug, Error)]
 pub enum StepError {
     #[error("cannot clean dist")]

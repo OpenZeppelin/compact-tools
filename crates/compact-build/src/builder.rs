@@ -22,7 +22,8 @@ pub enum Step {
     /// Reads `<src>/artifacts`, never `--out`, and never fails; kept on purpose.
     CopyArtifacts,
     RemoveWitnesses,
-    /// The flat copy ignores `--dir` and every copy error; kept on purpose.
+    /// Walks all of `<src>`, ignoring `--dir`; the flat copy also ignores every copy error.
+    /// Kept on purpose.
     CopyCompact {
         hierarchical: bool,
     },
