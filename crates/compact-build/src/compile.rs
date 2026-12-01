@@ -140,8 +140,12 @@ impl Compiler {
 
     fn compile_file(&self, file: &str, step: &str, ui: &mut Ui<'_>) -> Result<(), CompileError> {
         ui.start(&format!("[COMPILE] {step} Compiling {file}"), Tone::Blue);
-        let input = node_path::join(&[&self.options.src, file]);
-        let out = artifact_dir(&self.options.out, file, self.options.hierarchical);
+        let input = not_an_option(node_path::join(&[&self.options.src, file]));
+        let out = not_an_option(artifact_dir(
+            &self.options.out,
+            file,
+            self.options.hierarchical,
+        ));
         let argv = compile_argv(
             self.options.version.as_deref(),
             &self.options.flags,
@@ -204,6 +208,15 @@ pub fn artifact_dir(out: &str, file: &str, hierarchical: bool) -> String {
         node_path::join(&[out, dir, stem])
     } else {
         node_path::join(&[out, stem])
+    }
+}
+
+/// `path` with `./` in front when it starts with `-`, so `compact` reads it as a path.
+fn not_an_option(path: String) -> String {
+    if path.starts_with('-') {
+        format!("./{path}")
+    } else {
+        path
     }
 }
 

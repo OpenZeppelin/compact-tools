@@ -634,6 +634,24 @@ fn a_pty_spawn_failure_exits_two() {
 }
 
 #[test]
+fn a_path_starting_with_a_dash_reaches_compact_as_a_path() {
+    let workspace = Workspace::empty();
+    workspace.write("-x.compact", "");
+
+    let outcome = workspace
+        .command(BIN)
+        .args(&["--src", ".", "--out", "."])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome),
+        ["compact [compile] [./-x.compact] [./-x]"]
+    );
+    assert!(workspace.path().join("-x/circuit-info.json").is_file());
+}
+
+#[test]
 fn a_relative_compiler_path_runs_the_same_file_for_every_call() {
     let workspace = Workspace::new("compiler");
     std::fs::create_dir(workspace.path().join("tools")).expect("dirs");

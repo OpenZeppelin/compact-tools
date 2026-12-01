@@ -195,6 +195,8 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
   every compile.
 - Exit codes 1 and 2 instead of always 1.
 - Forwarded arguments reach `compact compile` verbatim, never re-split by a shell.
+- A source or artifact path starting with `-` reaches `compact compile` as `./-...`, so
+  it is never read as an option.
 - Files are discovered in sorted order.
 - No spinner animation: a step prints its start line, then its outcome line.
 - The pty sets `TERM` and removes `NO_COLOR`, so `circuit-info.json` is written in
