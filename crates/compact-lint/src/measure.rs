@@ -536,4 +536,56 @@ mod tests {
         assert_eq!(timestamp(moment), "2026-01-01T00:00:00.000Z");
         assert_eq!(civil_date(0), (1970, 1, 1));
     }
+
+    #[test]
+    fn parse_sorts_measurements_by_name_whatever_the_transcript_order() {
+        let rows = "circuit \"zeta\" (k=7, rows=74)\ncircuit \"alpha\" (k=9, rows=301)\ncircuit \"mid\" (k=8, rows=150)\n";
+
+        assert_eq!(
+            parse(rows),
+            [
+                measurement("alpha", 9, 301),
+                measurement("mid", 8, 150),
+                measurement("zeta", 7, 74),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_timestamp_with_milliseconds_still_renders_000() {
+        assert_eq!(
+            timestamp(UNIX_EPOCH + Duration::from_millis(1_234)),
+            "1970-01-01T00:00:01.000Z"
+        );
+        assert_eq!(
+            timestamp(UNIX_EPOCH + Duration::from_millis(86_399_999)),
+            "1970-01-01T23:59:59.000Z"
+        );
+    }
+
+    #[test]
+    fn a_written_artifact_lists_circuits_by_name_with_a_whole_second_timestamp() {
+        let directory = tempfile::tempdir().expect("a temporary directory is available");
+        let measured = parse(&clean(
+            "  circuit \"zeta\" (k=7, rows=74)\r\n  circuit \"alpha\" (k=9, rows=301)\r\n",
+        ));
+
+        let path = write_artifact(
+            directory.path(),
+            Path::new("src/Two.compact"),
+            "src/Two.compact",
+            &measured,
+        )
+        .expect("the artifact is writable");
+        let text = std::fs::read_to_string(&path).expect("the artifact is readable");
+        let key = "\"generatedAt\": \"";
+        let start = text.find(key).expect("a generatedAt key") + key.len();
+        let stamp = &text[start..start + 24];
+
+        assert_eq!(&stamp[19..], ".000Z", "{text}");
+        assert_eq!(
+            text.replacen(stamp, "<generatedAt>", 1),
+            "{\n  \"generatedAt\": \"<generatedAt>\",\n  \"source\": \"src/Two.compact\",\n  \"circuits\": [\n    {\n      \"name\": \"alpha\",\n      \"k\": 9,\n      \"rows\": 301\n    },\n    {\n      \"name\": \"zeta\",\n      \"k\": 7,\n      \"rows\": 74\n    }\n  ]\n}\n"
+        );
+    }
 }
