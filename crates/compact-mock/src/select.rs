@@ -310,4 +310,29 @@ mod tests {
             )]
         );
     }
+
+    #[test]
+    fn a_slash_glob_matches_the_path_relative_to_the_working_directory() {
+        let paths = Paths {
+            cwd: std::path::PathBuf::from("/work"),
+        };
+        let inside = "/work/src/lib/Alpha.compact";
+        let outside = "/elsewhere/lib/Alpha.compact";
+
+        for (glob, path, expected) in [
+            ("src/lib/*", inside, true),
+            ("*/lib/Alpha.compact", inside, true),
+            ("lib/*", inside, false),
+            ("/work/src/lib/*", inside, false),
+            ("/elsewhere/*", outside, true),
+            ("Alpha*", inside, true),
+            ("src*", inside, false),
+        ] {
+            assert_eq!(
+                super::file_glob(glob, std::path::Path::new(path), &paths),
+                expected,
+                "{glob} against {path}"
+            );
+        }
+    }
 }
