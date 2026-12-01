@@ -297,21 +297,27 @@ impl ParserEngine {
     /// Extract circuit function signature.
     pub(super) fn extract_circuit_signature(&self, node: Node, source: &[u8]) -> Option<String> {
         let name = self.get_field_text(node, "id", source)?;
+        let generics = self
+            .get_field_text(node, "gparams", source)
+            .unwrap_or_default();
         let params = self.extract_params(node, source);
         let return_type = self
             .get_field_text(node, "type", source)
             .unwrap_or_default();
-        Some(format!("circuit {}({}): {}", name, params, return_type))
+        Some(format!("circuit {name}{generics}({params}): {return_type}"))
     }
 
     /// Extract witness function signature.
     pub(super) fn extract_witness_signature(&self, node: Node, source: &[u8]) -> Option<String> {
         let name = self.get_field_text(node, "id", source)?;
+        let generics = self
+            .get_field_text(node, "gparams", source)
+            .unwrap_or_default();
         let params = self.extract_params(node, source);
         let return_type = self
             .get_field_text(node, "type", source)
             .unwrap_or_default();
-        Some(format!("witness {}({}): {}", name, params, return_type))
+        Some(format!("witness {name}{generics}({params}): {return_type}"))
     }
 
     /// Extract function parameters as a string.

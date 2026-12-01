@@ -2214,6 +2214,28 @@ fn test_a_block_comment_fallback_stops_at_the_previous_sibling() {
 }
 
 #[test]
+fn test_hover_signatures_keep_generic_parameters() {
+    let mut parser = ParserEngine::new();
+    let source = "circuit identity<T>(value: T): T { return value; }\nwitness pick<#n>(v: Vector<n, Field>): Field;\n";
+
+    let circuit = parser.hover_info(source, 0, 8).expect("circuit hover");
+    let witness = parser.hover_info(source, 1, 8).expect("witness hover");
+
+    assert!(
+        circuit.content.contains("circuit identity<T>(value: T): T"),
+        "{}",
+        circuit.content
+    );
+    assert!(
+        witness
+            .content
+            .contains("witness pick<#n>(v: Vector<n, Field>): Field"),
+        "{}",
+        witness.content
+    );
+}
+
+#[test]
 fn test_hover_no_doc_comment() {
     let mut parser = ParserEngine::new();
     // No doc comment, just the circuit
