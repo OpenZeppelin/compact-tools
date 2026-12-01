@@ -1,0 +1,7 @@
+pragma language_version >= 0.23.0;
+
+circuit bump(): [] {
+  _count.increment(1) +;
+}
+
+export ledger _count: Counter;

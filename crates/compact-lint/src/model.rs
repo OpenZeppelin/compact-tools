@@ -3,6 +3,7 @@
 use std::fmt;
 use std::ops::Range;
 
+use compact_tree_sitter::kinds;
 use tree_sitter::Node;
 
 use crate::doc::{DocComment, Prose, TagOccurrence};
@@ -30,15 +31,15 @@ impl DeclKind {
     #[must_use]
     pub fn from_node_kind(node_kind: &str) -> Option<Self> {
         match node_kind {
-            "module_declaration" => Some(Self::Module),
-            "circuit_declaration" => Some(Self::Circuit),
-            "ledger_declaration" => Some(Self::Ledger),
-            "witness_declaration" => Some(Self::Witness),
-            "constructor_declaration" => Some(Self::Constructor),
-            "struct_declaration" => Some(Self::Struct),
-            "enum_declaration" => Some(Self::Enum),
-            "contract_declaration" => Some(Self::Contract),
-            "type_declaration" => Some(Self::Type),
+            kinds::MODULE => Some(Self::Module),
+            kinds::CIRCUIT => Some(Self::Circuit),
+            kinds::LEDGER => Some(Self::Ledger),
+            kinds::WITNESS => Some(Self::Witness),
+            kinds::CONSTRUCTOR => Some(Self::Constructor),
+            kinds::STRUCT => Some(Self::Struct),
+            kinds::ENUM => Some(Self::Enum),
+            kinds::CONTRACT => Some(Self::Contract),
+            kinds::TYPE_ALIAS => Some(Self::Type),
             _ => None,
         }
     }
@@ -70,7 +71,7 @@ impl fmt::Display for DeclKind {
 #[derive(Clone, Debug)]
 pub struct Declaration {
     pub kind: DeclKind,
-    /// The `name` field; `constructor` has none.
+    /// The text of the kind's name field; `constructor` has none.
     pub name: Option<String>,
     /// The declaration carries the `export` token itself; nesting never grants it.
     pub exported: bool,
@@ -135,11 +136,9 @@ fn collect(parent: Node<'_>, source: &str, out: &mut Vec<Declaration>) {
 
         out.push(declaration(kind, node, source));
 
-        // Only modules nest; every other body is an opaque token run.
-        if kind == DeclKind::Module
-            && let Some(body) = node.child_by_field_name("body")
-        {
-            collect(body, source, out);
+        // Only modules nest declarations, as direct children.
+        if kind == DeclKind::Module {
+            collect(node, source, out);
         }
     }
 }
@@ -150,20 +149,20 @@ fn declaration(kind: DeclKind, node: Node<'_>, source: &str) -> Declaration {
     let mut pure = false;
     for child in node.children(&mut cursor) {
         match child.kind() {
-            "export" => exported = true,
-            "pure" => pure = true,
+            kinds::EXPORT => exported = true,
+            kinds::PURE => pure = true,
             _ => {}
         }
     }
 
-    let name = node
-        .child_by_field_name("name")
+    let name_node =
+        kinds::name_field(node.kind()).and_then(|field| node.child_by_field_name(field));
+    let name = name_node
         .and_then(|name| text(name, source))
         .map(str::to_owned);
 
     let start = node.start_position();
-    let end = node
-        .child_by_field_name("name")
+    let end = name_node
         .or_else(|| node.child(0))
         .map_or_else(|| node.end_position(), |token| token.end_position());
 
@@ -183,13 +182,14 @@ fn declaration(kind: DeclKind, node: Node<'_>, source: &str) -> Declaration {
 /// or block comment in between breaks the attachment.
 fn attached_doc(node: Node<'_>, source: &str) -> Option<AttachedDoc> {
     let previous = node.prev_named_sibling()?;
-    if previous.kind() != "doc_comment" {
+    let comment = text(previous, source)?;
+    if previous.kind() != kinds::COMMENT || !kinds::is_doc_comment_text(comment) {
         return None;
     }
 
     let start = previous.start_position();
     Some(AttachedDoc {
-        comment: DocComment::parse(text(previous, source)?),
+        comment: DocComment::parse(comment),
         start_row: start.row,
         start_column: start.column,
         range: previous.start_byte()..previous.end_byte(),

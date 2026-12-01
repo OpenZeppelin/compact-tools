@@ -6,6 +6,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use compact_tree_sitter::kinds;
 use thiserror::Error;
 use tree_sitter::{Node, Parser};
 
@@ -399,7 +400,7 @@ impl Linter {
 
     /// Runs every rule over one file, in source order.
     ///
-    /// A tree holding an `ERROR` or `MISSING` node yields a single `parse` issue and no
+    /// An `ERROR` or `MISSING` node outside a body yields a single `parse` issue and no
     /// doc issues, because declarations around the defect are not trustworthy.
     /// # Errors
     /// Returns an error when tree-sitter produces no tree for `source`.
@@ -482,7 +483,9 @@ impl Linter {
     }
 }
 
-/// The first `ERROR` or `MISSING` node in document order.
+/// The first `ERROR` or `MISSING` node in document order outside circuit and
+/// constructor bodies. A body defect leaves every declaration intact and is the
+/// compiler's to report.
 fn first_defect(node: Node<'_>) -> Option<Issue> {
     if node.is_error() || node.is_missing() {
         let start = node.start_position();
@@ -495,7 +498,7 @@ fn first_defect(node: Node<'_>) -> Option<Issue> {
         });
     }
 
-    if !node.has_error() {
+    if !node.has_error() || node.kind() == kinds::BLOCK {
         return None;
     }
 
