@@ -17,8 +17,8 @@ const CORPUS: &[&str] = &[
     "type Amount = Uint<16>;\nnew type Cents = Uint<16>;\nexport circuit i<A, B>(a: A, b: B): [A, B] { return [a, b]; }\n",
 ];
 
-const CHAOS: [char; 14] = [
-    '{', '}', '(', ')', '[', ']', '<', '>', '"', '/', '\n', ';', ':', ',',
+const CHAOS: [char; 15] = [
+    '{', '}', '(', ')', '[', ']', '<', '>', '"', '/', '*', '\n', ';', ':', ',',
 ];
 const WIDE: [char; 3] = ['😀', '日', 'é'];
 

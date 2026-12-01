@@ -66,8 +66,11 @@ impl ParserEngine {
         }
 
         // Handle block comments: /* ... */ or /** ... */
-        if text.starts_with("/*") && text.ends_with("*/") {
-            let inner = &text[2..text.len() - 2];
+        if let Some(opened) = text.strip_prefix("/*") {
+            // `/*/` shares its `*` between the delimiters: not a comment.
+            let Some(inner) = opened.strip_suffix("*/") else {
+                return String::new();
+            };
             // Remove leading * from JSDoc-style (/** */)
             let inner = inner.trim_start_matches('*');
 

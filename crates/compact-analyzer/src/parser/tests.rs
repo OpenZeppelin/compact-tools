@@ -2149,6 +2149,24 @@ struct Point {
 }
 
 #[test]
+fn test_overlapping_comment_delimiters_yield_no_doc() {
+    let mut parser = ParserEngine::new();
+    assert_eq!(parser.clean_comment_text("/*/"), "");
+    assert_eq!(parser.clean_comment_text("/**/"), "");
+
+    let source = "/*/\nstruct S { x: Field; }\n";
+    let symbols = parser.get_completion_symbols(source);
+    assert!(
+        symbols
+            .iter()
+            .filter_map(|s| s.documentation.as_deref())
+            .all(|doc| !doc.contains("---")),
+        "{symbols:?}"
+    );
+    let _ = parser.hover_info(source, 1, 7);
+}
+
+#[test]
 fn test_hover_no_doc_comment() {
     let mut parser = ParserEngine::new();
     // No doc comment, just the circuit
