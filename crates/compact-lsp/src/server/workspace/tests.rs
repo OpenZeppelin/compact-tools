@@ -37,6 +37,24 @@ fn test_find_compact_files_skips_hidden_and_build_dirs() {
 }
 
 #[test]
+fn test_find_compact_files_visits_each_directory_once_through_symlink_cycles() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    touch(&dir.path().join("main.compact"));
+    let linked = tempfile::tempdir().expect("linked tempdir");
+    touch(&linked.path().join("shared.compact"));
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("cycle")).expect("cycle link");
+    std::os::unix::fs::symlink(linked.path(), dir.path().join("shared")).expect("dir link");
+    std::os::unix::fs::symlink(linked.path(), dir.path().join("shared-again"))
+        .expect("second dir link");
+
+    let mut files = find_compact_files(dir.path().to_str().expect("path")).expect("discover");
+    files.sort();
+    assert_eq!(files.len(), 2, "{files:?}");
+    assert!(files[0].ends_with("main.compact"), "{files:?}");
+    assert!(files[1].ends_with("shared.compact"), "{files:?}");
+}
+
+#[test]
 fn test_find_compact_files_missing_root_is_error() {
     assert!(find_compact_files("/definitely/not/a/real/directory-xyz").is_err());
 }

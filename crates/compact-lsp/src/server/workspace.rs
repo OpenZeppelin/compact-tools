@@ -1,15 +1,26 @@
 //! Workspace scanning and file discovery.
 
+use std::collections::HashSet;
 use std::io;
+use std::path::PathBuf;
 
-/// Recursively find all .compact files in a directory.
+/// Recursively find all .compact files in a directory. A directory reached
+/// again through a symlink is not scanned twice.
 pub fn find_compact_files(root: &str) -> io::Result<Vec<String>> {
     let mut files = Vec::new();
-    find_compact_files_recursive(root, &mut files)?;
+    let mut visited = HashSet::new();
+    find_compact_files_recursive(root, &mut files, &mut visited)?;
     Ok(files)
 }
 
-fn find_compact_files_recursive(dir: &str, files: &mut Vec<String>) -> io::Result<()> {
+fn find_compact_files_recursive(
+    dir: &str,
+    files: &mut Vec<String>,
+    visited: &mut HashSet<PathBuf>,
+) -> io::Result<()> {
+    if !visited.insert(std::fs::canonicalize(dir)?) {
+        return Ok(());
+    }
     let entries = std::fs::read_dir(dir)?;
 
     for entry in entries {
@@ -20,7 +31,7 @@ fn find_compact_files_recursive(dir: &str, files: &mut Vec<String>) -> io::Resul
             // Skip hidden directories and common non-source directories
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if !name.starts_with('.') && name != "node_modules" && name != "target" {
-                find_compact_files_recursive(path.to_str().unwrap_or(""), files)?;
+                find_compact_files_recursive(path.to_str().unwrap_or(""), files, visited)?;
             }
         } else if path.extension().map(|e| e == "compact").unwrap_or(false)
             // Hidden files include the server's own compiler temp inputs;
