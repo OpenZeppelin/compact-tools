@@ -411,3 +411,77 @@ fn fragments_and_generated_mocks_are_not_selected_and_the_walk_agrees() {
         .collect();
     assert_eq!(selected, walked);
 }
+
+/// Writes each `(path, text)` under `root`, creating directories.
+fn write_tree(root: &Path, files: &[(&str, &str)]) {
+    for (path, text) in files {
+        let target = root.join(path);
+        std::fs::create_dir_all(target.parent().expect("a parent")).expect("dirs");
+        std::fs::write(target, text).expect("written");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_symlink_is_not_selected_and_the_walk_agrees() {
+    let directory = tempfile::TempDir::new().expect("a temporary directory");
+    let root = directory
+        .path()
+        .canonicalize()
+        .expect("the directory resolves");
+    let module = "pragma language_version >= 0.28.0;\nmodule A {\n}\n";
+    write_tree(
+        &root,
+        &[
+            ("compact.toml", "[lint]\n"),
+            ("src/A.compact", module),
+            ("vendor/shared/Lib.compact", module),
+        ],
+    );
+    std::os::unix::fs::symlink("../vendor/shared", root.join("src/shared")).expect("dir link");
+    std::os::unix::fs::symlink("A.compact", root.join("src/Link.compact")).expect("file link");
+    let config = loaded(&root);
+
+    assert!(config.selects(&root.join("src/A.compact")));
+    assert!(config.selects(&root.join("vendor/shared/Lib.compact")));
+    assert!(!config.selects(&root.join("src/shared/Lib.compact")));
+    assert!(!config.selects(&root.join("src/Link.compact")));
+
+    let walked = target::resolve(&[], None, &root).expect("the walk resolves");
+    let walked: Vec<PathBuf> = walked.files.iter().map(|file| root.join(file)).collect();
+    let selected: Vec<PathBuf> = [
+        "src/A.compact",
+        "src/Link.compact",
+        "src/shared/Lib.compact",
+        "vendor/shared/Lib.compact",
+    ]
+    .iter()
+    .map(|path| root.join(path))
+    .filter(|file| config.selects(file))
+    .collect();
+    assert_eq!(selected, walked);
+}
+
+#[test]
+fn a_relative_config_path_selects_only_below_its_directory() {
+    let directory = tempfile::TempDir::new().expect("a temporary directory");
+    let root = directory
+        .path()
+        .canonicalize()
+        .expect("the directory resolves");
+    write_tree(&root, &[("compact.toml", "[lint]\n")]);
+
+    let _guard = WORKING_DIRECTORY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let previous = std::env::current_dir().expect("a working directory");
+    std::env::set_current_dir(&root).expect("the case is a directory");
+    let config = loaded(Path::new(""));
+    let selects = ["/etc/x.compact", "../elsewhere/J.compact", "src/A.compact"]
+        .map(|path| config.selects(Path::new(path)));
+    let absolute = config.selects(&root.join("src/A.compact"));
+    std::env::set_current_dir(previous).expect("the working directory is restored");
+
+    assert_eq!(selects, [false, false, true]);
+    assert!(absolute);
+}

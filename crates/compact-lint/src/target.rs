@@ -126,9 +126,10 @@ pub(crate) struct Selection {
 
 impl Selection {
     /// The selection of the config at `config_path`, anchored at its directory the way a
-    /// run that found it by walking upward is.
+    /// run that found it by walking upward is. A relative path is taken from the working
+    /// directory.
     pub(crate) fn new(config: &Config, config_path: &Path) -> Result<Self, ConfigError> {
-        let config_path = normalize(config_path);
+        let config_path = normalize(&absolute(config_path));
         let base = config_path
             .parent()
             .map(Path::to_path_buf)
@@ -143,9 +144,10 @@ impl Selection {
         })
     }
 
-    /// Whether `check` with no path arguments would lint `file`.
+    /// Whether `check` with no path arguments would lint `file`. A relative `file` is
+    /// taken from the working directory.
     pub(crate) fn selects(&self, file: &Path) -> bool {
-        let file = normalize(file);
+        let file = normalize(&absolute(file));
         let Ok(relative) = file.strip_prefix(&self.base) else {
             return false;
         };
@@ -157,7 +159,23 @@ impl Selection {
                 .generated
                 .as_ref()
                 .is_some_and(|tail| is_generated(&file, &self.base, tail))
+            && !through_symlink(&self.base, relative)
     }
+}
+
+/// Whether a component of `relative` below `base` is a symlink, which the walk does not
+/// follow. A path that does not exist yet passes.
+fn through_symlink(base: &Path, relative: &Path) -> bool {
+    let mut path = base.to_owned();
+    relative.iter().any(|component| {
+        path.push(component);
+        std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+    })
+}
+
+/// `path` joined to the working directory when relative; as is when that is unknown.
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// Discovery matches the exclude globs against paths relative to the config's

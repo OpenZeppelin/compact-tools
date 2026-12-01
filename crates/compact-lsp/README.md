@@ -116,6 +116,8 @@ Lint is off for a document when:
 - the `[lint]` table does not load (one `window/showMessage` warning per file version);
 - the selection does not include it. The default `include` also skips `*.fragment.compact`
   and files under `<[mock].test_dir>/artifacts`;
+- its path below the `compact.toml` directory passes through a symlink, which the CLI walk
+  does not follow;
 - its URI is not `file://`;
 - the client sent `initializationOptions.lint.enable: false`.
 
