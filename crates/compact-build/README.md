@@ -111,6 +111,7 @@ Output:
   artifact outside `--out`.
 - `circuit-info.json` is written when the compile exits 0 and printed at least one
   circuit row. compactc prints none under `--skip-zk`, so no file then.
+- It is written through a symlink at its path, a dangling one included, as Node wrote it.
 - It holds `generatedAt`, `source` (the path under `--src`) and `circuits` (`name`, `k`,
   `rows`). A rerun replaces it; a failed compile leaves the old one.
 - compactc writes the rest of the directory.
