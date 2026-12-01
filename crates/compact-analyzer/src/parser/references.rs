@@ -175,7 +175,7 @@ impl ParserEngine {
         // Check for usage sites
         match kind {
             // Function calls - look for the function name being called
-            "function_call_term" => {
+            "function_call_term" | "map_term" | "fold_term" => {
                 if let Some(fun) = node.child_by_field_name("fun") {
                     // The fun field contains the function being called
                     // It could be an id directly or a more complex expression
@@ -212,6 +212,18 @@ impl ParserEngine {
                         range: self.node_range(alias),
                         is_definition: true,
                     });
+                }
+            }
+            // Export lists: `export { double };`.
+            "xdecl" => {
+                let mut cursor = node.walk();
+                for id in node.children_by_field_name("id", &mut cursor) {
+                    if self.node_text(id, source) == symbol_name {
+                        refs.push(ReferenceLocation {
+                            range: self.node_range(id),
+                            is_definition: false,
+                        });
+                    }
                 }
             }
             // A module imported by name: `import Utils;` (not a file path).

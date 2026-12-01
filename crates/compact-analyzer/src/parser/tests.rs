@@ -1594,6 +1594,26 @@ circuit useIt(): Field {
 }
 
 #[test]
+fn test_find_references_map_fold_callees_and_export_lists() {
+    let mut parser = ParserEngine::new();
+    let source = r#"circuit double(x: Field): Field {
+    return x + x;
+}
+
+export { double };
+
+circuit useIt(v: Vector<2, Field>): Field {
+    const w = map(double, v);
+    return fold(double, 0, w);
+}
+"#;
+    assert_eq!(
+        reference_sites(&mut parser, source, "double"),
+        [(0, 8, true), (4, 9, false), (7, 18, false), (8, 16, false)]
+    );
+}
+
+#[test]
 fn test_find_references_no_match() {
     let mut parser = ParserEngine::new();
     let source = r#"
