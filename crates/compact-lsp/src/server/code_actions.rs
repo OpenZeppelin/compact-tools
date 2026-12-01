@@ -33,14 +33,22 @@ pub(super) fn capability() -> CodeActionProviderCapability {
     })
 }
 
-/// Whether `kind` falls under `only`, where `source` selects `source.fixAll.compact-lint`
-/// but `source.fixAll` does not select `source.compact-lint.*`.
+/// The broadest `only` kind that selects [`FIX_ALL_WITH_PLACEHOLDERS`].
+const PLACEHOLDERS_PARENT: &str = "source.compact-lint";
+
+/// Whether `kind` falls under `only`. The placeholder fix-all needs its own kind or
+/// `source.compact-lint`, so a client applying every `source` action on save never writes
+/// placeholders.
 fn requested(only: Option<&[CodeActionKind]>, kind: &CodeActionKind) -> bool {
     only.is_none_or(|only| {
         only.iter().any(|wanted| {
-            kind.as_str()
+            let under = kind
+                .as_str()
                 .strip_prefix(wanted.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
+            under
+                && (*kind != FIX_ALL_WITH_PLACEHOLDERS
+                    || wanted.as_str().starts_with(PLACEHOLDERS_PARENT))
         })
     })
 }
@@ -167,6 +175,21 @@ mod tests {
                 "{only}"
             );
         }
+    }
+
+    #[test]
+    fn test_only_its_own_parent_selects_the_placeholder_fix_all() {
+        let selects = |only: &str| {
+            requested(
+                Some(&[CodeActionKind::from(only.to_owned())]),
+                &FIX_ALL_WITH_PLACEHOLDERS,
+            )
+        };
+
+        assert!(selects("source.compact-lint"));
+        assert!(selects(FIX_ALL_WITH_PLACEHOLDERS.as_str()));
+        assert!(!selects("source"));
+        assert!(!selects("source.compact"));
     }
 
     #[test]

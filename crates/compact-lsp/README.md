@@ -141,8 +141,9 @@ Lint is off for a document when:
 
 - A quick fix is offered for each `compact-lint` diagnostic the client sends back in the
   request that matches a fixable finding by code and range.
-- `only: ["source.fixAll"]` returns the safe fix-all alone, so a fix-on-save setting never
-  writes placeholders. `only: ["source"]`, or no `only`, returns both fix-alls.
+- `only: ["source"]` or `["source.fixAll"]` returns the safe fix-all alone, so a
+  fix-on-save setting never writes placeholders. The placeholder fix-all needs
+  `only: ["source.compact-lint"]`, its own kind, or no `only`.
 - A fix-all whose edits would change the file's declarations is not offered.
 
 ### Left out of the editor

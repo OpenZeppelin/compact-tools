@@ -259,9 +259,17 @@ fn test_only_separates_quick_fixes_from_source_actions() {
     assert!(quick.iter().all(|a| kind(a) == "quickfix"), "{quick:#?}");
 
     let source = code_actions(&mut opened, &whole_file(), &diagnostics, &["source"]);
-    let mut kinds: Vec<&str> = source.iter().map(kind).collect();
-    kinds.sort_unstable();
-    assert_eq!(kinds, [FIX_ALL_WITH_PLACEHOLDERS, FIX_ALL], "{source:#?}");
+    let kinds: Vec<&str> = source.iter().map(kind).collect();
+    assert_eq!(kinds, [FIX_ALL], "{source:#?}");
+
+    let ours = code_actions(
+        &mut opened,
+        &whole_file(),
+        &diagnostics,
+        &["source.compact-lint"],
+    );
+    let kinds: Vec<&str> = ours.iter().map(kind).collect();
+    assert_eq!(kinds, [FIX_ALL_WITH_PLACEHOLDERS], "{ours:#?}");
 
     opened.client.shutdown();
 }
