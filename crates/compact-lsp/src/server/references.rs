@@ -569,6 +569,12 @@ impl CompactLanguageServer {
                 None => return Ok(None),
             };
 
+        if validation::is_keyword(&old_name) || validation::is_builtin_type(&old_name) {
+            return Err(tower_lsp::jsonrpc::Error::invalid_params(
+                "Cannot rename a keyword or built-in type",
+            ));
+        }
+
         if !validation::is_valid_identifier(&new_name) {
             return Err(tower_lsp::jsonrpc::Error::invalid_params(
                 "Invalid identifier: must start with letter or underscore",

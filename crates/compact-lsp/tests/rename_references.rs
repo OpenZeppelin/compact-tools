@@ -325,3 +325,17 @@ fn test_alias_rename_updates_the_binding_and_keeps_the_export() {
     )]);
     assert_eq!(edits(&response), expected, "{response}");
 }
+
+#[test]
+fn test_rename_rejects_a_built_in_type() {
+    let main = "export ledger totalSupply: Counter;\n";
+    let mut ws = Workspace::new(&[("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "Counter", 0), "Foo");
+    assert_eq!(
+        response.pointer("/error/code").and_then(Value::as_i64),
+        Some(-32602),
+        "{response}"
+    );
+}
