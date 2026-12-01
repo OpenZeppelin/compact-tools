@@ -69,6 +69,8 @@ Output:
 - stdout: the circuit list of each compile, a failed compile's output, the usage, the
   version, `tsc` output, and the mock build's `wrote`/`compiled` lines.
 - Colour only on a terminal, and only while `NO_COLOR` is unset or empty.
+- A failed write to stdout or stderr never changes the exit code, except in the mock
+  build: it stops there with exit 2.
 
 ## Exit codes
 
@@ -89,7 +91,8 @@ Output:
 | `NO_COLOR` | Set and non-empty: no colour. |
 
 - Each compile runs under a 500 by 200 pty with `TERM=xterm-256color` and without
-  `NO_COLOR`: compactc prints its circuit rows only to a terminal.
+  `NO_COLOR`: compactc prints its circuit rows only to a terminal. `portable-pty` also
+  sets `SHELL`, from the passwd entry when it is unset.
 - Every other child (version calls, `tsc`, a spawned mock build) inherits the
   environment unchanged.
 
@@ -129,7 +132,7 @@ Output:
 
 | | Compile (discovery) | `compact-builder` copy to `dist/` |
 |---|---|---|
-| Syntax | `*` any run, `/` included; `?` one character; the rest literal | `fnmatch(3)`: also `[...]` classes and `\` escapes |
+| Syntax | `*` any run, `/` included; `?` one character; the rest literal | `fnmatch(3)`: also `[...]` sets and ranges, and `\` escapes |
 | Glob with `/` matches | the path `<src>/<file>`, normalized: `src/a/B.compact` | the path as `find <src>` prints it, `<src>` as typed: `./src/a/B.compact` |
 | Other globs match | the file name | the file name |
 
@@ -161,7 +164,9 @@ and its copy, with tail `test` when there is no `[mock]` table.
 ## compact-builder
 
 After a successful compile, in this order. A failed compile runs no step and leaves
-`dist/` alone. `dist` is always `<cwd>/dist`; `--out` never moves it.
+`dist/` alone. `dist` is always `<cwd>/dist`; `--out` never moves it. Copies follow a
+symlink at `dist` or at a destination, as `cp` does, but never a dangling one. A FIFO or
+device at a destination is a copy error.
 
 1. `--clean-dist`: removes `dist/` and recreates it. A `dist` symlink is unlinked, its
    target kept. This runs after the compile, so with `--out dist --clean-dist` no
@@ -171,7 +176,9 @@ After a successful compile, in this order. A failed compile runs no step and lea
 3. Copies each top-level entry of `<src>/artifacts` not starting with `.` into
    `dist/artifacts`. It reads `<src>/artifacts`, never `--out`. Symlinks are recreated,
    special files skipped, errors ignored; `dist/artifacts` is created even with no
-   source.
+   source. As `cp -Rf` does, it removes a destination file it cannot open, and an entry
+   a symlink replaces, through a `dist` symlink too. A source directory that is
+   `dist/artifacts` itself is skipped.
 4. Removes every `witnesses` directory under `dist/`, following no symlink.
 5. Copies the selected `.compact` files of all of `<src>`; `--dir` does not narrow it.
    Flat: to `dist/<name>`, the last same-named file in name order winning, errors
@@ -194,15 +201,34 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
 - `--help`, `-h` and `--version` are answered locally; the TS bins forwarded them to
   every compile.
 - Exit codes 1 and 2 instead of always 1.
+- An argument that is not UTF-8 exits 2 before anything runs; Node decoded it lossily
+  and ran.
 - Forwarded arguments reach `compact compile` verbatim, never re-split by a shell.
 - A source or artifact path starting with `-` reaches `compact compile` as `./-...`, so
   it is never read as an option.
 - Files are discovered in sorted order.
+- A `.compact` file whose name is not UTF-8 fails its compile with exit 1 and no
+  compiler call; TS passed the lossy name to `compact`, which failed.
 - No spinner animation: a step prints its start line, then its outcome line.
+- `FORCE_COLOR` is not read: colour needs a terminal.
 - The pty sets `TERM` and removes `NO_COLOR`, so `circuit-info.json` is written in
-  environments where the TS bins wrote none.
+  environments where the TS bins wrote none. It also sets `SHELL`, which `script` did not.
+- A compile killed by a signal reports `code null`; under `script` TS reported `137`.
 - A hierarchical copy that would leave `dist/` is an error.
+- The flat copy keeps the last same-named file in name order; TS kept the last in
+  `find` order.
+- The copy filter's `[...]` takes no POSIX class such as `[[:alpha:]]`, which
+  `find -name` did, and a trailing `\` matches a literal `\`.
+- A copied file gets its source's mode bits; `cp` applied the umask to a new file and
+  kept an existing file's mode.
+- A FIFO or device at a copy destination is a copy error; `cp` opened it and blocked.
+- The artifact copy skips FIFOs and devices, which `cp -R` recreated, and creates its
+  directories with the default mode, where `cp -R` kept the source's.
+- The artifact copy skips only the source directory that is `dist/artifacts` itself;
+  `cp -R` refused the whole entry holding it.
 - Error details carry OS error text instead of Node's error object.
+- A spawned mock killed by a signal other than the twelve POSIX ones is named
+  `signal <n>`; Node named every signal.
 - The mock build runs in process; `@openzeppelin/compact-mocker` is not needed.
 - A spawned `COMPACT_MOCK_BINARY` gets `--dir`, `--only` and `--config` as one
   `--flag=value` argument when the value starts with `-`, so `compact-mock` accepts it.
