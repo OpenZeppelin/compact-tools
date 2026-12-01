@@ -26,11 +26,18 @@ fn file_path(uri: &Uri) -> Option<std::path::PathBuf> {
     uri.to_file_path().map(std::borrow::Cow::into_owned)
 }
 
-/// Whether `uri` is still open at `version` or later. A result computed for a
-/// document that was closed, or closed and reopened, must not recreate its
-/// layers: a reopen restarts the version sequence.
-fn is_open_at(documents: &DashMap<String, Document>, uri: &str, version: i32) -> bool {
-    documents.get(uri).is_some_and(|doc| doc.version >= version)
+/// Whether `uri` is still open in `session`, at `version` or later. A result
+/// computed for a document that was closed, or closed and reopened, must not
+/// recreate its layers: a reopen restarts the version sequence.
+fn is_open_at(
+    documents: &DashMap<String, Document>,
+    uri: &str,
+    session: u64,
+    version: i32,
+) -> bool {
+    documents
+        .get(uri)
+        .is_some_and(|doc| doc.session == session && doc.version >= version)
 }
 
 /// Publish `merged`, then republish the latest merge while another replace
@@ -87,19 +94,19 @@ impl CompactLanguageServer {
         let (content, open) = match self.documents.get(&uri_string) {
             Some(doc) => (
                 doc.content.to_string(),
-                Some((doc.content.clone(), doc.version)),
+                Some((doc.content.clone(), doc.version, doc.session)),
             ),
             None => match path.as_deref().map(std::fs::read_to_string) {
                 Some(Ok(content)) => (content, None),
                 _ => return,
             },
         };
-        let version = open.as_ref().map(|(_, version)| *version);
+        let version = open.as_ref().map(|(_, version, _)| *version);
 
         let syntax = syntax_diagnostics(&self.parser_engine, &content);
         // Only an open document has a lint layer; a closed dependent has no buffer.
         let lint = match &open {
-            Some((rope, version)) => {
+            Some((rope, version, _)) => {
                 Some(self.lint_diagnostics(&uri, &content, rope, *version).await)
             }
             None => None,
@@ -117,8 +124,8 @@ impl CompactLanguageServer {
             (None, _) => Vec::new(),
         };
 
-        if let Some(version) = version
-            && !is_open_at(&self.documents, &uri_string, version)
+        if let Some((_, version, session)) = open
+            && !is_open_at(&self.documents, &uri_string, session, version)
         {
             return;
         }
@@ -147,10 +154,10 @@ impl CompactLanguageServer {
     /// is diagnosed whole from disk.
     async fn publish_dependent_diagnostics(&self, uri: Uri) {
         let uri_string = uri.to_string();
-        let Some((content, version)) = self
+        let Some((content, version, session)) = self
             .documents
             .get(&uri_string)
-            .map(|doc| (doc.content.to_string(), doc.version))
+            .map(|doc| (doc.content.to_string(), doc.version, doc.session))
         else {
             self.publish_diagnostics(uri).await;
             return;
@@ -168,16 +175,16 @@ impl CompactLanguageServer {
             }
             None => Vec::new(),
         };
-        if is_open_at(&self.documents, &uri_string, version) {
+        if is_open_at(&self.documents, &uri_string, session, version) {
             self.publish_layer(uri, DiagnosticLayer::Compiler, Some(version), compiler)
                 .await;
         }
     }
 
-    /// Schedule the compiler layer for `rope` (document `version`) after
-    /// a 500 ms debounce. It has no await point, so a caller that runs it right
-    /// after mutating the buffer schedules in edit order.
-    fn schedule_semantic_diagnostics(&self, uri: Uri, rope: Rope, version: i32) {
+    /// Schedule the compiler layer for `rope` (document `version` in open
+    /// `session`) after a 500 ms debounce. It has no await point, so a caller
+    /// that runs it right after mutating the buffer schedules in edit order.
+    fn schedule_semantic_diagnostics(&self, uri: Uri, rope: Rope, session: u64, version: i32) {
         let uri_string = uri.to_string();
 
         if let Some((_, handle)) = self.pending_diagnostics.remove(&uri_string) {
@@ -205,7 +212,7 @@ impl CompactLanguageServer {
             // aborted in time must not replace it.
             let current = documents
                 .get(&uri_clone)
-                .is_some_and(|doc| doc.version == version);
+                .is_some_and(|doc| doc.session == session && doc.version == version);
             if current
                 && let Some(merged) = store.replace(
                     &uri_clone,
@@ -505,10 +512,7 @@ impl CompactLanguageServer {
         let rope = Rope::from_str(&params.text_document.text);
         self.documents.insert(
             uri.clone(),
-            Document {
-                content: rope,
-                version: params.text_document.version,
-            },
+            Document::open(rope, params.text_document.version),
         );
         // An open starts a new version sequence, so no earlier layer applies.
         self.diagnostic_store.remove(&uri);
@@ -525,18 +529,25 @@ impl CompactLanguageServer {
         let uri = params.text_document.uri.clone();
         let uri_string = uri.to_string();
 
-        let Some((content, rope, version)) = self.documents.get_mut(&uri_string).map(|mut doc| {
-            for change in params.content_changes {
-                doc.apply_change(change.range.as_ref(), &change.text);
-            }
-            doc.version = params.text_document.version;
-            (doc.content.to_string(), doc.content.clone(), doc.version)
-        }) else {
+        let Some((content, rope, session, version)) =
+            self.documents.get_mut(&uri_string).map(|mut doc| {
+                for change in params.content_changes {
+                    doc.apply_change(change.range.as_ref(), &change.text);
+                }
+                doc.version = params.text_document.version;
+                (
+                    doc.content.to_string(),
+                    doc.content.clone(),
+                    doc.session,
+                    doc.version,
+                )
+            })
+        else {
             return;
         };
         // Scheduled before any await, so a handler parked below cannot replace
         // a newer edit's pass with its own.
-        self.schedule_semantic_diagnostics(uri.clone(), rope.clone(), version);
+        self.schedule_semantic_diagnostics(uri.clone(), rope.clone(), session, version);
 
         // Syntax and lint are replaced now and published together; the compiler
         // layer stays until the debounced pass replaces it.

@@ -1,5 +1,7 @@
 //! Document state management.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use lsp_types::{Position, Range};
 use ropey::Rope;
 
@@ -15,9 +17,23 @@ pub struct Document {
     /// Document version (incremented by editor on each change).
     /// We can use this to detect out-of-order updates.
     pub version: i32,
+
+    /// Unique per open, so a result computed before a close and reopen is not
+    /// taken for the new open when the version sequence restarts.
+    pub session: u64,
 }
 
 impl Document {
+    /// A newly opened document, with a session no earlier open had.
+    pub fn open(content: Rope, version: i32) -> Self {
+        static NEXT_SESSION: AtomicU64 = AtomicU64::new(0);
+        Self {
+            content,
+            version,
+            session: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+
     /// Apply a single LSP content change: an incremental edit when `range` is
     /// present, otherwise a full-document replacement.
     ///

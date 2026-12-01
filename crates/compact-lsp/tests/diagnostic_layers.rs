@@ -38,6 +38,67 @@ fn start_slow_client(root: &std::path::Path, needle: &str, seconds: u32) -> LspC
     client
 }
 
+/// A client whose compiler is a stub: for each source it reports one error,
+/// `compiled <mark>`, where `<mark>` follows `MARK_` in the source. A source
+/// containing `SLOW` first creates `<root>/started-<mark>`, then sleeps
+/// `SLOW_SECONDS`.
+fn start_stub_client(root: &std::path::Path) -> LspClient {
+    let body = root.join("stub-compactc.sh");
+    let script = root.join("stub-compactc");
+    let marker = root.join("started-");
+    std::fs::write(
+        &body,
+        format!(
+            "#!/bin/sh\n\
+             for arg; do\n\
+             \x20 case \"$arg\" in\n\
+             \x20   *.compact)\n\
+             \x20     mark=$(sed -n 's/.*MARK_\\([A-Za-z]*\\).*/\\1/p' \"$arg\" | head -n 1)\n\
+             \x20     if grep -q SLOW \"$arg\"; then touch '{}'\"$mark\"; sleep {SLOW_SECONDS}; fi\n\
+             \x20     echo \"Exception: $(basename \"$arg\") line 1 char 1: compiled $mark\" >&2 ;;\n\
+             \x20 esac\n\
+             done\n\
+             exit 1\n",
+            marker.display()
+        ),
+    )
+    .expect("write the stub");
+    // `install` writes the executable from a child process, so no write fd
+    // of this test process can make the server's exec fail with ETXTBSY.
+    let installed = std::process::Command::new("install")
+        .args(["-m", "755"])
+        .arg(&body)
+        .arg(&script)
+        .status()
+        .expect("run install");
+    assert!(installed.success(), "install the stub");
+
+    let compiler = script.to_str().expect("a UTF-8 temp path");
+    let mut client = LspClient::start_with_env(&[("COMPACT_COMPILER", compiler)]);
+    initialize(&mut client, &format!("file://{}", root.display()));
+    client
+}
+
+fn wait_for_file(path: &std::path::Path) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while !path.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{} never appeared",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn compiled_marks(params: &Value) -> Vec<String> {
+    from_source(params, "compactc")
+        .into_iter()
+        .filter_map(|d| d.get("message").and_then(Value::as_str))
+        .filter_map(|m| m.split("compiled ").nth(1).map(str::to_string))
+        .collect()
+}
+
 fn diagnostics(params: &Value) -> Vec<Value> {
     params
         .get("diagnostics")
@@ -287,6 +348,37 @@ fn test_dependent_republish_keeps_open_syntax_layer() {
         from_source(&republished, "compact-syntax"),
         from_source(&opened, "compact-syntax"),
         "{republished}"
+    );
+
+    client.shutdown();
+}
+
+#[test]
+fn test_a_pass_from_a_closed_session_is_dropped_after_reopen_at_the_same_version() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let path = temp.path().join("session.compact");
+    let first = "// SLOW MARK_first\n";
+    std::fs::write(&path, first).expect("write fixture");
+    let uri = format!("file://{}", path.display());
+    let mut client = start_stub_client(temp.path());
+
+    open(&mut client, &uri, first);
+    client.wait_for_publish_until(&uri, |p| compiled_marks(p) == ["first"]);
+    std::fs::remove_file(temp.path().join("started-first")).expect("reset the marker");
+
+    // The save compiles the first session's text; the close and the reopen at
+    // the same version land while it runs.
+    save(&mut client, &uri);
+    wait_for_file(&temp.path().join("started-first"));
+    close(&mut client, &uri);
+    client.wait_for_publish_until(&uri, |p| version(p).is_none());
+    open(&mut client, &uri, "// MARK_second\n");
+    client.wait_for_publish_until(&uri, |p| compiled_marks(p) == ["second"]);
+
+    let later = client.publishes_within(&uri, Duration::from_secs(SLOW_SECONDS + 2));
+    assert!(
+        later.iter().all(|p| compiled_marks(p) == ["second"]),
+        "the closed session's result was published: {later:#?}"
     );
 
     client.shutdown();

@@ -3,10 +3,7 @@
 use super::*;
 
 fn doc(text: &str) -> Document {
-    Document {
-        content: Rope::from_str(text),
-        version: 1,
-    }
+    Document::open(Rope::from_str(text), 1)
 }
 
 fn range(start: (u32, u32), end: (u32, u32)) -> Range {
@@ -56,6 +53,11 @@ fn test_apply_to_empty_document() {
     let mut document = doc("");
     document.apply_change(Some(&range((0, 0), (0, 0))), "first");
     assert_eq!(document.content.to_string(), "first");
+}
+
+#[test]
+fn test_each_open_gets_a_new_session() {
+    assert_ne!(doc("x").session, doc("x").session);
 }
 
 #[test]
