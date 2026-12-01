@@ -283,21 +283,25 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
         match op {
             DocOp::RenameTag { line, from, to } => {
                 if let Some(target) = lines.get_mut(line + shift)
-                    && let Some(renamed) = rename_tag(target, from, to)
+                    && let Some(renamed) =
+                        in_doc_line(target, from, |doc_line| rename_tag(doc_line, from, to))
                 {
                     *target = renamed;
                 }
             }
             DocOp::SetModuleName { line, name } => {
                 if let Some(target) = lines.get_mut(line + shift)
-                    && let Some(renamed) = set_module_name(target, name)
+                    && let Some(renamed) = in_doc_line(target, "@module", |doc_line| {
+                        set_module_name(doc_line, name)
+                    })
                 {
                     *target = renamed;
                 }
             }
             DocOp::SetTagValue { line, tag, value } => {
                 if let Some(target) = lines.get_mut(line + shift)
-                    && let Some(rewritten) = set_tag_value(target, tag, value)
+                    && let Some(rewritten) =
+                        in_doc_line(target, tag, |doc_line| set_tag_value(doc_line, tag, value))
                 {
                     *target = rewritten;
                 }
@@ -332,6 +336,26 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
     }
 
     lines.join(newline)
+}
+
+/// `rewrite` applied to the doc line of `row` that `tag` opens, where a lone `\r` splits
+/// the row into several doc lines; to the whole row when none or only one does.
+fn in_doc_line(row: &str, tag: &str, rewrite: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let mut doc_lines: Vec<&str> = row.split('\r').collect();
+    let opened = doc_lines.iter().position(|doc_line| {
+        let text = doc_line.trim_start();
+        content(text.strip_prefix("/**").unwrap_or(text))
+            .strip_prefix(tag)
+            .is_some_and(|rest| {
+                !rest.starts_with(|character: char| character.is_ascii_alphabetic())
+            })
+    });
+    let Some(index) = opened.filter(|_| doc_lines.len() > 1) else {
+        return rewrite(row);
+    };
+    let rewritten = rewrite(doc_lines[index])?;
+    doc_lines[index] = &rewritten;
+    Some(doc_lines.join("\r"))
 }
 
 /// Moves text sharing a line with `/**` or `*/` onto a body line of its own. Returns how
@@ -1148,6 +1172,45 @@ mod tests {
                 "k=3, rows=4"
             ),
             Some(" * @constraints k=3, rows=4\r * @dev Kept. */".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_in_place_edit_rewrites_the_doc_line_its_tag_opens_after_a_lone_carriage_return() {
+        let value = DocOp::SetTagValue {
+            line: 1,
+            tag: "@constraints".to_owned(),
+            value: "k=3, rows=4".to_owned(),
+        };
+        let rename = DocOp::RenameTag {
+            line: 1,
+            from: "@return".to_owned(),
+            to: "@returns".to_owned(),
+        };
+        let module = DocOp::SetModuleName {
+            line: 1,
+            name: "New".to_owned(),
+        };
+
+        assert_eq!(
+            rendered(
+                "/**\n * @description Run fill to set @constraints.\r * @constraints k=?, rows=?\n */",
+                0,
+                &[value]
+            ),
+            "/**\n * @description Run fill to set @constraints.\r * @constraints k=3, rows=4\n */"
+        );
+        assert_eq!(
+            rendered("/**\n * @dev See @return.\r * @return x\n */", 0, &[rename]),
+            "/**\n * @dev See @return.\r * @returns x\n */"
+        );
+        assert_eq!(
+            rendered(
+                "/**\n * @dev See @module Old.\r * @module Old\n */",
+                0,
+                &[module]
+            ),
+            "/**\n * @dev See @module Old.\r * @module New\n */"
         );
     }
 

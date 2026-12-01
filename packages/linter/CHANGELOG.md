@@ -28,6 +28,7 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `check` previews the doc skeleton that `fix` writes for `missing-constraints` on an undocumented circuit, not a lone `@constraints` line (#260)
 - A lone `\r` ends a doc comment line, so a tag after one is no longer read as part of the line above (#260)
+- A rename, `@module` or `@constraints` fix on a row that a lone `\r` splits into two doc lines rewrites the tag it reported, not an earlier mention of it in prose (#260)
 
 ## 0.2.0 (2026-11-26)
 
