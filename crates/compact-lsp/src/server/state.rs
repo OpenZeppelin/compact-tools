@@ -41,8 +41,9 @@ impl Document {
         }
     }
 
-    /// Char index for an LSP position, clamped to the document (and to the
-    /// line when the position is within it).
+    /// Char index for an LSP position, clamped to the document, and to the
+    /// end of the line's text (before its terminator) when the position is
+    /// within it.
     ///
     /// `position.character` is a UTF-16 code-unit offset (the LSP default
     /// encoding), so it is translated rather than added to the char index.
@@ -52,11 +53,16 @@ impl Document {
             return self.content.len_chars();
         }
         let line_start = self.content.line_to_char(line);
-        let line_end = if line + 1 < self.content.len_lines() {
+        let mut line_end = if line + 1 < self.content.len_lines() {
             self.content.line_to_char(line + 1)
         } else {
             self.content.len_chars()
         };
+        for terminator in ['\n', '\r'] {
+            if line_end > line_start && self.content.char(line_end - 1) == terminator {
+                line_end -= 1;
+            }
+        }
         let start_utf16 = self.content.char_to_utf16_cu(line_start);
         let end_utf16 = self.content.char_to_utf16_cu(line_end);
         let target_utf16 = (start_utf16 + position.character as usize).min(end_utf16);

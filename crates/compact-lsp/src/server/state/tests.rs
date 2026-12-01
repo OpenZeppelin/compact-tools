@@ -80,9 +80,21 @@ fn test_apply_change_out_of_range_line_is_clamped() {
 #[test]
 fn test_apply_change_character_beyond_line_is_clamped() {
     let mut document = doc("a\nb\n");
-    // A character far past the first line clamps to that line's end.
     document.apply_change(Some(&range((0, 999), (0, 999))), "X");
-    assert_eq!(document.content.to_string(), "a\nXb\n");
+    assert_eq!(document.content.to_string(), "aX\nb\n");
+}
+
+#[test]
+fn test_apply_change_to_beyond_line_end_keeps_the_line_terminator() {
+    for (text, expected) in [
+        ("a\nb\n", "X\nb\n"),
+        ("a\r\nb\r\n", "X\r\nb\r\n"),
+        ("a\rb\r", "X\rb\r"),
+    ] {
+        let mut document = doc(text);
+        document.apply_change(Some(&range((0, 0), (0, 999))), "X");
+        assert_eq!(document.content.to_string(), expected, "{text:?}");
+    }
 }
 
 #[test]
