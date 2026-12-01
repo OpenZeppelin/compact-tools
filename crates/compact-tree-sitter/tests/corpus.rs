@@ -133,6 +133,12 @@ fn assert_parses_clean(parser: &mut Parser, files: &[PathBuf]) {
                 path.display()
             );
         }
+        assert_eq!(
+            kinds::first_unsupported_closer(&source),
+            None,
+            "{}",
+            path.display()
+        );
     }
 }
 

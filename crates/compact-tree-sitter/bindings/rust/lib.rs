@@ -95,18 +95,68 @@ pub mod kinds {
         comment.len() > "/**/".len() && comment.starts_with("/**") && comment.ends_with("*/")
     }
 
-    /// Byte offset of the first `*/` in a block comment's text when that is not its final
-    /// closer, so the comment ran past where compactc ends it. `None` for a well-formed
-    /// block comment and for a line comment.
+    /// A block comment whose first `*/` ends it for compactc but not for the grammar.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct UnsupportedCloser {
+        /// Byte offset of the comment's `/*`.
+        pub opener: usize,
+        /// Byte offset of its first `*/`.
+        pub closer: usize,
+    }
+
+    /// The first block comment in `source` whose first `*/` the grammar skips: the run of
+    /// `*` before that `/`, after the opener, is even (`**/`, `/***/`). The grammar's
+    /// comment then runs on to a later `*/`, swallowing the code between, or is an `ERROR`
+    /// when no later closer ends it.
     ///
-    /// The grammar's block-comment token skips a `*/` preceded by an even run of `*`, so
-    /// `/** a **/ x /* b */` lexes as one comment holding `x`.
+    /// A lexical scan, not a tree walk, so it finds the closer in both cases. It skips
+    /// string literals and line comments the way the grammar lexes them.
     // TODO: remove once the vendored grammar ends a block comment at its first `*/`.
     #[must_use]
-    pub fn comment_overrun(comment: &str) -> Option<usize> {
-        let body = comment.strip_prefix("/*")?;
-        let closer = body.find("*/")? + "/*".len();
-        (closer + "*/".len() != comment.len()).then_some(closer)
+    pub fn first_unsupported_closer(source: &str) -> Option<UnsupportedCloser> {
+        let bytes = source.as_bytes();
+        let mut at = 0;
+        while at < bytes.len() {
+            match bytes[at] {
+                b'"' | b'\'' => at = string_end(bytes, at)?,
+                b'/' if bytes.get(at + 1) == Some(&b'/') => {
+                    at = bytes[at..]
+                        .iter()
+                        .position(|&byte| byte == b'\n')
+                        .map_or(bytes.len(), |newline| at + newline);
+                }
+                b'/' if bytes.get(at + 1) == Some(&b'*') => {
+                    let body = at + "/*".len();
+                    let closer = body + source[body..].find("*/")?;
+                    let stars = bytes[body..=closer]
+                        .iter()
+                        .rev()
+                        .take_while(|&&byte| byte == b'*')
+                        .count();
+                    if stars % 2 == 0 {
+                        return Some(UnsupportedCloser { opener: at, closer });
+                    }
+                    at = closer + "*/".len();
+                }
+                _ => at += 1,
+            }
+        }
+        None
+    }
+
+    /// The byte after the quote closing the string literal opened at `start`; `None` when
+    /// the literal is unterminated.
+    fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
+        let quote = bytes[start];
+        let mut at = start + 1;
+        while at < bytes.len() {
+            match bytes[at] {
+                b'\\' => at += 2,
+                byte if byte == quote => return Some(at + 1),
+                _ => at += 1,
+            }
+        }
+        None
     }
 }
 
@@ -114,7 +164,7 @@ pub mod kinds {
 mod tests {
     use tree_sitter::{Language, Node, Parser};
 
-    use super::kinds::{self, comment_overrun, is_doc_comment_text};
+    use super::kinds::{self, first_unsupported_closer, is_doc_comment_text};
 
     fn parser() -> Parser {
         let mut parser = Parser::new();
@@ -501,24 +551,51 @@ mod tests {
         assert!(tree.root_node().has_error());
     }
 
-    #[test]
-    fn an_overrun_comment_reports_its_first_closer() {
-        assert_eq!(comment_overrun("/** a **/ x /* b */"), Some(7));
-        let swallowed = &comments("/** a **/\nledger a: Field;\n/* b */\nledger b: Field;\n")[0].0;
-        assert_eq!(comment_overrun(swallowed), Some(7));
+    fn closer(source: &str) -> Option<(usize, usize)> {
+        first_unsupported_closer(source).map(|found| (found.opener, found.closer))
     }
 
     #[test]
-    fn a_well_formed_comment_has_no_overrun() {
-        assert_eq!(comment_overrun("/**/"), None);
-        assert_eq!(comment_overrun("/* a */"), None);
-        assert_eq!(comment_overrun("/*** a ***/"), None);
-        assert_eq!(comment_overrun("/** a\n * b\n */"), None);
+    fn an_even_star_run_before_the_first_closer_is_unsupported() {
+        assert_eq!(closer("/** a **/ x /* b */"), Some((0, 7)));
+        assert_eq!(closer("x;\n/***/\n"), Some((3, 6)));
+        assert_eq!(closer("/*****/"), Some((0, 5)));
+    }
+
+    #[test]
+    fn an_odd_star_run_before_the_first_closer_is_supported() {
+        assert_eq!(closer("/**/"), None);
+        assert_eq!(closer("/* a */"), None);
+        assert_eq!(closer("/****/"), None);
+        assert_eq!(closer("/** a ***/"), None);
+        assert_eq!(closer("/*** a ***/"), None);
+        assert_eq!(closer("/** a\n * b\n */"), None);
     }
 
     #[test]
     fn the_opener_star_does_not_start_a_closer() {
-        assert_eq!(comment_overrun("/*/ x */"), None);
+        assert_eq!(closer("/*/ x */"), None);
+    }
+
+    #[test]
+    fn an_unsupported_closer_without_a_later_closer_is_found() {
+        let source = "/* section **/\nexport ledger a: Field;\n";
+        assert!(comment_texts(source).0.is_empty(), "no comment node");
+        assert_eq!(closer(source), Some((0, 12)));
+    }
+
+    #[test]
+    fn a_closer_inside_a_string_or_a_line_comment_is_skipped() {
+        assert_eq!(closer("assert(x, \"**/\");\n"), None);
+        assert_eq!(closer("assert(x, '/** a **/');\n"), None);
+        assert_eq!(closer("assert(x, \"\\\" /** a **/\");\n"), None);
+        assert_eq!(closer("// **/\n// /** a **/\nledger a: Field;\n"), None);
+        assert_eq!(closer("// x\n/** a **/ */"), Some((5, 12)));
+    }
+
+    #[test]
+    fn a_scan_after_a_supported_comment_finds_the_next_one() {
+        assert_eq!(closer("/* \"a */ \"b\" /* c **/ */"), Some((13, 19)));
     }
 
     /// Every comment node's text, defects allowed.
@@ -540,7 +617,7 @@ mod tests {
 
     #[test]
     fn block_comments_do_not_nest() {
-        assert_eq!(comment_overrun("/* a /* b */"), None);
+        assert_eq!(closer("/* a /* b */"), None);
 
         let (comments, has_error) = comment_texts("/* a /* b */ c */\nledger x: Field;\n");
         assert_eq!(comments, ["/* a /* b */"]);
@@ -552,13 +629,13 @@ mod tests {
         let (comments, has_error) = comment_texts("/** \"x */\" */\nledger a: Field;\n");
 
         assert_eq!(comments, ["/** \"x */"]);
-        assert_eq!(comment_overrun(&comments[0]), None);
+        assert_eq!(closer(&comments[0]), None);
         assert!(has_error, "`\" */` after the comment is a defect");
     }
 
     #[test]
-    fn a_line_comment_has_no_overrun() {
-        assert_eq!(comment_overrun("// a */ b"), None);
-        assert_eq!(comment_overrun("// line"), None);
+    fn a_line_comment_has_no_unsupported_closer() {
+        assert_eq!(closer("// a */ b"), None);
+        assert_eq!(closer("// line"), None);
     }
 }

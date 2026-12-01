@@ -75,7 +75,7 @@ pub struct Finding {
     pub message: String,
     pub advice: String,
     /// A tree-sitter `ERROR` or `MISSING` node, which any syntax check over the grammar
-    /// also reports. A comment overrun parses clean, so it is `false` there.
+    /// also reports. `false` for a skipped comment closer, which no such check names.
     pub syntax_error: bool,
     pub fix: Option<Fix>,
 }

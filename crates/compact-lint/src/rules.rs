@@ -86,7 +86,7 @@ pub enum Issue {
         node_kind: String,
         missing: bool,
     },
-    /// A block comment the parser ran past its first `*/`, reported under `parse`.
+    /// A block comment whose first `*/` the grammar skips, reported under `parse`.
     CommentOverrun {
         /// Position of the `*/` that ends the comment for compactc.
         position: Position,
@@ -499,38 +499,19 @@ impl Linter {
     }
 }
 
-/// The earlier of the first syntax defect and the first overrun comment.
+/// The first syntax defect that ends before the first comment whose closer the grammar
+/// skips, else that comment. Recovery from such a comment can wrap the whole enclosing
+/// declaration in an `ERROR`, so a defect reaching the comment is taken as its effect.
 fn first_defect(root: Node<'_>, source: &str) -> Option<Issue> {
-    // The grammar only skips a `*/` that follows another `*`.
-    let overrun = if source.contains("**/") {
-        first_overrun(root, source)
-    } else {
-        None
-    };
-    match (first_syntax_defect(root), overrun) {
-        (Some(syntax), Some(overrun)) => Some(if overrun.position() < syntax.position() {
-            overrun
-        } else {
-            syntax
+    let syntax = first_syntax_defect(root);
+    match (syntax, kinds::first_unsupported_closer(source)) {
+        (Some(node), Some(closer)) if node.end_byte() <= closer.opener => Some(parse_issue(node)),
+        (_, Some(closer)) => Some(Issue::CommentOverrun {
+            position: position_of(source, closer.closer),
+            end: position_of(source, closer.closer + "*/".len()),
         }),
-        (syntax, overrun) => syntax.or(overrun),
+        (syntax, None) => syntax.map(parse_issue),
     }
-}
-
-/// The first block comment, bodies included, that runs past its first `*/`. compactc
-/// accepts the file, so nothing else reports the code the comment swallowed.
-fn first_overrun(node: Node<'_>, source: &str) -> Option<Issue> {
-    if node.kind() == kinds::COMMENT {
-        let start = node.start_byte();
-        let closer = start + kinds::comment_overrun(source.get(node.byte_range())?)?;
-        return Some(Issue::CommentOverrun {
-            position: position_of(source, closer),
-            end: position_of(source, closer + "*/".len()),
-        });
-    }
-    let mut cursor = node.walk();
-    node.children(&mut cursor)
-        .find_map(|child| first_overrun(child, source))
 }
 
 /// The 1-based line and byte column of a byte offset.
@@ -542,25 +523,34 @@ fn position_of(source: &str, offset: usize) -> Position {
 
 /// The first `ERROR` or `MISSING` node in document order outside circuit and
 /// constructor bodies. A body defect leaves every declaration intact and is the
-/// compiler's to report.
-fn first_syntax_defect(node: Node<'_>) -> Option<Issue> {
-    if node.is_error() || node.is_missing() {
-        let start = node.start_position();
-        let end = node.end_position();
-        return Some(Issue::Parse {
-            position: Position::from_zero_based(start.row, start.column),
-            end: Position::from_zero_based(end.row, end.column),
-            node_kind: node.kind().to_owned(),
-            missing: node.is_missing(),
-        });
+/// compiler's to report. A cursor walk, so nesting depth costs no stack.
+fn first_syntax_defect(root: Node<'_>) -> Option<Node<'_>> {
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
+        if node.is_error() || node.is_missing() {
+            return Some(node);
+        }
+        if node.has_error() && node.kind() != kinds::BLOCK && cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return None;
+            }
+        }
     }
+}
 
-    if !node.has_error() || node.kind() == kinds::BLOCK {
-        return None;
+fn parse_issue(node: Node<'_>) -> Issue {
+    let start = node.start_position();
+    let end = node.end_position();
+    Issue::Parse {
+        position: Position::from_zero_based(start.row, start.column),
+        end: Position::from_zero_based(end.row, end.column),
+        node_kind: node.kind().to_owned(),
+        missing: node.is_missing(),
     }
-
-    let mut cursor = node.walk();
-    node.children(&mut cursor).find_map(first_syntax_defect)
 }
 
 fn check_declaration(declaration: &Declaration, config: &Config, issues: &mut Vec<Issue>) {
@@ -1258,6 +1248,52 @@ mod tests {
         let issues = reported(source, &Config::default());
         assert_eq!(issues.len(), 1, "{issues:?}");
         assert!(issues[0].starts_with("2:"), "{issues:?}");
+    }
+
+    #[test]
+    fn a_skipped_closer_with_no_later_closer_is_reported_at_the_closer() {
+        let top = "/* section **/\nexport ledger a: Field;\n";
+        let body = "export circuit f(): [] {\n  /* note **/\n  return;\n}\n";
+
+        for (source, at) in [(top, "1:13"), (body, "2:12")] {
+            let issues = reported(source, &Config::default());
+            assert_eq!(issues.len(), 1, "{issues:?}");
+            assert!(
+                issues[0].starts_with(&format!("{at} parse Parse error: the parser does not")),
+                "{issues:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_closer_in_a_string_or_a_line_comment_is_not_an_overrun() {
+        let source = "// **/\ncircuit f(): [] {\n  assert(true, \"**/\");\n}\n";
+
+        assert_eq!(reported(source, &Config::default()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn deep_nesting_is_walked_without_recursion() {
+        let depth = 2_000;
+        let parens = format!("{}x{}", "(".repeat(depth), ")".repeat(depth));
+        let clean = format!("/** a ***/\ncircuit f(x: Field): Field {{ return {parens}; }}\n");
+        let vectors = format!("{}Field ;{}", "Vector<1, ".repeat(depth), ">".repeat(depth));
+        let broken = format!("ledger a: {vectors};\n");
+
+        let reports = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                let mut config = Config::default();
+                config.rules.missing_doc = Level::Off;
+                (reported(&clean, &config), reported(&broken, &config))
+            })
+            .expect("the thread starts")
+            .join()
+            .expect("the walk fits a small stack");
+
+        assert!(reports.0.is_empty(), "{:?}", reports.0);
+        assert_eq!(reports.1.len(), 1, "{:?}", reports.1);
+        assert!(reports.1[0].starts_with("1:"), "{:?}", reports.1);
     }
 
     #[test]

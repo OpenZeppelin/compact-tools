@@ -216,14 +216,14 @@ pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
         .map_err(|_| ParseFailure::NoTree)?;
     let tree = parser.parse(text, None).ok_or(ParseFailure::NoTree)?;
     let root = tree.root_node();
-    // The grammar only skips a `*/` that follows another `*`.
-    let overrun = if text.contains("**/") {
-        first_overrun(root, text)
-    } else {
-        None
+    // A defect reaching a comment whose closer the grammar skips is taken as its effect.
+    let defect = first_defect(root);
+    let failure = match (defect, kinds::first_unsupported_closer(text)) {
+        (Some(node), Some(closer)) if node.end_byte() <= closer.opener => Some(node.start_byte()),
+        (_, Some(closer)) => Some(closer.closer),
+        (defect, None) => defect.map(|node| node.start_byte()),
     };
-    let defect = first_defect(root).map(|node| node.start_byte());
-    if let Some(offset) = defect.into_iter().chain(overrun).min() {
+    if let Some(offset) = failure {
         return Err(position(text, offset));
     }
 
@@ -262,28 +262,24 @@ pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
 }
 
 /// The first `ERROR` or `MISSING` node outside circuit and constructor bodies. A body
-/// defect leaves every signature intact and is the compiler's to report.
-fn first_defect(node: Node<'_>) -> Option<Node<'_>> {
-    if node.is_error() || node.is_missing() {
-        return Some(node);
+/// defect leaves every signature intact and is the compiler's to report. A cursor walk, so
+/// nesting depth costs no stack.
+fn first_defect(root: Node<'_>) -> Option<Node<'_>> {
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
+        if node.is_error() || node.is_missing() {
+            return Some(node);
+        }
+        if node.has_error() && node.kind() != kinds::BLOCK && cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return None;
+            }
+        }
     }
-    if !node.has_error() || node.kind() == kinds::BLOCK {
-        return None;
-    }
-    let mut cursor = node.walk();
-    node.children(&mut cursor).find_map(first_defect)
-}
-
-/// Byte offset of the first `*/` that ends a comment for compactc but not for the parser,
-/// whose comment then swallows the code up to the next closer.
-fn first_overrun(node: Node<'_>, text: &str) -> Option<usize> {
-    if node.kind() == kinds::COMMENT {
-        let closer = kinds::comment_overrun(text.get(node.byte_range())?)?;
-        return Some(node.start_byte() + closer);
-    }
-    let mut cursor = node.walk();
-    node.children(&mut cursor)
-        .find_map(|child| first_overrun(child, text))
 }
 
 /// 1-based line and column (in characters) of a byte offset.
@@ -570,13 +566,23 @@ fn blanked(node: Node<'_>, range: Range<usize>, text: &str) -> String {
     out
 }
 
+/// Every comment below `node`, by a cursor walk so nesting depth costs no stack.
 fn collect_comments(node: Node<'_>, out: &mut Vec<(usize, usize)>) {
     let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
+    if !cursor.goto_first_child() {
+        return;
+    }
+    loop {
+        let child = cursor.node();
         if child.kind() == kinds::COMMENT {
             out.push((child.start_byte(), child.end_byte()));
-        } else {
-            collect_comments(child, out);
+        } else if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() || cursor.node() == node {
+                return;
+            }
         }
     }
 }
@@ -720,6 +726,58 @@ mod tests {
                 line: 2,
                 column: 10
             })
+        );
+    }
+
+    #[test]
+    fn a_skipped_closer_with_no_later_closer_reports_the_closer() {
+        let failure = parse(
+            Path::new("/m/Unclosed.compact"),
+            "module M {\n  export circuit f(): [] {\n    /* note **/\n  }\n}\n",
+        );
+        assert_eq!(
+            failure.err(),
+            Some(ParseFailure::At {
+                line: 3,
+                column: 14
+            })
+        );
+    }
+
+    #[test]
+    fn a_closer_in_a_string_or_a_line_comment_is_not_an_overrun() {
+        let source = "module M {\n  // **/\n  export circuit f(): [] {\n    \
+                      assert(true, \"**/\");\n  }\n}\n";
+        assert!(parse(Path::new("/m/Quoted.compact"), source).is_ok());
+    }
+
+    #[test]
+    fn deep_nesting_is_walked_without_recursion() {
+        let depth = 2_000;
+        let vectors = format!("{}Field{}", "Vector<1, ".repeat(depth), ">".repeat(depth));
+        let clean = format!("module M {{\n  /** a ***/\n  export ledger a: {vectors};\n}}\n");
+        let broken = format!(
+            "module M {{\n  export ledger a: {}Field ;{};\n}}\n",
+            "Vector<1, ".repeat(depth),
+            ">".repeat(depth)
+        );
+
+        let (clean, broken) = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                (
+                    parse(Path::new("/m/Deep.compact"), &clean).map(|file| file.module_count),
+                    parse(Path::new("/m/Deep.compact"), &broken).map(|file| file.module_count),
+                )
+            })
+            .expect("the thread starts")
+            .join()
+            .expect("the walk fits a small stack");
+
+        assert_eq!(clean, Ok(1));
+        assert!(
+            matches!(broken, Err(ParseFailure::At { line: 2, .. })),
+            "{broken:?}"
         );
     }
 
