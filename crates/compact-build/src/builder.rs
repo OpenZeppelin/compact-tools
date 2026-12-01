@@ -114,7 +114,12 @@ impl Builder {
                         StepError::TscFailed { stdout, stderr, .. } => {
                             (stdout.as_str(), stderr.as_str())
                         }
-                        _ => ("", ""),
+                        StepError::Clean { .. }
+                        | StepError::TscSpawn { .. }
+                        | StepError::ReadDist { .. }
+                        | StepError::RemoveWitnesses { .. }
+                        | StepError::CopyCompact { .. }
+                        | StepError::Escape { .. } => ("", ""),
                     };
                     ui.block(stdout, Tone::Cyan);
                     ui.block(stderr, Tone::Red);
