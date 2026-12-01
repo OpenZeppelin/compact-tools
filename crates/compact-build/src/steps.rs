@@ -366,12 +366,18 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies a regular file, following symlinks on both sides as `cp` does. Skips a
-/// destination that is the source itself; `fs::copy` would truncate it.
+/// Copies a regular file, following symlinks on both sides as `cp` does. Refuses a
+/// dangling destination link, as `cp` does, and a destination that is the source itself,
+/// which `fs::copy` would truncate.
 fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
     let source = fs::metadata(from)?;
     if !source.is_file() {
         return Err(io::Error::other("not a regular file"));
+    }
+    if fs::symlink_metadata(to).is_ok_and(|entry| entry.is_symlink())
+        && fs::metadata(to).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+    {
+        return Err(io::Error::other("not writing through dangling symlink"));
     }
     if let Ok(existing) = fs::metadata(to)
         && (existing.dev(), existing.ino()) == (source.dev(), source.ino())

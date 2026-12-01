@@ -1025,6 +1025,78 @@ fn a_copy_onto_a_symlink_in_dist_follows_it_like_cp() {
 }
 
 #[test]
+fn a_copy_onto_a_dangling_symlink_in_dist_writes_nothing() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("outside/keep.txt", "keep\n");
+    let links = [
+        (
+            "contracts/dist/Alpha.compact",
+            "../../outside/planted.compact",
+        ),
+        ("contracts/dist/package.json", "../../outside/planted.json"),
+        (
+            "contracts/dist/artifacts/Old/index.js",
+            "../../../../outside/planted.js",
+        ),
+    ];
+    for (link, target) in links {
+        workspace.link(link, target);
+    }
+
+    let (outcome, before, after) =
+        run_tracked(&workspace, &["--skip-zk", "--copy", "package.json"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    for (link, target) in links {
+        assert_eq!(
+            after.get(link),
+            Some(&Entry::Link(PathBuf::from(target))),
+            "{link}"
+        );
+    }
+}
+
+#[test]
+fn a_hierarchical_copy_onto_a_dangling_symlink_fails_and_writes_nothing() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("outside/keep.txt", "keep\n");
+    workspace.link(
+        "contracts/dist/token/Zeta.compact",
+        "../../../outside/planted.compact",
+    );
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk", "--hierarchical"]);
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.contains(
+            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/src/token/Zeta.compact to <root>/contracts/dist/token/Zeta.compact: not writing through dangling symlink\n"
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert_eq!(
+        link_text(&workspace, "contracts/dist/token/Zeta.compact"),
+        Path::new("../../../outside/planted.compact")
+    );
+}
+
+#[test]
+fn a_dangling_dist_symlink_is_never_written_through() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("outside/keep.txt", "keep\n");
+    workspace.link("contracts/dist", "../outside/made");
+
+    let (outcome, before, after) =
+        run_tracked(&workspace, &["--skip-zk", "--copy", "package.json"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &["contracts/artifacts"]);
+}
+
+#[test]
 fn a_recreated_artifact_symlink_replaces_an_existing_entry_through_a_dist_symlink() {
     let workspace = Workspace::new(CASE);
     workspace.write("real_dist/artifacts/link", "a file\n");
