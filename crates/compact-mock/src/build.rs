@@ -43,12 +43,17 @@ pub fn arguments(plan: &MockPlan, options: &Options, paths: &Paths) -> Vec<OsStr
     )
 }
 
-/// Compiles one mock into `<artifacts>/<name>/`. compactc's stderr streams through; its
-/// stdout is copied to stderr on failure only.
+/// Compiles one mock into `<artifacts>/<name>/`. compactc's stderr streams through fd 2;
+/// its stdout is copied to `err` on failure only.
 /// # Errors
 /// Returns [`BuildError::CannotRun`] when the executable does not start, and
 /// [`BuildError::Failed`] when it exits non-zero.
-pub fn compile(plan: &MockPlan, options: &Options, paths: &Paths) -> Result<(), BuildError> {
+pub fn compile(
+    plan: &MockPlan,
+    options: &Options,
+    paths: &Paths,
+    err: &mut dyn Write,
+) -> Result<(), BuildError> {
     let output = Command::new(&options.compact_bin)
         .args(arguments(plan, options, paths))
         .stderr(Stdio::inherit())
@@ -60,9 +65,8 @@ pub fn compile(plan: &MockPlan, options: &Options, paths: &Paths) -> Result<(), 
     if output.status.success() {
         return Ok(());
     }
-    let mut stderr = std::io::stderr().lock();
     // A failed copy leaves the failure message, which still prints.
-    let _ = stderr.write_all(&output.stdout);
+    let _ = err.write_all(&output.stdout);
     Err(BuildError::Failed {
         path: paths.show(&plan.path),
         code: output
