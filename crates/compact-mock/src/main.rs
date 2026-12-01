@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand};
 use compact_mock::build::{self, COMPACT_BIN_ENV};
 use compact_mock::config::{self, Paths};
 use compact_mock::error::{Error, OutputError};
-use compact_mock::run::{self, EXIT_ERROR, Streams};
+use compact_mock::run::{self, EXIT_ERROR, Halt, Streams};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -112,14 +112,14 @@ fn main() -> ExitCode {
     let cwd = match std::env::current_dir() {
         Ok(cwd) => config::normalize(&cwd),
         Err(source) => {
-            run::report(
+            let reported = run::report(
                 &[&Error::from(OutputError::Read {
                     path: ".".to_owned(),
                     source,
                 })],
                 &mut stderr,
             );
-            return ExitCode::from(EXIT_ERROR);
+            return exit(reported.and(Err(Halt::Exit(EXIT_ERROR))));
         }
     };
     let paths = Paths { cwd };
@@ -127,26 +127,32 @@ fn main() -> ExitCode {
         out: &mut stdout,
         err: &mut stderr,
     };
-    match cli.command {
+    exit(match cli.command {
         Command::Generate(selection) => {
-            match run::generate(&selection.into(), &paths, &mut streams) {
-                Ok(_) => ExitCode::SUCCESS,
-                Err(code) => ExitCode::from(code),
-            }
+            run::generate(&selection.into(), &paths, &mut streams).map(|_| ())
         }
-        Command::Build(args) => ExitCode::from(run_build(args, &paths, &mut streams)),
+        Command::Build(args) => run_build(args, &paths, &mut streams),
+    })
+}
+
+/// The exit code of a run. A failed stderr write panics, as `eprintln!` does.
+fn exit(outcome: Result<(), Halt>) -> ExitCode {
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Halt::Exit(code)) => ExitCode::from(code),
+        Err(Halt::Stderr(error)) => panic!("failed printing to stderr: {error}"),
     }
 }
 
 /// Splits `+<VERSION>` from the mock names, then builds.
-fn run_build(args: BuildArgs, paths: &Paths, streams: &mut Streams<'_>) -> u8 {
+fn run_build(args: BuildArgs, paths: &Paths, streams: &mut Streams<'_>) -> Result<(), Halt> {
     let mut version = None;
     let mut names = Vec::new();
     for value in args.positional {
         match value.strip_prefix('+') {
             Some(_) if version.is_some() => {
                 eprintln!("compact-mock: build takes at most one +<VERSION>");
-                return EXIT_ERROR;
+                return Err(Halt::Exit(EXIT_ERROR));
             }
             Some(text) => version = Some(text.to_owned()),
             None => names.push(value),

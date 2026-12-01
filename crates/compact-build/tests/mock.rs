@@ -61,6 +61,23 @@ fn mock_lines_and_compiler_stderr_interleave_in_order() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failing_stderr_stops_the_in_process_mock_build_with_exit_two() {
+    let workspace = Workspace::new("mock");
+    let full = std::fs::File::options()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full opens");
+
+    let (code, calls) = workspace
+        .command(BIN)
+        .run_with_stderr(std::process::Stdio::from(full));
+
+    assert_eq!(code, Some(2));
+    assert_eq!(calls, "");
+}
+
 #[test]
 fn no_mocks_appends_the_excludes_and_skips_the_build() {
     let workspace = Workspace::new("mock");

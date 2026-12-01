@@ -2,7 +2,7 @@
 //!
 //! compact-mock's own lines go to the caller's [`Streams`]. The compiler child's stderr
 //! inherits fd 2, so a caller that needs the two in order passes the real, unbuffered
-//! stderr.
+//! stderr. A failed write to `err` stops the run at once with [`Halt::Stderr`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -57,13 +57,20 @@ pub struct Streams<'a> {
     pub err: &'a mut dyn Write,
 }
 
-/// `generate`, then one compile per plan. Returns 0, [`EXIT_COMPILE`] or [`EXIT_ERROR`].
-#[must_use]
-pub fn build(request: &Build, paths: &Paths, streams: &mut Streams<'_>) -> u8 {
-    let plans = match generate(&request.selection, paths, streams) {
-        Ok(plans) => plans,
-        Err(code) => return code,
-    };
+/// Why a run stopped before its end.
+#[derive(Debug)]
+pub enum Halt {
+    /// Reported on `err`; [`EXIT_COMPILE`] or [`EXIT_ERROR`].
+    Exit(u8),
+    /// A write to `err` failed. Nothing was written or spawned after it.
+    Stderr(io::Error),
+}
+
+/// `generate`, then one compile per plan.
+/// # Errors
+/// [`Halt`].
+pub fn build(request: &Build, paths: &Paths, streams: &mut Streams<'_>) -> Result<(), Halt> {
+    let plans = generate(&request.selection, paths, streams)?;
     // `build::Options` owns its fields, and the request stays the caller's.
     let options = build::Options {
         version: request.version.clone(),
@@ -74,8 +81,8 @@ pub fn build(request: &Build, paths: &Paths, streams: &mut Streams<'_>) -> u8 {
     for plan in &plans {
         if let Err(error) = build::compile(plan, &options, paths, streams.err) {
             let failed = matches!(error, BuildError::Failed { .. });
-            report(&[&Error::from(error)], streams.err);
-            return if failed { EXIT_COMPILE } else { EXIT_ERROR };
+            report(&[&Error::from(error)], streams.err)?;
+            return Err(Halt::Exit(if failed { EXIT_COMPILE } else { EXIT_ERROR }));
         }
         if writeln!(
             streams.out,
@@ -84,27 +91,25 @@ pub fn build(request: &Build, paths: &Paths, streams: &mut Streams<'_>) -> u8 {
         )
         .is_err()
         {
-            report(
-                &[&OutputError::Stdout {
+            return Err(fail(
+                &[OutputError::Stdout {
                     source: io::Error::other("stdout closed"),
                 }
                 .into()],
                 streams.err,
-            );
-            return EXIT_ERROR;
+            ));
         }
     }
     let _ = streams.out.flush();
     line(
         streams.err,
         format_args!("compact-mock: {} compiled.", count(plans.len())),
-    );
-    0
+    )
 }
 
 /// Plans, owns, writes and prints. Returns the plans written, in expansion order.
 /// # Errors
-/// Returns [`EXIT_ERROR`] once the errors are reported.
+/// [`Halt::Exit`] with [`EXIT_ERROR`] once the errors are reported, or [`Halt::Stderr`].
 #[allow(
     clippy::too_many_lines,
     reason = "plan, own, write and print run in order"
@@ -113,7 +118,7 @@ pub fn generate(
     selection: &Selection,
     paths: &Paths,
     streams: &mut Streams<'_>,
-) -> Result<Vec<MockPlan>, u8> {
+) -> Result<Vec<MockPlan>, Halt> {
     let config = load(selection, paths).map_err(|errors| fail(&errors, streams.err))?;
     let dir = match &selection.dir {
         Some(dir) => {
@@ -135,7 +140,7 @@ pub fn generate(
         .as_deref()
         .and_then(|dir| dir_note(dir, &config.src, paths))
     {
-        line(streams.err, format_args!("compact-mock: {note}"));
+        line(streams.err, format_args!("compact-mock: {note}"))?;
         return Ok(Vec::new());
     }
     let mut names: Vec<String> = Vec::new();
@@ -156,7 +161,7 @@ pub fn generate(
     );
 
     for note in &analysis.notes {
-        line(streams.err, format_args!("compact-mock: {note}"));
+        line(streams.err, format_args!("compact-mock: {note}"))?;
     }
     for module in analysis.modules.iter().filter(|module| module.in_scope) {
         match &module.status {
@@ -164,11 +169,11 @@ pub fn generate(
                 line(
                     streams.err,
                     format_args!("compact-mock: skipped {}: {}", module.module, reason.text()),
-                );
+                )?;
             }
             Status::Mocks { warnings, .. } => {
                 for warning in warnings {
-                    line(streams.err, format_args!("compact-mock: {warning}"));
+                    line(streams.err, format_args!("compact-mock: {warning}"))?;
                 }
             }
             _ => {}
@@ -176,8 +181,8 @@ pub fn generate(
     }
     let fatal = analysis.fatal();
     if !fatal.is_empty() {
-        report(&fatal, streams.err);
-        return Err(EXIT_ERROR);
+        report(&fatal, streams.err)?;
+        return Err(Halt::Exit(EXIT_ERROR));
     }
 
     let plans: Vec<MockPlan> = analysis.plans().into_iter().cloned().collect();
@@ -185,7 +190,7 @@ pub fn generate(
         line(
             streams.err,
             format_args!("compact-mock: --only matches no mock"),
-        );
+        )?;
     }
     let mut targets: Vec<Target> = Vec::new();
     let mut errors: Vec<Error> = Vec::new();
@@ -213,7 +218,7 @@ pub fn generate(
         return Err(fail(&errors, streams.err));
     }
     for note in &own_plan.notes {
-        line(streams.err, format_args!("compact-mock: {note}"));
+        line(streams.err, format_args!("compact-mock: {note}"))?;
     }
 
     let outcome = own::execute(&own_plan, &targets, paths, &mut |_| Ok(()));
@@ -251,18 +256,20 @@ pub fn generate(
             targets.len() - written,
             done.removed.len()
         ),
-    );
+    )?;
     Ok(plans)
 }
 
 /// Each error as `compact-mock: <error>` plus `  caused by: <source>` lines, then a count
 /// when there is more than one.
-pub fn report(errors: &[&Error], err: &mut dyn Write) {
+/// # Errors
+/// [`Halt::Stderr`] at the first failed write.
+pub fn report(errors: &[&Error], err: &mut dyn Write) -> Result<(), Halt> {
     for error in errors {
-        line(err, format_args!("compact-mock: {error}"));
+        line(err, format_args!("compact-mock: {error}"))?;
         let mut cause = std::error::Error::source(*error);
         while let Some(inner) = cause {
-            line(err, format_args!("  caused by: {inner}"));
+            line(err, format_args!("  caused by: {inner}"))?;
             cause = inner.source();
         }
     }
@@ -270,19 +277,21 @@ pub fn report(errors: &[&Error], err: &mut dyn Write) {
         line(
             err,
             format_args!("compact-mock: {} errors; nothing written.", errors.len()),
-        );
+        )?;
+    }
+    Ok(())
+}
+
+/// Reports `errors`: [`Halt::Exit`] with [`EXIT_ERROR`], or [`Halt::Stderr`].
+fn fail(errors: &[Error], err: &mut dyn Write) -> Halt {
+    match report(&errors.iter().collect::<Vec<_>>(), err) {
+        Ok(()) => Halt::Exit(EXIT_ERROR),
+        Err(halt) => halt,
     }
 }
 
-/// Reports `errors` and returns [`EXIT_ERROR`].
-fn fail(errors: &[Error], err: &mut dyn Write) -> u8 {
-    report(&errors.iter().collect::<Vec<_>>(), err);
-    EXIT_ERROR
-}
-
-/// Output is best effort: a closed stderr must not change the exit code.
-fn line(err: &mut dyn Write, text: fmt::Arguments<'_>) {
-    let _ = writeln!(err, "{text}");
+fn line(err: &mut dyn Write, text: fmt::Arguments<'_>) -> Result<(), Halt> {
+    writeln!(err, "{text}").map_err(Halt::Stderr)
 }
 
 fn load(selection: &Selection, paths: &Paths) -> Result<Config, Vec<Error>> {

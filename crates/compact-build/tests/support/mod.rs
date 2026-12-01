@@ -370,6 +370,34 @@ impl Run<'_> {
         self
     }
 
+    /// Runs the binary with stderr on `stderr` and stdout discarded; returns the exit code
+    /// and the call log. No timeout.
+    #[must_use]
+    pub fn run_with_stderr(self, stderr: std::process::Stdio) -> (Option<i32>, String) {
+        let log = self.workspace.log();
+        let _ = std::fs::remove_file(&log);
+        let mut command = std::process::Command::new(assert_cmd::cargo::cargo_bin(&self.bin));
+        command.current_dir(&self.cwd).args(&self.args);
+        for name in SCRUBBED {
+            command.env_remove(name);
+        }
+        command.env("STUB_LOG", &log);
+        for (name, value) in &self.env {
+            command.env(name, value);
+        }
+        for name in &self.removed {
+            command.env_remove(name);
+        }
+        let status = command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(stderr)
+            .status()
+            .expect("the binary starts");
+        let calls = std::fs::read(&log).unwrap_or_default();
+        (status.code(), self.workspace.shown()(calls))
+    }
+
     /// Runs the binary and reads the call log. Fails on a timeout and on any escape byte
     /// in the output.
     #[must_use]

@@ -9,7 +9,7 @@ use std::process::Command;
 
 use compact_mock::config::{self as mock_config, Paths};
 use compact_mock::error::ConfigError;
-use compact_mock::run::{self as mock_run, Streams};
+use compact_mock::run::{self as mock_run, Halt, Streams};
 use compact_toolchain::command::SKIP_ZK_FLAG;
 use thiserror::Error;
 
@@ -171,14 +171,18 @@ pub fn prepare_compile(
         cwd: mock_config::normalize(cwd),
     };
     let (out, err) = ui.streams();
-    let code = mock_run::build(&request, &paths, &mut Streams { out, err });
-    if code != 0 {
-        return Err(MockError::Exit {
+    match mock_run::build(&request, &paths, &mut Streams { out, err }) {
+        Ok(()) => Ok(compiler_args),
+        Err(Halt::Exit(code)) => Err(MockError::Exit {
             code: i32::from(code),
         }
-        .into());
+        .into()),
+        // The spawned binary panics here; its exit 101 maps to exit 2 as well.
+        Err(Halt::Stderr(_)) => Err(MockError::Exit {
+            code: i32::from(mock_run::EXIT_ERROR),
+        }
+        .into()),
     }
-    Ok(compiler_args)
 }
 
 /// Argv for a spawned `COMPACT_MOCK_BINARY`. Never forwards `--exclude`, `--out` or
