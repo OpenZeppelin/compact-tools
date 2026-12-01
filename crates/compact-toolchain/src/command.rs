@@ -15,14 +15,6 @@ pub fn skip_zk_from_env() -> bool {
     std::env::var(SKIP_ZK_ENV).is_ok_and(|value| value == "true")
 }
 
-/// The value of `var` when set and non-empty, else [`DEFAULT_BINARY`].
-#[must_use]
-pub fn binary_from_env(var: &str) -> OsString {
-    std::env::var_os(var)
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| OsString::from(DEFAULT_BINARY))
-}
-
 /// `compile [+<version>] <flags>... <source> <output>`. An empty `version` still adds a
 /// bare `+`.
 #[must_use]
@@ -45,7 +37,7 @@ pub fn compile_argv<F: AsRef<OsStr>>(
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_BINARY, SKIP_ZK_FLAG, binary_from_env, compile_argv};
+    use super::{SKIP_ZK_FLAG, compile_argv};
     use std::ffi::{OsStr, OsString};
 
     fn strings(argv: &[OsString]) -> Vec<&str> {
@@ -105,13 +97,5 @@ mod tests {
         let argv = compile_argv(None, &["a b"], OsStr::new("A.compact"), OsStr::new("out"));
 
         assert_eq!(strings(&argv), ["compile", "a b", "A.compact", "out"]);
-    }
-
-    #[test]
-    fn an_unset_variable_names_the_default_binary() {
-        assert_eq!(
-            binary_from_env("COMPACT_TOOLCHAIN_TEST_UNSET_BINARY"),
-            OsString::from(DEFAULT_BINARY)
-        );
     }
 }

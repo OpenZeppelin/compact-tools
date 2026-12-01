@@ -12,7 +12,7 @@ pub const COMPACT_BIN_ENV: &str = "COMPACT_BUILD_COMPACT_BIN";
 pub const MOCK_BINARY_ENV: &str = "COMPACT_MOCK_BINARY";
 
 /// compact-mock's own name for the `compact` executable.
-pub const MOCK_COMPACT_BIN_ENV: &str = "COMPACT_MOCK_COMPACT_BIN";
+pub const MOCK_COMPACT_BIN_ENV: &str = compact_mock::build::COMPACT_BIN_ENV;
 
 pub const NO_COLOR_ENV: &str = "NO_COLOR";
 

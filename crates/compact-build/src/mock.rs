@@ -64,7 +64,7 @@ impl ExitCode for TomlError {
 impl ExitCode for MockError {
     fn exit_code(&self) -> u8 {
         match self {
-            Self::Exit { code: 1 } => EXIT_FAILED,
+            Self::Exit { code } if *code == i32::from(mock_run::EXIT_COMPILE) => EXIT_FAILED,
             Self::Exit { .. } | Self::Killed { .. } | Self::CannotRun { .. } => EXIT_ERROR,
         }
     }

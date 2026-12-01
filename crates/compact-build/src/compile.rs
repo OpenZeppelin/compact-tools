@@ -42,11 +42,6 @@ impl Compiler {
         }
     }
 
-    #[must_use]
-    pub fn options(&self) -> &CompilerOptions {
-        &self.options
-    }
-
     /// Runs the version calls and prints what they report.
     /// # Errors
     /// See [`validate`].

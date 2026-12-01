@@ -5,12 +5,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const FORBIDDEN: [&str; 6] = [
+const FORBIDDEN: [&str; 5] = [
     "std::env",
     "process::exit",
     "catch_unwind",
     "skip_zk_from_env",
-    "binary_from_env",
     "set_current_dir",
 ];
 
