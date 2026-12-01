@@ -1274,6 +1274,17 @@ mod tests {
     }
 
     #[test]
+    fn an_unterminated_quote_in_a_body_is_a_parse_issue() {
+        // The grammar lexes nothing after the quote: the rest of the file is one `ERROR`.
+        let source = "circuit f(): [] {\n  \"\n}\n/** a **/\nexport ledger x: Field;\n/* b */\nexport ledger y: Field;\n";
+
+        assert_eq!(
+            reported(source, &Config::default()),
+            ["1:1 parse Parse error: unexpected ERROR."]
+        );
+    }
+
+    #[test]
     fn deep_nesting_is_walked_without_recursion() {
         let depth = 2_000;
         let parens = format!("{}x{}", "(".repeat(depth), ")".repeat(depth));
