@@ -306,3 +306,22 @@ fn test_rename_skips_selective_imports_of_other_names() {
     let expected = BTreeMap::from([("lib.compact".to_string(), vec![edit(0, 15, "sum")])]);
     assert_eq!(edits(&response), expected, "{response}");
 }
+
+#[test]
+fn test_alias_rename_updates_the_binding_and_keeps_the_export() {
+    let lib = "export struct Order {\n    id: Uint<64>,\n}\n";
+    let main = "import { Order as O } from \"./lib\";\n\ncircuit f(o: O): O {\n    return o;\n}\n";
+    let mut ws = Workspace::new(&[("lib.compact", lib), ("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "O", 2), "Purchase");
+    let expected = BTreeMap::from([(
+        "main.compact".to_string(),
+        vec![
+            edit(0, 18, "Purchase"),
+            edit(2, 13, "Purchase"),
+            edit(2, 17, "Purchase"),
+        ],
+    )]);
+    assert_eq!(edits(&response), expected, "{response}");
+}

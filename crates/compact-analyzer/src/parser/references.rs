@@ -194,7 +194,8 @@ impl ParserEngine {
                 }
             }
             // Selective imports bind the exported symbol, so the element id is
-            // a reference: `import { Order } from "./lib"`.
+            // a reference: `import { Order } from "./lib"`. An `as` alias is
+            // the local binding: `import { Order as O } from "./lib"`.
             "import_element" => {
                 if let Some(id) = node.child_by_field_name("id")
                     && self.node_text(id, source) == symbol_name
@@ -202,6 +203,14 @@ impl ParserEngine {
                     refs.push(ReferenceLocation {
                         range: self.node_range(id),
                         is_definition: false,
+                    });
+                }
+                if let Some(alias) = node.child_by_field_name("alias")
+                    && self.node_text(alias, source) == symbol_name
+                {
+                    refs.push(ReferenceLocation {
+                        range: self.node_range(alias),
+                        is_definition: true,
                     });
                 }
             }

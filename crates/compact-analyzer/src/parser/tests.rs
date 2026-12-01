@@ -2065,6 +2065,29 @@ circuit useIt(order: Order): Uint<64> {
 }
 
 #[test]
+fn test_find_references_selective_import_alias_binds_the_alias() {
+    let mut parser = ParserEngine::new();
+    let source = r#"import { Order as O } from "./lib";
+
+circuit useIt(order: O): O {
+    return order;
+}
+"#;
+    let found: Vec<_> = parser
+        .find_references(source, "O")
+        .iter()
+        .map(|r| (r.range.start.line, r.range.start.character, r.is_definition))
+        .collect();
+    assert_eq!(found, [(0, 18, true), (2, 21, false), (2, 25, false)]);
+    assert!(
+        parser
+            .find_references(source, "Order")
+            .iter()
+            .all(|r| r.range.start.character == 9)
+    );
+}
+
+#[test]
 fn test_utf16_point_conversions() {
     let mut parser = ParserEngine::new();
     parser.parse("/* 😀 */ x\né y\n");
