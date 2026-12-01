@@ -34,6 +34,7 @@ impl CompactLanguageServer {
     /// Resolve `word` in `uri` to its declaration: this file when it declares
     /// the name, else the file an import binds it from.
     pub(super) fn symbol_target(&self, uri: &str, content: &str, word: &str) -> SymbolTarget {
+        let binding = self.import_binding(uri, content, word);
         let declared_here = {
             let mut parser = self.parser_engine.lock().unwrap();
             parser
@@ -47,10 +48,14 @@ impl CompactLanguageServer {
             prefix: None,
             local_only,
         };
+        // An alias is a local binding, so it is checked before declarations.
+        if matches!(binding, Some(ImportBinding::Alias)) {
+            return local(true);
+        }
         if declared_here {
             return local(false);
         }
-        match self.import_binding(uri, content, word) {
+        match binding {
             Some(ImportBinding::Alias) => local(true),
             Some(ImportBinding::Export { uri, name, prefix }) => SymbolTarget {
                 defining_uri: uri,

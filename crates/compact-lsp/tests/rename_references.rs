@@ -436,3 +436,21 @@ fn test_contract_circuit_rename_refuses_an_ambiguous_unimported_type() {
         "{response}"
     );
 }
+
+#[test]
+fn test_alias_rename_stays_in_its_file() {
+    let lib = "export struct Order {\n    id: Uint<64>,\n}\n";
+    let a =
+        "import { Order as O } from \"./lib\";\n\nexport circuit fa(o: O): O {\n    return o;\n}\n";
+    let b = "import \"./a\";\n\nstruct O {\n    v: Field,\n}\n\ncircuit fb(o: O): O {\n    return o;\n}\n";
+    let mut ws = Workspace::new(&[("lib.compact", lib), ("a.compact", a), ("b.compact", b)]);
+    ws.open("a.compact");
+    ws.open("b.compact");
+
+    let response = ws.rename("a.compact", nth(a, "O", 1), "P");
+    let expected = BTreeMap::from([(
+        "a.compact".to_string(),
+        vec![edit(0, 18, "P"), edit(2, 21, "P"), edit(2, 25, "P")],
+    )]);
+    assert_eq!(edits(&response), expected, "{response}");
+}
