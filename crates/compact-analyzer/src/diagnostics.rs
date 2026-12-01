@@ -277,7 +277,9 @@ impl DiagnosticEngine {
     /// 2. Run: `compactc.bin --vscode <file> <temp_dir>`
     /// 3. Parse stderr for error messages
     /// 4. Return LSP Diagnostic objects
-    pub async fn diagnose(&self, file_path: &Path, _content: &str) -> Vec<Diagnostic> {
+    ///
+    /// `content` is the file's text; it places errors from included files.
+    pub async fn diagnose(&self, file_path: &Path, content: &str) -> Vec<Diagnostic> {
         // Check if compiler is available
         let compiler_path = match &self.compiler_path {
             Some(path) => path,
@@ -328,14 +330,11 @@ impl DiagnosticEngine {
             tracing::trace!("Compiler stdout: {}", stdout);
         }
 
-        // Collect diagnostics from both stderr and stdout
-        let mut diagnostics = Vec::new();
-
-        for line in stderr.lines().chain(stdout.lines()) {
-            if let Some(diag) = parse_error_line(line) {
-                diagnostics.push(diag);
-            }
-        }
+        let diagnostics = compiler_diagnostics(
+            stderr.lines().chain(stdout.lines()),
+            &compiled_name(file_path),
+            content,
+        );
 
         tracing::info!(
             "Diagnostics for {}: {} error(s)",
@@ -428,13 +427,11 @@ impl DiagnosticEngine {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
 
-        let mut diagnostics = Vec::new();
-
-        for line in stderr.lines().chain(stdout.lines()) {
-            if let Some(diag) = parse_error_line(line) {
-                diagnostics.push(diag);
-            }
-        }
+        let diagnostics = compiler_diagnostics(
+            stderr.lines().chain(stdout.lines()),
+            &compiled_name(&temp_file_path),
+            content,
+        );
 
         tracing::trace!(
             "Live diagnostics for {}: {} error(s)",
@@ -467,12 +464,74 @@ fn target_label(raw: &str) -> String {
     raw.to_string()
 }
 
-/// Parse a single error line from compactc output.
+/// Diagnostics from compiler output lines for the source file named `compiled`.
+///
+/// The compiler names only the basename of the file an error is in. An error
+/// in another file goes on the line of `content` that includes or imports it
+/// (the first line when none does), with its own location in the message.
+fn compiler_diagnostics<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    compiled: &str,
+    content: &str,
+) -> Vec<Diagnostic> {
+    lines
+        .filter_map(parse_error_line)
+        .map(|(file, mut diagnostic)| {
+            if file != compiled {
+                let at = diagnostic.range.start;
+                diagnostic.message = format!(
+                    "{file} line {} char {}: {}",
+                    at.line + 1,
+                    at.character + 1,
+                    diagnostic.message
+                );
+                let line = importing_line(content, &file).unwrap_or(0);
+                let width = content
+                    .lines()
+                    .nth(line as usize)
+                    .map_or(0, |text| text.encode_utf16().count());
+                diagnostic.range = Range {
+                    start: Position { line, character: 0 },
+                    end: Position {
+                        line,
+                        character: u32::try_from(width).unwrap_or(u32::MAX),
+                    },
+                };
+            }
+            diagnostic
+        })
+        .collect()
+}
+
+/// The 0-based line of the first `include` or `import` in `content` whose
+/// path names `file` (a basename such as `Lib.compact`).
+fn importing_line(content: &str, file: &str) -> Option<u32> {
+    let stem = file.strip_suffix(".compact").unwrap_or(file);
+    let index = content.lines().position(|text| {
+        let text = text.trim_start();
+        (text.starts_with("include") || text.starts_with("import"))
+            && text.split('"').nth(1).is_some_and(|path| {
+                let name = path.rsplit('/').next().unwrap_or(path);
+                name.strip_suffix(".compact").unwrap_or(name) == stem
+            })
+    })?;
+    u32::try_from(index).ok()
+}
+
+/// The basename a compiler error line names for `path`.
+fn compiled_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Parse a single error line from compactc output into the reported file name
+/// and its diagnostic.
 ///
 /// Format: `Exception: <filename> line <line> char <col>: <message>`
 ///
 /// Returns None if the line doesn't match the expected format.
-fn parse_error_line(line: &str) -> Option<Diagnostic> {
+fn parse_error_line(line: &str) -> Option<(String, Diagnostic)> {
     // Regex pattern for compiler errors
     let re =
         regex::Regex::new(r"^Exception:\s*(.+?)\s+line\s+(\d+)\s+char\s+(\d+):\s*(.+)$").ok()?;
@@ -484,7 +543,7 @@ fn parse_error_line(line: &str) -> Option<Diagnostic> {
         return None;
     };
 
-    let _filename = caps.get(1)?.as_str();
+    let filename = caps.get(1)?.as_str().to_string();
     let line_num: u32 = caps.get(2)?.as_str().parse().ok()?;
     let col: u32 = caps.get(3)?.as_str().parse().ok()?;
     let message = caps.get(4)?.as_str().to_string();
@@ -493,7 +552,7 @@ fn parse_error_line(line: &str) -> Option<Diagnostic> {
     let line_0 = line_num.saturating_sub(1);
     let col_0 = col.saturating_sub(1);
 
-    Some(Diagnostic {
+    let diagnostic = Diagnostic {
         range: Range {
             start: Position {
                 line: line_0,
@@ -508,7 +567,8 @@ fn parse_error_line(line: &str) -> Option<Diagnostic> {
         source: Some("compactc".to_string()),
         message,
         ..Default::default()
-    })
+    };
+    Some((filename, diagnostic))
 }
 
 #[cfg(test)]

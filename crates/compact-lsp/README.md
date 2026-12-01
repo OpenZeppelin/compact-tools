@@ -90,6 +90,9 @@ When each diagnostic layer is recomputed:
 
 A keystroke keeps the previous `compactc` layer until the debounced pass replaces it.
 
+A `compactc` error in an included or imported file is shown on the line that includes
+it, prefixed with that file's name and position.
+
 ## compact-lint in the editor
 
 Lint runs on open, change and save, over the unsaved buffer. A code-action request

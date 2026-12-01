@@ -394,7 +394,7 @@ fn test_resolve_devtools_binary_uses_real_binary() {
 #[test]
 fn test_parse_error_line() {
     let line = "Exception: broken.compact line 1 char 1: parse error: found \"this\" looking for a program element or end of file";
-    let diag = parse_error_line(line).expect("Should parse error line");
+    let (_, diag) = parse_error_line(line).expect("Should parse error line");
 
     assert_eq!(diag.range.start.line, 0); // 1-indexed -> 0-indexed
     assert_eq!(diag.range.start.character, 0);
@@ -406,7 +406,7 @@ fn test_parse_error_line() {
 #[test]
 fn test_parse_type_error() {
     let line = "Exception: broken3.compact line 4 char 3: mismatch between actual return type Bytes<12> and declared return type Uint<64> of circuit test";
-    let diag = parse_error_line(line).expect("Should parse type error");
+    let (_, diag) = parse_error_line(line).expect("Should parse type error");
 
     assert_eq!(diag.range.start.line, 3); // line 4 -> index 3
     assert_eq!(diag.range.start.character, 2); // char 3 -> index 2
@@ -416,11 +416,77 @@ fn test_parse_type_error() {
 #[test]
 fn test_parse_error_line_with_spaces_in_the_filename() {
     let line = "Exception: My Contract.compact line 4 char 3: mismatch between actual return type Boolean and declared return type Uint<8> of circuit f";
-    let diag = parse_error_line(line).expect("a filename with spaces parses");
+    let (file, diag) = parse_error_line(line).expect("a filename with spaces parses");
 
+    assert_eq!(file, "My Contract.compact");
     assert_eq!(diag.range.start.line, 3);
     assert_eq!(diag.range.start.character, 2);
     assert!(diag.message.starts_with("mismatch"), "{}", diag.message);
+}
+
+#[test]
+fn test_errors_from_other_files_move_to_the_importing_line() {
+    let content = "import CompactStandardLibrary;\ninclude \"sub/Lib\";\nimport \"./M\";\n";
+    let output = "Exception: Main.compact line 3 char 2: own error\n\
+                  Exception: Lib.compact line 40 char 5: lib error\n\
+                  Exception: M.compact line 7 char 1: module error\n\
+                  Exception: Deep.compact line 2 char 9: nested error\n";
+
+    let diagnostics = compiler_diagnostics(output.lines(), "Main.compact", content);
+    let ranges: Vec<(u32, u32, u32)> = diagnostics
+        .iter()
+        .map(|d| {
+            (
+                d.range.start.line,
+                d.range.start.character,
+                d.range.end.character,
+            )
+        })
+        .collect();
+    let messages: Vec<&str> = diagnostics.iter().map(|d| d.message.as_str()).collect();
+
+    assert_eq!(ranges, [(2, 1, 2), (1, 0, 18), (2, 0, 13), (0, 0, 30)]);
+    assert_eq!(
+        messages,
+        [
+            "own error",
+            "Lib.compact line 40 char 5: lib error",
+            "M.compact line 7 char 1: module error",
+            "Deep.compact line 2 char 9: nested error",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_included_file_error_lands_on_the_include_line() {
+    let Some(engine) = probe_engine() else {
+        return;
+    };
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(
+        dir.path().join("Lib.compact"),
+        "// one\n// two\ncircuit g(): Uint<8> {\n  return true;\n}\n",
+    )
+    .expect("write lib");
+    let main = dir.path().join("Main.compact");
+    let source = "import CompactStandardLibrary;\ninclude \"Lib\";\n";
+    std::fs::write(&main, source).expect("write main");
+
+    for diagnostics in [
+        engine.diagnose_content(&main, source).await,
+        engine.diagnose(&main, source).await,
+    ] {
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(diagnostics[0].range.start.line, 1, "{diagnostics:#?}");
+        assert!(
+            diagnostics[0]
+                .message
+                .starts_with("Lib.compact line 4 char 3: mismatch"),
+            "{}",
+            diagnostics[0].message
+        );
+    }
 }
 
 #[test]
