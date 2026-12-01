@@ -269,14 +269,27 @@ impl ParserEngine {
         symbol_name: &str,
         refs: &mut Vec<ReferenceLocation>,
     ) {
-        // The function being called could be:
-        // 1. A simple identifier: add(...)
-        // 2. A qualified name: Module.add(...) (though Compact uses prefix style)
-        // For now, check if the entire text matches or if it's a simple id
-        let text = self.node_text(fun_node, source);
-        if text == symbol_name {
+        // `fun` is `id gargs?` (`add`, `id<Field>`), a lambda, or a
+        // parenthesized `fun`; only the `id` names the callee.
+        let callee = if fun_node.kind() == "id" {
+            Some(fun_node)
+        } else if let Some(id) = fun_node.child_by_field_name("id") {
+            Some(id)
+        } else {
+            let mut cursor = fun_node.walk();
+            let inner = fun_node
+                .named_children(&mut cursor)
+                .find(|child| child.kind() == "fun");
+            if let Some(inner) = inner {
+                self.check_function_call_name(inner, source, symbol_name, refs);
+            }
+            None
+        };
+        if let Some(id) = callee
+            && self.node_text(id, source) == symbol_name
+        {
             refs.push(ReferenceLocation {
-                range: self.node_range(fun_node),
+                range: self.node_range(id),
                 is_definition: false,
             });
         }

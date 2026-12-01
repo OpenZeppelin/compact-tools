@@ -1568,6 +1568,32 @@ import "Utils";
 }
 
 #[test]
+fn test_find_references_generic_call_with_type_arguments() {
+    let mut parser = ParserEngine::new();
+    let source = r#"circuit id<T>(x: T): T {
+    return x;
+}
+
+circuit useIt(): Field {
+    return id<Field>(1);
+}
+"#;
+    let refs = parser.find_references(source, "id");
+    let found: Vec<_> = refs
+        .iter()
+        .map(|r| {
+            (
+                r.range.start.line,
+                r.range.start.character,
+                r.range.end.character,
+                r.is_definition,
+            )
+        })
+        .collect();
+    assert_eq!(found, [(0, 8, 10, true), (5, 11, 13, false)]);
+}
+
+#[test]
 fn test_find_references_no_match() {
     let mut parser = ParserEngine::new();
     let source = r#"
