@@ -11,11 +11,15 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `check` reports `mock-coverage` (default `warn`) when `compact.toml` has a `[mock]` table: a module under its `src` with an exported circuit that no `[[mock.rules]]` glob matches and `[mock].exclude` does not list, a module a glob rule skips as generic, and an exported circuit that none of its generated mocks exposes. A fragment constructor covers the init circuit. A `[mock]` table that does not load is one finding on `compact.toml` (#247)
+- `compact_lint::buffer` in the crate: findings and fixes for one unsaved buffer, through the same rules, fixes and file selection as `check` and `fix`
+- A `cli` cargo feature, on by default, holds the binary, `fill-constraints`, `clap` and `portable-pty`, so a library consumer can build without them
 
 ### Changed
 
 - `constraints.sources` defaults to `{dir}/test/artifacts/Mock{stem}.compact` first, where `compact-mock` writes a generated mock, then the two `test/mocks` templates. With a `[mock]` table, a module's generated mocks are tried first, led by the one that passes the most circuits through with no injected call or guard, then by the fewest injected calls, and the first template follows `[mock].test_dir` (#247)
 - The default `include` skips `*.fragment.compact` files and generated mocks under `[mock].test_dir` (#247)
+- Sources parse with the full Compact grammar. A syntax error inside a circuit or constructor body is left to the compiler and does not stop the doc rules
+- A block comment closed by `**/` is reported as `parse`: the grammar runs it on to the next `*/`, where compactc ends it
 
 ## 0.2.0 (2026-11-26)
 

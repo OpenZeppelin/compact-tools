@@ -19,3 +19,6 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A hand-written `<test_dir>/<Mock>.fragment.compact` is included in the generated mock. A run with any config, source or planning error writes nothing (#247)
 - A rule that names a module by a glob only skips a generic module or circuit it has no arguments for, with a note, so `modules = ["**"]` runs on a whole tree (#247)
 - `--only <glob>` limits a run to the mocks a `compact-compiler` file glob matches, and `build` passes the arguments after `--` to `compact compile`. compactc's warnings show on a successful build (#247)
+- Sources parse with the full Compact grammar, so a module whose circuit body does not parse is refused
+- A block comment closed by `**/` is a parse error: the grammar runs it on to the next `*/`, where compactc ends it
+- A `cli` cargo feature, on by default, holds the binary and `clap`, so a library consumer can build without them
