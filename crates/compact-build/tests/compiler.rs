@@ -334,7 +334,15 @@ fn skip_zk_other_than_exactly_true_adds_no_flag() {
     for value in ["TRUE", "1", "", " true"] {
         let outcome = workspace.command(BIN).env("SKIP_ZK", value).run();
 
-        assert!(!outcome.calls.contains("[--skip-zk]"), "{value:?}");
+        assert_eq!(outcome.code, 0, "{value:?}: {}", outcome.transcript());
+        assert_eq!(
+            compile_calls(&outcome),
+            [
+                "compact [compile] [src/Alpha.compact] [artifacts/Alpha]",
+                "compact [compile] [src/token/Zeta.compact] [artifacts/Zeta]",
+            ],
+            "{value:?}"
+        );
     }
 }
 
