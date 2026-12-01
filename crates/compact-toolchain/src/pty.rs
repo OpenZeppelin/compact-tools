@@ -46,7 +46,8 @@ pub enum PtyError {
 
 /// Runs `binary args...` under a [`ROWS`] x [`COLS`] pty in `cwd`, with
 /// `TERM=xterm-256color` and `NO_COLOR` removed, reads the transcript to its end, then
-/// waits for the child.
+/// waits for the child. `portable-pty` also sets `SHELL`, from the passwd entry when the
+/// parent has none.
 /// # Errors
 /// [`PtyError::Spawn`] when the pty or the child cannot start; [`PtyError::Read`] when the
 /// transcript or the exit status cannot be read.
