@@ -660,6 +660,23 @@ fn a_path_starting_with_a_dash_reaches_compact_as_a_path() {
 }
 
 #[test]
+fn a_path_starting_with_a_plus_never_reads_as_a_version() {
+    let workspace = Workspace::empty();
+    workspace.write("+y.compact", "");
+
+    let outcome = workspace
+        .command(BIN)
+        .args(&["--src", ".", "--out", "."])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome),
+        ["compact [compile] [./+y.compact] [./+y]"]
+    );
+}
+
+#[test]
 fn a_relative_compiler_path_runs_the_same_file_for_every_call() {
     let workspace = Workspace::new("compiler");
     std::fs::create_dir(workspace.path().join("tools")).expect("dirs");

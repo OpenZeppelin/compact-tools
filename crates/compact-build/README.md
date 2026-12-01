@@ -204,8 +204,8 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
 - An argument that is not UTF-8 exits 2 before anything runs; Node decoded it lossily
   and ran.
 - Forwarded arguments reach `compact compile` verbatim, never re-split by a shell.
-- A source or artifact path starting with `-` reaches `compact compile` as `./-...`, so
-  it is never read as an option.
+- A source or artifact path starting with `-` or `+` reaches `compact compile` as
+  `./-...` or `./+...`, so it is never read as an option or a version.
 - Files are discovered in sorted order.
 - A `.compact` file whose name is not UTF-8 fails its compile with exit 1 and no
   compiler call; TS passed the lossy name to `compact`, which failed.

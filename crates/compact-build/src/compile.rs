@@ -206,9 +206,10 @@ pub fn artifact_dir(out: &str, file: &str, hierarchical: bool) -> String {
     }
 }
 
-/// `path` with `./` in front when it starts with `-`, so `compact` reads it as a path.
+/// `path` with `./` in front when it starts with `-` or `+`, so `compact` reads it as a
+/// path, never as an option or a toolchain version.
 fn not_an_option(path: String) -> String {
-    if path.starts_with('-') {
+    if path.starts_with(['-', '+']) {
         format!("./{path}")
     } else {
         path
