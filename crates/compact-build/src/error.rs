@@ -36,7 +36,8 @@ pub enum CompileCause {
     NotUtf8,
 }
 
-/// Why a compile run stopped. Only a compile that ran and failed exits 1.
+/// Why a compile run stopped. Exit 1 only for a compile that ran and failed, or a source
+/// whose name is not UTF-8.
 #[derive(Debug, Error)]
 pub enum CompileError {
     #[error("'compact' CLI not found in PATH. Please install the Compact developer tools.")]

@@ -77,7 +77,7 @@ Output:
 | Code | Meaning |
 |---|---|
 | 0 | Every step succeeded. Also: `--help`, `--version`, and a search directory with no `.compact` file. |
-| 1 | A compile or `tsc` ran and failed, a signal kill included; or the mock build exited 1. |
+| 1 | A compile or `tsc` ran and failed, a signal kill included; a source whose name is not UTF-8; or the mock build exited 1. |
 | 2 | Usage error, unreadable `compact.toml`, missing `compact` or failed version call, missing `--dir`, a compiler or `tsc` that cannot start, a mock build that exits other than 0 or 1, is killed by a signal or cannot start, a write or copy that fails, a copy that would leave `dist/`. |
 
 ## Environment
