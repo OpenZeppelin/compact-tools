@@ -294,3 +294,15 @@ fn test_rename_keeps_an_alias_that_ends_with_the_old_name() {
     ]);
     assert_eq!(edits(&response), expected, "{response}");
 }
+
+#[test]
+fn test_rename_skips_selective_imports_of_other_names() {
+    let lib = "export circuit total(): Uint<64> {\n    return 1;\n}\n\nexport circuit other(): Uint<64> {\n    return 2;\n}\n";
+    let main = "import { other } from \"./lib\";\n\ncircuit total(): Uint<64> {\n    return other();\n}\n\nexport circuit g(): Uint<64> {\n    return total();\n}\n";
+    let mut ws = Workspace::new(&[("lib.compact", lib), ("main.compact", main)]);
+    ws.open("lib.compact");
+
+    let response = ws.rename("lib.compact", nth(lib, "total", 0), "sum");
+    let expected = BTreeMap::from([("lib.compact".to_string(), vec![edit(0, 15, "sum")])]);
+    assert_eq!(edits(&response), expected, "{response}");
+}

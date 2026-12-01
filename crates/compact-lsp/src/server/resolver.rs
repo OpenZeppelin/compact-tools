@@ -471,12 +471,13 @@ impl CompactLanguageServer {
                 && same_file(&resolved, defining_file)
             {
                 // Selective imports may bind the symbol under an alias.
-                for (element, alias) in &import.elements {
-                    if element == symbol_name
-                        && let Some(alias) = alias
-                    {
-                        names.push((alias.clone(), None));
-                    }
+                // A selective import binds only the names it lists.
+                let selected = import.elements.iter().find(|(e, _)| e == symbol_name);
+                if !import.elements.is_empty() && selected.is_none() {
+                    continue;
+                }
+                if let Some((_, Some(alias))) = selected {
+                    names.push((alias.clone(), None));
                 }
                 let prefix = import.prefix.clone().unwrap_or_default();
                 names.push((format!("{prefix}{symbol_name}"), Some(prefix)));
