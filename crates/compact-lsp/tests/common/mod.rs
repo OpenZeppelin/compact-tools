@@ -209,6 +209,36 @@ impl LspClient {
         }
     }
 
+    /// Wait for a `publishDiagnostics` notification for `uri` whose `params`
+    /// (`uri`, `version`, `diagnostics`) satisfy `predicate`, and return them.
+    pub fn wait_for_publish_until(
+        &mut self,
+        uri: &str,
+        predicate: impl Fn(&Value) -> bool,
+    ) -> Value {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "timed out waiting for diagnostics for {uri}"
+            );
+            match self.rx.recv_timeout(remaining) {
+                Ok(value)
+                    if value.get("method") == Some(&json!("textDocument/publishDiagnostics"))
+                        && value.pointer("/params/uri").and_then(Value::as_str) == Some(uri) =>
+                {
+                    let params = value.get("params").cloned().unwrap_or(Value::Null);
+                    if predicate(&params) {
+                        return params;
+                    }
+                }
+                Ok(_) => continue,
+                Err(e) => panic!("timed out waiting for diagnostics for {uri}: {e}"),
+            }
+        }
+    }
+
     /// Assert no `publishDiagnostics` notification for `uri` arrives within
     /// `window` (used to prove a pending debounce was cancelled).
     pub fn assert_no_diagnostics_for(&mut self, uri: &str, window: Duration) {

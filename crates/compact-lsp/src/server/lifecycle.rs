@@ -2,8 +2,70 @@
 
 use super::*;
 
+/// Tree-sitter syntax errors for `content` as `compact-syntax` diagnostics.
+fn syntax_diagnostics(parser_engine: &Mutex<ParserEngine>, content: &str) -> Vec<Diagnostic> {
+    let mut parser = parser_engine.lock().unwrap();
+    parser
+        .get_syntax_errors(content)
+        .into_iter()
+        .map(|e| Diagnostic {
+            range: e.range,
+            severity: Some(DiagnosticSeverity::ERROR),
+            source: Some("compact-syntax".to_string()),
+            message: e.message,
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// Whether `uri` is still open at `version` or later. A result computed for a
+/// document that was closed, or closed and reopened, must not recreate its
+/// layers: a reopen restarts the version sequence.
+fn is_open_at(documents: &DashMap<String, Document>, uri: &str, version: i32) -> bool {
+    documents.get(uri).is_some_and(|doc| doc.version >= version)
+}
+
+/// Publish `merged`, then republish the latest merge while another replace
+/// for `uri` landed after it, so the client ends on the newest state even when
+/// two producers' sends cross.
+async fn publish_merged(
+    client: &Client,
+    store: &DiagnosticStore,
+    uri: Uri,
+    mut merged: MergedDiagnostics,
+) {
+    let uri_string = uri.to_string();
+    loop {
+        let generation = merged.generation;
+        client
+            .publish_diagnostics(uri.clone(), merged.diagnostics, merged.version)
+            .await;
+        match store.merged(&uri_string) {
+            Some(latest) if latest.generation != generation => merged = latest,
+            _ => return,
+        }
+    }
+}
+
 impl CompactLanguageServer {
-    /// Publish diagnostics for a document.
+    /// Replace one diagnostics layer for `uri` and publish the merge. A replace
+    /// older than the layer's current version publishes nothing.
+    pub(super) async fn publish_layer(
+        &self,
+        uri: Uri,
+        layer: DiagnosticLayer,
+        version: Option<i32>,
+        diagnostics: Vec<Diagnostic>,
+    ) {
+        if let Some(merged) =
+            self.diagnostic_store
+                .replace(&uri.to_string(), layer, version, diagnostics)
+        {
+            publish_merged(&self.client, &self.diagnostic_store, uri, merged).await;
+        }
+    }
+
+    /// Recompute the syntax and compiler layers for a document and publish.
     async fn publish_diagnostics(&self, uri: Uri) {
         let uri_string = uri.to_string();
 
@@ -13,35 +75,22 @@ impl CompactLanguageServer {
             handle.abort();
         }
 
-        let (content, in_memory) = match self.documents.get(&uri_string) {
-            Some(doc) => (doc.content.to_string(), true),
+        let (content, version) = match self.documents.get(&uri_string) {
+            Some(doc) => (doc.content.to_string(), Some(doc.version)),
             None => {
                 let path = uri.path().as_str();
                 match std::fs::read_to_string(path) {
-                    Ok(content) => (content, false),
+                    Ok(content) => (content, None),
                     Err(_) => return,
                 }
             }
         };
 
-        let syntax_diagnostics: Vec<Diagnostic> = {
-            let mut parser = self.parser_engine.lock().unwrap();
-            parser
-                .get_syntax_errors(&content)
-                .into_iter()
-                .map(|e| Diagnostic {
-                    range: e.range,
-                    severity: Some(DiagnosticSeverity::ERROR),
-                    source: Some("compact-syntax".to_string()),
-                    message: e.message,
-                    ..Default::default()
-                })
-                .collect()
-        };
+        let syntax = syntax_diagnostics(&self.parser_engine, &content);
 
         // Prefer the live buffer for open documents: unsaved edits must be
         // diagnosed, not the stale copy on disk.
-        let compiler_diagnostics = if in_memory {
+        let compiler = if version.is_some() {
             self.diagnostic_engine
                 .diagnose_content(&uri_string, &content)
                 .await
@@ -49,44 +98,58 @@ impl CompactLanguageServer {
             self.diagnostic_engine.diagnose(&uri_string, &content).await
         };
 
-        let mut all_diagnostics = syntax_diagnostics;
-        all_diagnostics.extend(compiler_diagnostics);
+        if let Some(version) = version
+            && !is_open_at(&self.documents, &uri_string, version)
+        {
+            return;
+        }
 
-        self.client
-            .publish_diagnostics(uri, all_diagnostics, None)
-            .await;
+        let after_syntax =
+            self.diagnostic_store
+                .replace(&uri_string, DiagnosticLayer::Syntax, version, syntax);
+        let after_compiler = self.diagnostic_store.replace(
+            &uri_string,
+            DiagnosticLayer::Compiler,
+            version,
+            compiler,
+        );
+        if let Some(merged) = after_compiler.or(after_syntax) {
+            publish_merged(&self.client, &self.diagnostic_store, uri, merged).await;
+        }
     }
 
-    /// Publish syntax diagnostics for a document (instant, on every keystroke).
-    async fn publish_syntax_diagnostics(&self, uri: Uri) {
-        let content = match self.documents.get(&uri.to_string()) {
-            Some(doc) => doc.content.to_string(),
-            None => return,
+    /// Recompute the compiler layer of a file that imports a saved file.
+    ///
+    /// An open dependent keeps its syntax layer; a closed one has none, so it
+    /// is diagnosed whole from disk.
+    async fn publish_dependent_diagnostics(&self, uri: Uri) {
+        let uri_string = uri.to_string();
+        let Some((content, version)) = self
+            .documents
+            .get(&uri_string)
+            .map(|doc| (doc.content.to_string(), doc.version))
+        else {
+            self.publish_diagnostics(uri).await;
+            return;
         };
 
-        let syntax_errors = {
-            let mut parser = self.parser_engine.lock().unwrap();
-            parser.get_syntax_errors(&content)
-        };
+        if let Some((_, handle)) = self.pending_diagnostics.remove(&uri_string) {
+            handle.abort();
+        }
 
-        let diagnostics: Vec<Diagnostic> = syntax_errors
-            .into_iter()
-            .map(|e| Diagnostic {
-                range: e.range,
-                severity: Some(DiagnosticSeverity::ERROR),
-                source: Some("compact-syntax".to_string()),
-                message: e.message,
-                ..Default::default()
-            })
-            .collect();
-
-        self.client
-            .publish_diagnostics(uri, diagnostics, None)
+        let compiler = self
+            .diagnostic_engine
+            .diagnose_content(&uri_string, &content)
             .await;
+        if is_open_at(&self.documents, &uri_string, version) {
+            self.publish_layer(uri, DiagnosticLayer::Compiler, Some(version), compiler)
+                .await;
+        }
     }
 
-    /// Schedule semantic diagnostics with debounce.
-    async fn schedule_semantic_diagnostics(&self, uri: Uri, content: String) {
+    /// Schedule the compiler layer for `content` (document `version`) after
+    /// a 500 ms debounce.
+    async fn schedule_semantic_diagnostics(&self, uri: Uri, content: String, version: i32) {
         let uri_string = uri.to_string();
 
         if let Some((_, handle)) = self.pending_diagnostics.remove(&uri_string) {
@@ -95,36 +158,28 @@ impl CompactLanguageServer {
 
         let client = self.client.clone();
         let diagnostic_engine = self.diagnostic_engine.clone();
-        let parser_engine = self.parser_engine.clone();
+        let documents = self.documents.clone();
+        let store = self.diagnostic_store.clone();
         let pending = self.pending_diagnostics.clone();
         let uri_clone = uri_string.clone();
 
         let handle = tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
-            let syntax_diagnostics: Vec<Diagnostic> = {
-                let mut parser = parser_engine.lock().unwrap();
-                parser
-                    .get_syntax_errors(&content)
-                    .into_iter()
-                    .map(|e| Diagnostic {
-                        range: e.range,
-                        severity: Some(DiagnosticSeverity::ERROR),
-                        source: Some("compact-syntax".to_string()),
-                        message: e.message,
-                        ..Default::default()
-                    })
-                    .collect()
-            };
-
-            let compiler_diagnostics = diagnostic_engine
+            let compiler = diagnostic_engine
                 .diagnose_content(&uri_clone, &content)
                 .await;
 
-            let mut all_diagnostics = syntax_diagnostics;
-            all_diagnostics.extend(compiler_diagnostics);
-
-            client.publish_diagnostics(uri, all_diagnostics, None).await;
+            if is_open_at(&documents, &uri_clone, version)
+                && let Some(merged) = store.replace(
+                    &uri_clone,
+                    DiagnosticLayer::Compiler,
+                    Some(version),
+                    compiler,
+                )
+            {
+                publish_merged(&client, &store, uri, merged).await;
+            }
             pending.remove(&uri_clone);
         });
 
@@ -410,6 +465,8 @@ impl CompactLanguageServer {
                 version: params.text_document.version,
             },
         );
+        // An open starts a new version sequence, so no earlier layer applies.
+        self.diagnostic_store.remove(&uri);
 
         // Index the opened file immediately so it's searchable via workspace
         // symbols and usable for cross-file features even before it's saved.
@@ -423,20 +480,24 @@ impl CompactLanguageServer {
         let uri = params.text_document.uri.clone();
         let uri_string = uri.to_string();
 
-        if let Some(mut doc) = self.documents.get_mut(&uri_string) {
+        let Some((content, version)) = self.documents.get_mut(&uri_string).map(|mut doc| {
             for change in params.content_changes {
                 doc.apply_change(change.range.as_ref(), &change.text);
             }
             doc.version = params.text_document.version;
-        }
-
-        self.publish_syntax_diagnostics(uri.clone()).await;
-
-        let content = match self.documents.get(&uri_string) {
-            Some(doc) => doc.content.to_string(),
-            None => return,
+            (doc.content.to_string(), doc.version)
+        }) else {
+            return;
         };
-        self.schedule_semantic_diagnostics(uri, content).await;
+
+        // Syntax is replaced now; the compiler layer stays until the debounced
+        // pass replaces it.
+        let syntax = syntax_diagnostics(&self.parser_engine, &content);
+        self.publish_layer(uri.clone(), DiagnosticLayer::Syntax, Some(version), syntax)
+            .await;
+
+        self.schedule_semantic_diagnostics(uri, content, version)
+            .await;
     }
 
     pub(super) async fn handle_did_save(&self, params: DidSaveTextDocumentParams) {
@@ -455,7 +516,7 @@ impl CompactLanguageServer {
         if !dependents.is_empty() {
             for dependent_uri in dependents {
                 if let Ok(dep_uri) = dependent_uri.parse::<Uri>() {
-                    self.publish_diagnostics(dep_uri).await;
+                    self.publish_dependent_diagnostics(dep_uri).await;
                 }
             }
         }
@@ -469,6 +530,7 @@ impl CompactLanguageServer {
         }
 
         self.documents.remove(&uri);
+        self.diagnostic_store.remove(&uri);
 
         self.client
             .publish_diagnostics(params.text_document.uri, vec![], None)

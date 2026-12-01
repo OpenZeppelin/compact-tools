@@ -11,6 +11,7 @@
 mod base;
 mod builtins;
 mod completion;
+mod diagnostic_store;
 mod format;
 mod formatting;
 mod helpers;
@@ -30,6 +31,7 @@ mod workspace;
 pub use state::Document;
 
 use base::*;
+use diagnostic_store::{DiagnosticLayer, DiagnosticStore, MergedDiagnostics};
 use format::*;
 use helpers::*;
 
@@ -88,6 +90,9 @@ pub struct CompactLanguageServer {
     /// Pending semantic diagnostics tasks.
     pending_diagnostics: Arc<DashMap<String, tokio::task::JoinHandle<()>>>,
 
+    /// Published diagnostics per document, one layer per producer.
+    diagnostic_store: Arc<DiagnosticStore>,
+
     /// Reverse dependency map for cross-file error propagation.
     reverse_dependencies: Arc<DashMap<String, Vec<String>>>,
 }
@@ -132,6 +137,7 @@ impl CompactLanguageServer {
             symbol_cache: Arc::new(DashMap::new()),
             source_cache: Arc::new(DashMap::new()),
             pending_diagnostics: Arc::new(DashMap::new()),
+            diagnostic_store: Arc::new(DiagnosticStore::new()),
             reverse_dependencies: Arc::new(DashMap::new()),
         }
     }
