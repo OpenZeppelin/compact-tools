@@ -8,9 +8,11 @@ mod support;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
 
 use support::{
-    Outcome, Workspace, assert_files, assert_transcript, bin_dir, changed_files, removed,
+    Entry, Outcome, Tree, Workspace, assert_files, assert_transcript, bin_dir, changed_files,
+    removed, tripwire_dir, without,
 };
 
 const BIN: &str = "compact-builder";
@@ -47,6 +49,34 @@ fn compile_calls(outcome: &Outcome) -> Vec<&str> {
 
 fn run(workspace: &Workspace, args: &[&str]) -> Outcome {
     workspace.command(BIN).cwd(CWD).args(args).run()
+}
+
+/// Runs `args` in `contracts/` and returns the outcome with the whole tree before and after.
+fn run_tracked(workspace: &Workspace, args: &[&str]) -> (Outcome, Tree, Tree) {
+    let before = workspace.snapshot();
+    let outcome = run(workspace, args);
+    (outcome, before, workspace.snapshot())
+}
+
+/// Asserts that every path outside `changed` (each with everything below it) is as it was.
+fn assert_untouched_outside(before: &Tree, after: &Tree, changed: &[&str]) {
+    assert_eq!(without(after, changed), without(before, changed));
+}
+
+/// The outputs a build may create or change in the case's `contracts/`.
+const OUTPUTS: [&str; 2] = ["contracts/dist", "contracts/artifacts"];
+
+fn link_text(workspace: &Workspace, relative: &str) -> PathBuf {
+    std::fs::read_link(workspace.path().join(relative))
+        .unwrap_or_else(|error| panic!("{relative} is not a link: {error}"))
+}
+
+fn is_dir(workspace: &Workspace, relative: &str) -> bool {
+    std::fs::symlink_metadata(workspace.path().join(relative)).is_ok_and(|meta| meta.is_dir())
+}
+
+fn exists(workspace: &Workspace, relative: &str) -> bool {
+    std::fs::symlink_metadata(workspace.path().join(relative)).is_ok()
 }
 
 #[test]
@@ -447,4 +477,652 @@ fn copy_of_a_file_already_in_dist_keeps_its_bytes() {
             .expect("the file stays"),
         "{}\n"
     );
+}
+
+#[test]
+fn a_signal_killed_compile_reports_code_null() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/src/Killed.compact", "");
+
+    let outcome = run(&workspace, &["--only", "Killed.compact"]);
+
+    assert_eq!(outcome.code, 1, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.ends_with(
+            "✖ [COMPILE] [1/1] Failed Killed.compact\n\
+             ✖ [BUILD] Unexpected error: Failed to compile Killed.compact: compact exited with code null\n"
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(outcome.calls_of("tsc"), Vec::<&str>::new());
+    assert!(!exists(&workspace, "contracts/dist"));
+}
+
+#[test]
+fn compact_builder_forwards_unconsumed_arguments_verbatim() {
+    let workspace = Workspace::new(CASE);
+
+    let outcome = workspace
+        .command(BIN)
+        .cwd(CWD)
+        .env("SKIP_ZK", "true")
+        .args(&[
+            "--only",
+            "Alpha.compact",
+            "--dir=x",
+            "-d",
+            "",
+            "a b",
+            "$HOME",
+            "*.compact",
+            ";",
+            "#c",
+            "--",
+            "--skip-zk",
+            "--skip-zk",
+        ])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome),
+        [
+            "compact [compile] [--skip-zk] [--dir=x] [-d] [] [a b] [$HOME] [*.compact] [;] [#c] [--] [--skip-zk] [--skip-zk] [src/Alpha.compact] [artifacts/Alpha]"
+        ]
+    );
+}
+
+#[test]
+fn no_shell_or_coreutils_is_spawned() {
+    let workspace = Workspace::new(CASE);
+    let tmpdir = tempfile::tempdir().expect("a temporary directory");
+
+    let outcome = workspace
+        .command(BIN)
+        .cwd(CWD)
+        .env(
+            "PATH",
+            format!(
+                "{}:{}:/usr/bin:/bin",
+                tripwire_dir().display(),
+                bin_dir().display()
+            ),
+        )
+        .env("TMPDIR", tmpdir.path())
+        .args(&[
+            "--clean-dist",
+            "--hierarchical",
+            "--copy",
+            "package.json",
+            "--copy",
+            "../extra.txt",
+        ])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(!outcome.calls.contains("tripwire"), "{}", outcome.calls);
+    assert_eq!(
+        outcome.calls_of("tsc"),
+        ["tsc [--project] [tsconfig.build.json]"]
+    );
+    assert_eq!(
+        std::fs::read_dir(tmpdir.path())
+            .expect("the temporary directory")
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn tsc_inherits_the_environment_unchanged() {
+    let workspace = Workspace::new(CASE);
+
+    let outcome = workspace
+        .command(BIN)
+        .cwd(CWD)
+        .env("STUB_ENV", "1")
+        .env("NO_COLOR", "1")
+        .env("TERM", "dumb")
+        .env("COMPACT_DIRECTORY", "/x")
+        .env("SKIP_ZK", "true")
+        .args(&["--only", "Alpha.compact"])
+        .run();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    let parent = "env TERM=dumb NO_COLOR=set COMPACT_DIRECTORY=/x SKIP_ZK=true";
+    let pty = "env TERM=xterm-256color NO_COLOR=unset COMPACT_DIRECTORY=/x SKIP_ZK=true";
+    assert_eq!(
+        outcome.calls.lines().collect::<Vec<_>>(),
+        [
+            "compact [--version]",
+            parent,
+            "compact [--version]",
+            parent,
+            "compact [compile] [--version]",
+            parent,
+            "compact [compile] [--skip-zk] [src/Alpha.compact] [artifacts/Alpha]",
+            pty,
+            "tsc [--project] [tsconfig.build.json]",
+            parent,
+        ]
+    );
+}
+
+#[test]
+fn a_full_build_leaves_every_input_byte_identical() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("README.md", "readme\n");
+    workspace.write("contracts/compact.toml", "[profile]\n");
+    workspace.write("outside/Linked.compact", "linked\n");
+    workspace.link(
+        "contracts/src/Linked.compact",
+        "../../outside/Linked.compact",
+    );
+
+    let (outcome, before, after) = run_tracked(
+        &workspace,
+        &[
+            "--hierarchical",
+            "--out",
+            "dist",
+            "--clean-dist",
+            "--copy",
+            "package.json",
+            "--copy",
+            "../README.md",
+        ],
+    );
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert_eq!(workspace.read("contracts/dist/README.md"), "readme\n");
+}
+
+#[test]
+fn compact_builder_excludes_test_artifacts_without_a_compact_toml() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/src/lib/test/artifacts/Generated.compact", "");
+    workspace.write("contracts/src/lib/Part.fragment.compact", "");
+
+    let outcome = run(&workspace, &["--skip-zk", "--hierarchical"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome),
+        [
+            "compact [compile] [--skip-zk] [src/Alpha.compact] [artifacts/Alpha]",
+            "compact [compile] [--skip-zk] [src/MockAlpha.compact] [artifacts/MockAlpha]",
+            "compact [compile] [--skip-zk] [src/token/Zeta.compact] [artifacts/token/Zeta]",
+        ]
+    );
+    assert!(!exists(&workspace, "contracts/dist/lib"));
+    assert!(is_dir(&workspace, "contracts/dist/token"));
+}
+
+#[test]
+fn clean_dist_keeps_the_targets_of_symlinks_inside_dist() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("outside/keep.txt", "keep\n");
+    workspace.write("contracts/dist/old.txt", "old\n");
+    workspace.link("contracts/dist/link", "../../outside");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--clean-dist", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert!(!exists(&workspace, "contracts/dist/link"));
+    assert!(!exists(&workspace, "contracts/dist/old.txt"));
+}
+
+#[test]
+fn clean_dist_removes_a_regular_file_named_dist() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist", "a file\n");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--clean-dist", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert!(is_dir(&workspace, "contracts/dist"));
+    assert_eq!(
+        workspace.read("contracts/dist/Alpha.compact"),
+        workspace.read("contracts/src/Alpha.compact")
+    );
+}
+
+#[test]
+fn witness_removal_follows_no_symlink() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/real/witnesses/W.js", "export {};\n");
+    workspace.write("outside/w/keep.js", "keep\n");
+    workspace.write("outside/tree/witnesses/keep.js", "keep\n");
+    workspace.link("contracts/dist/b/witnesses", "../../../outside/w");
+    workspace.link("contracts/dist/c", "../../outside/tree");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert!(!exists(&workspace, "contracts/dist/real/witnesses"));
+    assert!(is_dir(&workspace, "contracts/dist/real"));
+    assert!(!exists(&workspace, "contracts/dist/witnesses"));
+    assert!(!exists(&workspace, "contracts/dist/a/witnesses"));
+    assert_eq!(
+        link_text(&workspace, "contracts/dist/b/witnesses"),
+        Path::new("../../../outside/w")
+    );
+    assert_eq!(
+        link_text(&workspace, "contracts/dist/c"),
+        Path::new("../../outside/tree")
+    );
+}
+
+#[test]
+fn a_dist_symlink_is_not_descended_for_witness_removal_and_writes_follow_it() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/real_dist/keep.txt", "keep\n");
+    workspace.link("contracts/dist", "real_dist");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(
+        &before,
+        &after,
+        &["contracts/real_dist", "contracts/artifacts"],
+    );
+    assert_eq!(
+        link_text(&workspace, "contracts/dist"),
+        Path::new("real_dist")
+    );
+    let real = |relative: &str| format!("contracts/real_dist/{relative}");
+    assert_eq!(workspace.read(&real("keep.txt")), "keep\n");
+    assert_eq!(workspace.read(&real("witnesses/W.js")), "export {};\n");
+    assert_eq!(workspace.read(&real("a/witnesses/X.js")), "export {};\n");
+    assert_eq!(
+        workspace.read(&real("artifacts/Old/index.js")),
+        "export {};\n"
+    );
+    assert_eq!(
+        workspace.read(&real("Alpha.compact")),
+        workspace.read("contracts/src/Alpha.compact")
+    );
+}
+
+#[test]
+fn an_absolute_src_with_a_trailing_slash_copies_under_dist() {
+    let workspace = Workspace::new(CASE);
+    let src = format!("{}/contracts/src/", workspace.path().display());
+
+    let (outcome, before, after) =
+        run_tracked(&workspace, &["--src", &src, "--hierarchical", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    let under_dist = format!("contracts/dist/{}", src.trim_start_matches('/'));
+    assert_eq!(
+        workspace.read(&format!("{under_dist}Alpha.compact")),
+        workspace.read("contracts/src/Alpha.compact")
+    );
+    assert_eq!(
+        workspace.read(&format!("{under_dist}token/Zeta.compact")),
+        workspace.read("contracts/src/token/Zeta.compact")
+    );
+}
+
+#[test]
+fn a_src_of_dist_never_truncates_its_files() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/A.compact", "a\n");
+    workspace.write("contracts/dist/artifacts/X/i.js", "export {};\n");
+
+    let outcome = run(&workspace, &["--src", "dist", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        compile_calls(&outcome),
+        ["compact [compile] [--skip-zk] [dist/A.compact] [artifacts/A]"]
+    );
+    assert_eq!(workspace.read("contracts/dist/A.compact"), "a\n");
+    assert_eq!(
+        workspace.read("contracts/dist/artifacts/X/i.js"),
+        "export {};\n"
+    );
+}
+
+#[test]
+fn a_src_of_dot_never_truncates_compact_files_in_dist() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/A.compact", "a\n");
+
+    let outcome = run(&workspace, &["--src", ".", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(workspace.read("contracts/dist/A.compact"), "a\n");
+    assert_eq!(
+        workspace.read("contracts/dist/Alpha.compact"),
+        workspace.read("contracts/src/Alpha.compact")
+    );
+}
+
+#[test]
+fn copying_artifacts_recreates_symlinks_without_following_them() {
+    let workspace = Workspace::new(CASE);
+    let outside = workspace.path().join("outside");
+    let nowhere = workspace.path().join("nowhere");
+    workspace.write("outside/keep.txt", "keep\n");
+    workspace.link("contracts/src/artifacts/link", &outside);
+    workspace.link("contracts/src/artifacts/gone", &nowhere);
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert_eq!(
+        link_text(&workspace, "contracts/dist/artifacts/link"),
+        outside
+    );
+    assert_eq!(
+        link_text(&workspace, "contracts/dist/artifacts/gone"),
+        nowhere
+    );
+}
+
+#[test]
+fn copying_artifacts_skips_a_fifo() {
+    let workspace = Workspace::new(CASE);
+    workspace.fifo("contracts/src/artifacts/pipe");
+    workspace.fifo("contracts/src/Pipe.compact");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert!(!exists(&workspace, "contracts/dist/artifacts/pipe"));
+    assert!(!exists(&workspace, "contracts/dist/Pipe.compact"));
+    assert!(!outcome.calls.contains("Pipe"), "{}", outcome.calls);
+}
+
+#[test]
+fn copying_artifacts_terminates_when_dist_points_into_src_artifacts() {
+    let workspace = Workspace::new(CASE);
+    workspace.link("contracts/dist", "src/artifacts");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(
+        &before,
+        &after,
+        &["contracts/src/artifacts", "contracts/artifacts"],
+    );
+    assert_eq!(
+        workspace.read("contracts/src/artifacts/artifacts/Old/index.js"),
+        "export {};\n"
+    );
+    assert!(!exists(
+        &workspace,
+        "contracts/src/artifacts/artifacts/artifacts"
+    ));
+}
+
+#[test]
+fn a_missing_src_artifacts_still_creates_dist_artifacts() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/lib/A.compact", "a\n");
+
+    let outcome = run(&workspace, &["--src", "lib", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(is_dir(&workspace, "contracts/dist/artifacts"));
+    assert_eq!(
+        std::fs::read_dir(workspace.path().join("contracts/dist/artifacts"))
+            .expect("dist/artifacts")
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn copying_artifacts_skips_top_level_dotfiles_and_keeps_nested_ones() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/src/artifacts/Old/.map", "map\n");
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(!exists(&workspace, "contracts/dist/artifacts/.cache"));
+    assert_eq!(workspace.read("contracts/dist/artifacts/Old/.map"), "map\n");
+}
+
+#[test]
+fn a_copy_error_in_copying_artifacts_still_succeeds() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/artifacts", "a file\n");
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(
+        outcome
+            .stderr
+            .contains("✔ [BUILD] [2/4] Copying artifacts\n"),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(workspace.read("contracts/dist/artifacts"), "a file\n");
+}
+
+#[test]
+fn a_flat_copy_error_still_succeeds() {
+    let workspace = Workspace::new(CASE);
+    std::fs::create_dir_all(workspace.path().join("contracts/dist/Alpha.compact"))
+        .expect("a directory where the file goes");
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(is_dir(&workspace, "contracts/dist/Alpha.compact"));
+    assert_eq!(
+        workspace.read("contracts/dist/Zeta.compact"),
+        workspace.read("contracts/src/token/Zeta.compact")
+    );
+}
+
+#[test]
+fn the_flat_copy_keeps_the_last_same_named_file_in_name_order() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/src/a/X.compact", "a\n");
+    workspace.write("contracts/src/b/X.compact", "b\n");
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(workspace.read("contracts/dist/X.compact"), "b\n");
+}
+
+#[test]
+fn hierarchical_copy_fails_only_when_the_last_selected_copy_fails() {
+    let workspace = Workspace::new(CASE);
+    std::fs::create_dir_all(workspace.path().join("contracts/dist/Alpha.compact"))
+        .expect("a directory where the first file goes");
+
+    let outcome = run(&workspace, &["--skip-zk", "--hierarchical"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        workspace.read("contracts/dist/token/Zeta.compact"),
+        workspace.read("contracts/src/token/Zeta.compact")
+    );
+
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist/token", "a file\n");
+
+    let outcome = run(&workspace, &["--skip-zk", "--hierarchical"]);
+
+    assert_eq!(outcome.code, 2, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.contains(
+            "[BUILD] ❌ Build failed: cannot copy <root>/contracts/src/token/Zeta.compact to <root>/contracts/dist/token/Zeta.compact: "
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert_eq!(
+        workspace.read("contracts/dist/Alpha.compact"),
+        workspace.read("contracts/src/Alpha.compact")
+    );
+    assert_eq!(workspace.read("contracts/dist/token"), "a file\n");
+}
+
+#[test]
+fn a_copy_onto_a_symlink_in_dist_follows_it_like_cp() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("outside/Alpha.compact", "old\n");
+    workspace.link(
+        "contracts/dist/Alpha.compact",
+        "../../outside/Alpha.compact",
+    );
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        link_text(&workspace, "contracts/dist/Alpha.compact"),
+        Path::new("../../outside/Alpha.compact")
+    );
+    assert_eq!(
+        workspace.read("outside/Alpha.compact"),
+        workspace.read("contracts/src/Alpha.compact")
+    );
+}
+
+#[test]
+fn a_recreated_artifact_symlink_replaces_an_existing_entry_through_a_dist_symlink() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("real_dist/artifacts/link", "a file\n");
+    workspace.link("contracts/dist", "../real_dist");
+    workspace.link("contracts/src/artifacts/link", "target-text");
+
+    let outcome = run(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_eq!(
+        link_text(&workspace, "contracts/dist"),
+        Path::new("../real_dist")
+    );
+    assert_eq!(
+        link_text(&workspace, "real_dist/artifacts/link"),
+        Path::new("target-text")
+    );
+}
+
+#[test]
+fn a_regular_file_named_dist_survives_a_build_without_clean_dist() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("contracts/dist", "a file\n");
+
+    let (outcome, before, after) = run_tracked(&workspace, &["--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &["contracts/artifacts"]);
+    let finished: Vec<&str> = outcome
+        .stderr
+        .lines()
+        .filter(|line| line.starts_with("✔ [BUILD]"))
+        .collect();
+    assert_eq!(
+        finished,
+        [
+            "✔ [BUILD] [1/4] Compiling TypeScript",
+            "✔ [BUILD] [2/4] Copying artifacts",
+            "✔ [BUILD] [3/4] Removing witness directories from dist",
+            "✔ [BUILD] [4/4] Copying .compact files",
+        ]
+    );
+}
+
+#[test]
+fn compact_builder_runs_its_steps_when_no_contract_is_found() {
+    let workspace = Workspace::new(CASE);
+
+    let outcome = run(&workspace, &["--only", "Nothing.compact", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.contains(
+            "⚠ [COMPILE] No .compact files found in .\n- [BUILD] [1/4] Compiling TypeScript\n"
+        ),
+        "{}",
+        outcome.stderr
+    );
+    assert!(compile_calls(&outcome).is_empty());
+    assert_eq!(workspace.read("contracts/dist/index.js"), "export {};\n");
+}
+
+#[test]
+fn a_missing_src_is_reported_and_the_build_exits_zero() {
+    let workspace = Workspace::new(CASE);
+
+    let outcome = run(&workspace, &["--src", "nope", "--skip-zk"]);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert!(
+        outcome.stderr.contains("\nFailed to read dir: nope "),
+        "{}",
+        outcome.stderr
+    );
+    assert!(
+        outcome
+            .stderr
+            .contains("⚠ [COMPILE] No .compact files found in .\n"),
+        "{}",
+        outcome.stderr
+    );
+    assert!(is_dir(&workspace, "contracts/dist/artifacts"));
+}
+
+#[test]
+fn extra_copies_follow_symlinks_and_skip_dangling_links_fifos_and_nameless_paths() {
+    let workspace = Workspace::new(CASE);
+    workspace.write("outside/real.txt", "real\n");
+    workspace.link("contracts/linked.txt", "../outside/real.txt");
+    workspace.link("contracts/dangling.txt", "nowhere");
+    workspace.fifo("contracts/pipe");
+
+    let (outcome, before, after) = run_tracked(
+        &workspace,
+        &[
+            "--skip-zk",
+            "--copy",
+            "linked.txt",
+            "--copy",
+            "dangling.txt",
+            "--copy",
+            "pipe",
+            "--copy",
+            "..",
+            "--copy",
+            "/",
+            "--copy",
+            "src",
+            "--copy",
+            "../extra.txt",
+        ],
+    );
+
+    assert_eq!(outcome.code, 0, "{}", outcome.transcript());
+    assert_untouched_outside(&before, &after, &OUTPUTS);
+    assert_eq!(
+        after.get("contracts/dist/linked.txt"),
+        Some(&Entry::File(b"real\n".to_vec()))
+    );
+    assert_eq!(workspace.read("contracts/dist/extra.txt"), "extra\n");
+    for skipped in ["dangling.txt", "pipe", "src"] {
+        assert!(
+            !exists(&workspace, &format!("contracts/dist/{skipped}")),
+            "{skipped}"
+        );
+    }
 }
