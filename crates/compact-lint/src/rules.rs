@@ -1285,6 +1285,23 @@ mod tests {
     }
 
     #[test]
+    fn a_declaration_after_an_unclosed_body_is_a_parse_issue() {
+        let config = Config::default();
+        let after_if =
+            "export circuit f(): [] {\n  if (true) {\n    return;\n}\nexport ledger g: Field;\n}\n";
+        let in_module = "module M {\n  export circuit f(): [] {\n    const x = (1\n  }\n  export ledger g: Field;\n}\n";
+
+        assert_eq!(
+            reported(after_if, &config),
+            ["1:8 parse Parse error: unexpected ERROR."]
+        );
+        assert_eq!(
+            reported(in_module, &config),
+            ["2:3 parse Parse error: unexpected ERROR."]
+        );
+    }
+
+    #[test]
     fn deep_nesting_is_walked_without_recursion() {
         let depth = 2_000;
         let parens = format!("{}x{}", "(".repeat(depth), ")".repeat(depth));
