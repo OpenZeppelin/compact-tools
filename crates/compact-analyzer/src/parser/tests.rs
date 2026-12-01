@@ -1614,6 +1614,38 @@ circuit useIt(v: Vector<2, Field>): Field {
 }
 
 #[test]
+fn test_variable_type_at_uses_the_binding_in_scope() {
+    let mut parser = ParserEngine::new();
+    let source = r#"ledger x: L;
+
+circuit f(x: A): Field {
+    if (true) {
+        const x: B = make();
+        return x.q;
+    }
+    return x.q;
+}
+
+circuit g(): Field {
+    return x.q;
+}
+"#;
+    let at = |line, character| Position { line, character };
+    assert_eq!(
+        parser.get_variable_type_raw_at(source, "x", at(5, 15)),
+        Some("B".to_string())
+    );
+    assert_eq!(
+        parser.get_variable_type_raw_at(source, "x", at(7, 11)),
+        Some("A".to_string())
+    );
+    assert_eq!(
+        parser.get_variable_type_raw_at(source, "x", at(11, 11)),
+        Some("L".to_string())
+    );
+}
+
+#[test]
 fn test_find_references_no_match() {
     let mut parser = ParserEngine::new();
     let source = r#"

@@ -199,6 +199,7 @@ impl CompactLanguageServer {
         callee: &str,
         args: &[MemberBase],
         explicit: &[String],
+        at: Option<Position>,
     ) -> Option<(String, String)> {
         let (callee_uri, callee_symbol) = self.find_symbol_anywhere(uri, callee)?;
         let callee_content = self.source_for(&callee_uri)?;
@@ -237,7 +238,7 @@ impl CompactLanguageServer {
             if let Some(idx) = params.iter().position(|p| *p == param_type)
                 && !bound[idx]
                 && let Some(Some(actual)) = args.get(i).map(|arg| {
-                    self.resolve_base_raw_type(uri, content, arg)
+                    self.resolve_base_raw_type_at(uri, content, arg, at)
                         .map(|(t, _)| t)
                 })
             {
@@ -269,12 +270,29 @@ impl CompactLanguageServer {
         content: &str,
         base: &MemberBase,
     ) -> Option<(String, String)> {
+        self.resolve_base_raw_type_at(uri, content, base, None)
+    }
+
+    /// Like [`Self::resolve_base_raw_type`], resolving the root variable to the
+    /// binding visible at `at` when given, rather than the first in the file.
+    pub(super) fn resolve_base_raw_type_at(
+        &self,
+        uri: &str,
+        content: &str,
+        base: &MemberBase,
+        at: Option<Position>,
+    ) -> Option<(String, String)> {
         match base {
             MemberBase::Path(chain) => {
                 let root = chain.first()?;
                 let mut raw = {
                     let mut parser = self.parser_engine.lock().unwrap();
-                    parser.get_variable_type_raw(content, root)?
+                    match at {
+                        Some(position) => {
+                            parser.get_variable_type_raw_at(content, root, position)?
+                        }
+                        None => parser.get_variable_type_raw(content, root)?,
+                    }
                 };
                 let mut scope_uri = uri.to_string();
                 let mut scope_content = content.to_string();
@@ -301,9 +319,10 @@ impl CompactLanguageServer {
                 callee,
                 args,
                 type_args,
-            } => self.resolve_call_raw_type(uri, content, callee, args, type_args),
+            } => self.resolve_call_raw_type(uri, content, callee, args, type_args, at),
             MemberBase::MethodCall(receiver, method) => {
-                let (recv_raw, scope_uri) = self.resolve_base_raw_type(uri, content, receiver)?;
+                let (recv_raw, scope_uri) =
+                    self.resolve_base_raw_type_at(uri, content, receiver, at)?;
                 let head = builtins::extract_base_type(&recv_raw).trim();
                 let aliased = self.resolve_alias_in(&scope_uri, head);
                 // (a) The receiver is a contract type: use the called circuit's
@@ -322,11 +341,13 @@ impl CompactLanguageServer {
                 Some((ret, scope_uri))
             }
             MemberBase::Index(inner) => {
-                let (container, scope_uri) = self.resolve_base_raw_type(uri, content, inner)?;
+                let (container, scope_uri) =
+                    self.resolve_base_raw_type_at(uri, content, inner, at)?;
                 Some((element_type(&container)?, scope_uri))
             }
             MemberBase::Access(receiver, field) => {
-                let (recv_raw, scope_uri) = self.resolve_base_raw_type(uri, content, receiver)?;
+                let (recv_raw, scope_uri) =
+                    self.resolve_base_raw_type_at(uri, content, receiver, at)?;
                 let head = builtins::extract_base_type(&recv_raw).trim();
                 // (a) A struct declared in the workspace.
                 let scope_content = self
@@ -436,12 +457,32 @@ impl CompactLanguageServer {
         content: &str,
         base: &MemberBase,
     ) -> Option<(String, ContractTypeInfo)> {
+        self.resolve_base_contract_type_at(uri, content, base, None)
+    }
+
+    /// Like [`Self::resolve_base_contract_type`], resolving the root variable to
+    /// the binding visible at `at` when given.
+    pub(super) fn resolve_base_contract_type_at(
+        &self,
+        uri: &str,
+        content: &str,
+        base: &MemberBase,
+        at: Option<Position>,
+    ) -> Option<(String, ContractTypeInfo)> {
         if let MemberBase::Path(chain) = base
             && chain.len() == 1
         {
-            return self.resolve_variable_contract_type(uri, content, &chain[0]);
+            let scoped = at.and_then(|position| {
+                let mut parser = self.parser_engine.lock().unwrap();
+                let raw = parser.get_variable_type_raw_at(content, &chain[0], position)?;
+                Some(parser.resolve_alias(content, &raw))
+            });
+            return match scoped {
+                Some(type_name) => self.resolve_contract_type(uri, &type_name),
+                None => self.resolve_variable_contract_type(uri, content, &chain[0]),
+            };
         }
-        let (raw, scope_uri) = self.resolve_base_raw_type(uri, content, base)?;
+        let (raw, scope_uri) = self.resolve_base_raw_type_at(uri, content, base, at)?;
         let name = self.resolve_alias_in(&scope_uri, &raw);
         self.resolve_contract_type(&scope_uri, &name)
     }

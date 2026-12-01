@@ -25,6 +25,88 @@ impl ParserEngine {
         self.find_variable_type(root, root, source.as_bytes(), variable_name)
     }
 
+    /// Like [`Self::get_variable_type_raw`], for the binding of `variable_name`
+    /// visible at `position`: the latest parameter or local binding in scope in
+    /// the enclosing circuit or constructor, else a ledger field.
+    pub fn get_variable_type_raw_at(
+        &mut self,
+        source: &str,
+        variable_name: &str,
+        position: Position,
+    ) -> Option<String> {
+        let tree = self.parse(source)?;
+        let root = tree.root_node();
+        let source = source.as_bytes();
+        let point = self.point_from_utf16(position.line, position.character);
+        let at = root.descendant_for_point_range(point, point)?;
+        let mut scope = Some(at);
+        while let Some(node) = scope {
+            if matches!(node.kind(), "cdefn" | "lconstructor") {
+                let mut visible = Vec::new();
+                self.visible_bindings(node, at.start_byte(), source, variable_name, &mut visible);
+                if let Some(binding) = visible.into_iter().max_by_key(|n| n.start_byte()) {
+                    return self.binding_type(root, binding, source);
+                }
+                break;
+            }
+            scope = node.parent();
+        }
+        self.find_ledger_type(root, source, variable_name)
+    }
+
+    /// Bindings of `name` under `node` that start before `offset` and whose
+    /// enclosing block, if any, contains it.
+    fn visible_bindings<'a>(
+        &self,
+        node: Node<'a>,
+        offset: usize,
+        source: &[u8],
+        name: &str,
+        out: &mut Vec<Node<'a>>,
+    ) {
+        if node.start_byte() >= offset {
+            return;
+        }
+        if matches!(node.kind(), "parg" | "const_binding" | "cbinding")
+            && let Some(pattern) = node.child_by_field_name("pattern")
+            && self.pattern_binds(pattern, source, name)
+        {
+            let mut block = node.parent();
+            while let Some(b) = block
+                && b.kind() != "block"
+            {
+                block = b.parent();
+            }
+            if block.is_none_or(|b| b.byte_range().contains(&offset)) {
+                out.push(node);
+            }
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            self.visible_bindings(child, offset, source, name, out);
+        }
+    }
+
+    /// The declared type of a `parg` or `const` binding, or one inferred from
+    /// its initializer call.
+    fn binding_type(&self, root: Node, binding: Node, source: &[u8]) -> Option<String> {
+        self.get_field_text(binding, "type", source).or_else(|| {
+            let value = binding.child_by_field_name("value")?;
+            self.infer_call_return_type(root, source, value)
+        })
+    }
+
+    fn find_ledger_type(&self, node: Node, source: &[u8], name: &str) -> Option<String> {
+        if node.kind() == "ldecl"
+            && self.get_field_text(node, "name", source).as_deref() == Some(name)
+        {
+            return self.get_field_text(node, "type", source);
+        }
+        let mut cursor = node.walk();
+        node.children(&mut cursor)
+            .find_map(|child| self.find_ledger_type(child, source, name))
+    }
+
     /// Resolve a written type name through same-file `type` aliases.
     pub fn resolve_alias(&mut self, source: &str, type_name: &str) -> String {
         match self.parse(source) {

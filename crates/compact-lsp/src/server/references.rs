@@ -181,7 +181,9 @@ impl CompactLanguageServer {
             let mut parser = self.parser_engine.lock().unwrap();
             parser.get_member_access_context(content, line, character)
         }?;
-        let (file_uri, contract) = self.resolve_base_contract_type(uri, content, &member.base)?;
+        let cursor = Position { line, character };
+        let (file_uri, contract) =
+            self.resolve_base_contract_type_at(uri, content, &member.base, Some(cursor))?;
         if contract
             .circuits
             .iter()
@@ -228,9 +230,12 @@ impl CompactLanguageServer {
                 parser.collect_member_accesses(&file_content, circuit_name)
             };
             for use_ctx in uses {
-                let Some((resolved_uri, resolved_contract)) =
-                    self.resolve_base_contract_type(&file_uri, &file_content, &use_ctx.base)
-                else {
+                let Some((resolved_uri, resolved_contract)) = self.resolve_base_contract_type_at(
+                    &file_uri,
+                    &file_content,
+                    &use_ctx.base,
+                    Some(use_ctx.member_range.start),
+                ) else {
                     continue;
                 };
                 if same_file(&resolved_uri, contract_uri)
@@ -304,7 +309,10 @@ impl CompactLanguageServer {
             parser.get_member_access_context(content, line, character)
         }?;
         // Struct field: resolve the base's struct type.
-        if let Some((raw, scope_uri)) = self.resolve_base_raw_type(uri, content, &member.base) {
+        let cursor = Position { line, character };
+        if let Some((raw, scope_uri)) =
+            self.resolve_base_raw_type_at(uri, content, &member.base, Some(cursor))
+        {
             let scope_content = self
                 .source_for(&scope_uri)
                 .unwrap_or_else(|| content.to_string());
@@ -388,9 +396,12 @@ impl CompactLanguageServer {
             for use_ctx in uses {
                 let matches = match target.kind {
                     TypeMemberKind::Field => {
-                        let Some((raw, scope_uri)) =
-                            self.resolve_base_raw_type(&file_uri, &file_content, &use_ctx.base)
-                        else {
+                        let Some((raw, scope_uri)) = self.resolve_base_raw_type_at(
+                            &file_uri,
+                            &file_content,
+                            &use_ctx.base,
+                            Some(use_ctx.member_range.start),
+                        ) else {
                             continue;
                         };
                         let scope_content = self

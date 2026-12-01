@@ -353,3 +353,39 @@ fn test_rename_refuses_a_document_with_lone_carriage_returns() {
         "{response}"
     );
 }
+
+#[test]
+fn test_field_rename_resolves_each_receiver_in_its_own_circuit() {
+    let main = "struct Gate {\n    owner: Field,\n}\n\nstruct Payment {\n    owner: Field,\n    recipient: Field,\n}\n\ncircuit g(x: Gate): Field {\n    return x.owner;\n}\n\ncircuit p(x: Payment): Field {\n    return x.owner;\n}\n";
+    let mut ws = Workspace::new(&[("main.compact", main)]);
+    ws.open("main.compact");
+
+    let expected = BTreeMap::from([(
+        "main.compact".to_string(),
+        vec![edit(1, 4, "recipient"), edit(10, 13, "recipient")],
+    )]);
+    let response = ws.rename("main.compact", (1, 4), "recipient");
+    assert_eq!(edits(&response), expected, "{response}");
+
+    // From the use in `p`, the receiver is a `Payment`.
+    let response = ws.references("main.compact", (14, 13));
+    assert_eq!(
+        locations(&response),
+        [at("main.compact", 5, 4), at("main.compact", 14, 13)],
+        "{response}"
+    );
+}
+
+#[test]
+fn test_contract_circuit_rename_resolves_each_receiver_in_its_own_circuit() {
+    let main = "contract A {\n    circuit go(): Boolean;\n}\n\ncontract B {\n    circuit go(): Boolean;\n}\n\ncircuit a(x: A): Boolean {\n    return x.go();\n}\n\ncircuit b(x: B): Boolean {\n    return x.go();\n}\n";
+    let mut ws = Workspace::new(&[("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", (1, 12), "run");
+    let expected = BTreeMap::from([(
+        "main.compact".to_string(),
+        vec![edit(1, 12, "run"), edit(9, 13, "run")],
+    )]);
+    assert_eq!(edits(&response), expected, "{response}");
+}
