@@ -18,6 +18,7 @@
 use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::version::LanguageVersion;
 
@@ -67,7 +68,12 @@ pub struct DiagnosticEngine {
     compiler_path: Option<String>,
     /// Extra flags required to enable newer language features on this toolchain.
     feature_flags: Vec<String>,
+    /// How long one diagnostics compile may run before it is killed.
+    compile_timeout: Duration,
 }
+
+/// Well above the tens of seconds a large contract takes with `--skip-zk`.
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(120);
 
 impl DiagnosticEngine {
     /// Create a new diagnostic engine, auto-detecting the compiler location.
@@ -77,6 +83,41 @@ impl DiagnosticEngine {
         Self {
             compiler_path,
             feature_flags,
+            compile_timeout: COMPILE_TIMEOUT,
+        }
+    }
+
+    /// Run `compiler --vscode --skip-zk <source> <out_dir>`. The child is
+    /// killed when this future is dropped or the compile timeout passes;
+    /// either failure is logged and returns `None`.
+    async fn run_compiler(
+        &self,
+        compiler_path: &str,
+        source: &Path,
+        out_dir: &Path,
+    ) -> Option<std::process::Output> {
+        let output = tokio::process::Command::new(compiler_path)
+            .arg("--vscode")
+            .arg("--skip-zk")
+            .args(&self.feature_flags)
+            .arg(source)
+            .arg(out_dir)
+            .kill_on_drop(true)
+            .output();
+        match tokio::time::timeout(self.compile_timeout, output).await {
+            Ok(Ok(output)) => Some(output),
+            Ok(Err(e)) => {
+                tracing::error!("Failed to run compiler: {}", e);
+                None
+            }
+            Err(_) => {
+                tracing::warn!(
+                    "Compiler killed after {}s on {}; no compiler diagnostics",
+                    self.compile_timeout.as_secs(),
+                    source.display()
+                );
+                None
+            }
         }
     }
 
@@ -268,22 +309,11 @@ impl DiagnosticEngine {
             temp_dir.path().display()
         );
 
-        // Run the compiler
-        // compactc.bin --vscode <source-file> <output-dir>
-        let output = match tokio::process::Command::new(compiler_path)
-            .arg("--vscode")
-            .arg("--skip-zk") // Skip ZK key generation for faster diagnostics
-            .args(&self.feature_flags)
-            .arg(file_path)
-            .arg(temp_dir.path())
-            .output()
+        let Some(output) = self
+            .run_compiler(compiler_path, file_path, temp_dir.path())
             .await
-        {
-            Ok(output) => output,
-            Err(e) => {
-                tracing::error!("Failed to run compiler: {}", e);
-                return Vec::new();
-            }
+        else {
+            return Vec::new();
         };
 
         // Parse stderr for errors
@@ -385,21 +415,11 @@ impl DiagnosticEngine {
             temp_output_dir.path().display()
         );
 
-        // Run the compiler
-        let output = match tokio::process::Command::new(compiler_path)
-            .arg("--vscode")
-            .arg("--skip-zk")
-            .args(&self.feature_flags)
-            .arg(&temp_file_path)
-            .arg(temp_output_dir.path())
-            .output()
+        let Some(output) = self
+            .run_compiler(compiler_path, &temp_file_path, temp_output_dir.path())
             .await
-        {
-            Ok(output) => output,
-            Err(e) => {
-                tracing::error!("Failed to run compiler: {}", e);
-                return Vec::new();
-            }
+        else {
+            return Vec::new();
         };
         // `temp_file` is dropped here, removing the temp input.
         drop(temp_file);

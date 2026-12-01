@@ -448,3 +448,96 @@ async fn test_diagnose_content_uses_unique_temp_files() {
         .collect();
     assert!(leftovers.is_empty(), "leftover temp inputs: {leftovers:?}");
 }
+
+/// A compiler stub that records its pid in `dir/pid`, then sleeps as that pid.
+fn hanging_compiler(dir: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+
+    let script = dir.join("hanging-compactc");
+    let pid_file = dir.join("pid");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\necho $$ > '{}'\nexec sleep 60\n",
+            pid_file.display()
+        ),
+    )
+    .expect("write the stub");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        .expect("make the stub executable");
+    script.to_string_lossy().into_owned()
+}
+
+async fn recorded_pid(dir: &Path) -> u32 {
+    for _ in 0..250 {
+        if let Some(pid) = std::fs::read_to_string(dir.join("pid"))
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+        {
+            return pid;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the stub never recorded its pid");
+}
+
+/// Whether `pid` is gone or a zombie, polling for up to five seconds.
+async fn exits(pid: u32) -> bool {
+    for _ in 0..250 {
+        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Err(_) => return true,
+            Ok(stat)
+                if stat
+                    .rsplit_once(") ")
+                    .is_some_and(|(_, rest)| rest.starts_with('Z')) =>
+            {
+                return true;
+            }
+            Ok(_) => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+        }
+    }
+    false
+}
+
+#[tokio::test]
+async fn test_dropping_diagnose_content_kills_the_compiler() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let engine = DiagnosticEngine {
+        compiler_path: Some(hanging_compiler(dir.path())),
+        feature_flags: Vec::new(),
+        compile_timeout: COMPILE_TIMEOUT,
+    };
+    let source = dir.path().join("main.compact");
+
+    let mut compile = Box::pin(engine.diagnose_content(&source, ""));
+    let pid = tokio::select! {
+        _ = &mut compile => panic!("the stub compiler finished"),
+        pid = recorded_pid(dir.path()) => pid,
+    };
+    drop(compile);
+
+    assert!(
+        exits(pid).await,
+        "compiler {pid} outlived its cancelled call"
+    );
+}
+
+#[tokio::test]
+async fn test_a_compile_past_the_timeout_is_killed_and_yields_no_diagnostics() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let engine = DiagnosticEngine {
+        compiler_path: Some(hanging_compiler(dir.path())),
+        feature_flags: Vec::new(),
+        compile_timeout: std::time::Duration::from_millis(300),
+    };
+    let source = dir.path().join("main.compact");
+    std::fs::write(&source, "").expect("write source");
+
+    let started = std::time::Instant::now();
+    assert!(engine.diagnose_content(&source, "").await.is_empty());
+    assert!(engine.diagnose(&source, "").await.is_empty());
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+
+    let pid = recorded_pid(dir.path()).await;
+    assert!(exits(pid).await, "compiler {pid} outlived the timeout");
+}
