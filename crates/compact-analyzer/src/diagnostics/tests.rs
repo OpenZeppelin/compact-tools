@@ -450,21 +450,27 @@ async fn test_diagnose_content_uses_unique_temp_files() {
 }
 
 /// A compiler stub that records its pid in `dir/pid`, then sleeps as that pid.
+///
+/// `install` creates the executable, so no fd this process opened for writing
+/// it can leak into a test thread's fork and fail the exec with `ETXTBSY`.
 fn hanging_compiler(dir: &Path) -> String {
-    use std::os::unix::fs::PermissionsExt;
-
+    let body = dir.join("hanging-compactc.sh");
     let script = dir.join("hanging-compactc");
-    let pid_file = dir.join("pid");
     std::fs::write(
-        &script,
+        &body,
         format!(
             "#!/bin/sh\necho $$ > '{}'\nexec sleep 60\n",
-            pid_file.display()
+            dir.join("pid").display()
         ),
     )
     .expect("write the stub");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
-        .expect("make the stub executable");
+    let installed = std::process::Command::new("install")
+        .args(["-m", "755"])
+        .arg(&body)
+        .arg(&script)
+        .status()
+        .expect("run install");
+    assert!(installed.success(), "install the stub");
     script.to_string_lossy().into_owned()
 }
 
