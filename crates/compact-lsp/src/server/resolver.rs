@@ -2,7 +2,73 @@
 
 use super::*;
 
+/// How a file import binds a name used in the importing file.
+pub(super) enum ImportBinding {
+    /// `import { name as alias }`: the alias is local to the importing file.
+    Alias,
+    /// A plain, prefixed or unaliased selective import of the declaration
+    /// `name` in `uri`.
+    Export {
+        uri: String,
+        name: String,
+        prefix: Option<String>,
+    },
+}
+
 impl CompactLanguageServer {
+    /// The file import in `content` that binds `word`, if any.
+    pub(super) fn import_binding(
+        &self,
+        uri: &str,
+        content: &str,
+        word: &str,
+    ) -> Option<ImportBinding> {
+        let file_imports = {
+            let mut parser = self.parser_engine.lock().unwrap();
+            parser.get_imports(content)
+        };
+        for import in file_imports.into_iter().filter(|i| i.is_file) {
+            let Some(resolved) = imports::resolve_import_path(uri, &import.path) else {
+                continue;
+            };
+            if !import.elements.is_empty() {
+                for (element, alias) in &import.elements {
+                    match alias {
+                        Some(alias) if alias == word => return Some(ImportBinding::Alias),
+                        None if element == word => {
+                            return Some(ImportBinding::Export {
+                                uri: resolved,
+                                name: element.clone(),
+                                prefix: None,
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
+            }
+            let name = match &import.prefix {
+                Some(prefix) => match word.strip_prefix(prefix.as_str()) {
+                    Some(rest) if !rest.is_empty() => rest,
+                    _ => continue,
+                },
+                None => word,
+            };
+            let declares = self
+                .symbol_cache
+                .get(&resolved)
+                .is_some_and(|symbols| symbols.iter().any(|s| s.name == name));
+            if declares {
+                return Some(ImportBinding::Export {
+                    uri: resolved,
+                    name: name.to_string(),
+                    prefix: import.prefix.clone(),
+                });
+            }
+        }
+        None
+    }
+
     /// Resolve a contract type by name, looking first in the current file and
     /// then in imported/workspace files. Returns the defining URI and its info.
     pub(super) fn resolve_contract_type(

@@ -51,6 +51,40 @@ impl Workspace {
             }),
         )
     }
+
+    fn references(&mut self, name: &str, (line, character): (u32, u32)) -> Value {
+        let uri = self.uri(name);
+        self.client.request(
+            "textDocument/references",
+            json!({
+                "textDocument": { "uri": uri },
+                "position": { "line": line, "character": character },
+                "context": { "includeDeclaration": true }
+            }),
+        )
+    }
+}
+
+/// Reference locations as sorted `(file name, line, character)`.
+fn locations(response: &Value) -> Vec<(String, u32, u32)> {
+    let mut out: Vec<(String, u32, u32)> = response
+        .get("result")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|loc| {
+            let uri = loc.get("uri")?.as_str()?;
+            let line = loc.pointer("/range/start/line")?.as_u64()? as u32;
+            let character = loc.pointer("/range/start/character")?.as_u64()? as u32;
+            Some((file_name(uri), line, character))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn at(file: &str, line: u32, character: u32) -> (String, u32, u32) {
+    (file.to_string(), line, character)
 }
 
 /// Position of the `nth` (0-based) occurrence of `needle` in `source`.
@@ -142,4 +176,71 @@ fn test_cross_file_rename_uses_unsaved_importer_positions() {
         ("main.compact".to_string(), vec![edit(5, 11, "sum")]),
     ]);
     assert_eq!(edits(&response), expected, "{response}");
+}
+
+const LIB: &str = "export circuit total(): Uint<64> {\n    return 1;\n}\n";
+const PLAIN: &str = "import \"./lib\";\n\ncircuit a(): Uint<64> {\n    return total();\n}\n";
+const PREFIXED: &str =
+    "import \"./lib\" prefix Lib_;\n\ncircuit b(): Uint<64> {\n    return Lib_total();\n}\n";
+const SELECTIVE: &str =
+    "import { total } from \"./lib\";\n\ncircuit c(): Uint<64> {\n    return total();\n}\n";
+
+fn importers() -> Workspace {
+    let mut ws = Workspace::new(&[
+        ("lib.compact", LIB),
+        ("plain.compact", PLAIN),
+        ("prefixed.compact", PREFIXED),
+        ("selective.compact", SELECTIVE),
+    ]);
+    ws.open("plain.compact");
+    ws.open("prefixed.compact");
+    ws
+}
+
+/// `total` renamed to `sum` in the library and all three importers.
+fn renamed_total() -> BTreeMap<String, Vec<(u32, u32, String)>> {
+    BTreeMap::from([
+        ("lib.compact".to_string(), vec![edit(0, 15, "sum")]),
+        ("plain.compact".to_string(), vec![edit(3, 11, "sum")]),
+        ("prefixed.compact".to_string(), vec![edit(3, 11, "Lib_sum")]),
+        (
+            "selective.compact".to_string(),
+            vec![edit(0, 9, "sum"), edit(3, 11, "sum")],
+        ),
+    ])
+}
+
+#[test]
+fn test_rename_from_plain_importer_renames_the_declaration() {
+    let mut ws = importers();
+    let response = ws.rename("plain.compact", nth(PLAIN, "total", 0), "sum");
+    assert_eq!(edits(&response), renamed_total(), "{response}");
+}
+
+#[test]
+fn test_references_from_importer_include_the_declaration() {
+    let mut ws = importers();
+    let response = ws.references("plain.compact", nth(PLAIN, "total", 0));
+    let expected = vec![
+        at("lib.compact", 0, 15),
+        at("plain.compact", 3, 11),
+        at("prefixed.compact", 3, 11),
+        at("selective.compact", 0, 9),
+        at("selective.compact", 3, 11),
+    ];
+    assert_eq!(locations(&response), expected, "{response}");
+}
+
+#[test]
+fn test_rename_from_prefixed_importer_keeps_the_prefix() {
+    let mut ws = importers();
+    let response = ws.rename("prefixed.compact", nth(PREFIXED, "Lib_total", 0), "Lib_sum");
+    assert_eq!(edits(&response), renamed_total(), "{response}");
+
+    let response = ws.rename("prefixed.compact", nth(PREFIXED, "Lib_total", 0), "sum");
+    assert_eq!(
+        response.pointer("/error/code").and_then(Value::as_i64),
+        Some(-32602),
+        "a new name without the import prefix is rejected: {response}"
+    );
 }

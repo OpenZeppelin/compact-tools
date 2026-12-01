@@ -1,6 +1,8 @@
 //! References helpers for the server.
 
+use super::resolver::ImportBinding;
 use super::*;
+use compact_analyzer::ReferenceLocation;
 
 /// A resolved struct-field or enum-variant symbol target (owner type + member).
 pub(super) struct MemberTarget {
@@ -10,7 +12,117 @@ pub(super) struct MemberTarget {
     kind: TypeMemberKind,
 }
 
+/// The declaration a generic rename or references request resolves to.
+pub(super) struct SymbolTarget {
+    defining_uri: String,
+    /// The declared name, without the import prefix the cursor word carries.
+    name: String,
+    prefix: Option<String>,
+    /// A selective-import alias: occurrences stay in the requesting file.
+    local_only: bool,
+}
+
+/// One occurrence of a [`SymbolTarget`].
+pub(super) struct Occurrence {
+    uri: String,
+    reference: ReferenceLocation,
+    /// The import prefix this spelling carries, or `None` for an alias.
+    prefix: Option<String>,
+}
+
 impl CompactLanguageServer {
+    /// Resolve `word` in `uri` to its declaration: this file when it declares
+    /// the name, else the file an import binds it from.
+    pub(super) fn symbol_target(&self, uri: &str, content: &str, word: &str) -> SymbolTarget {
+        let declared_here = {
+            let mut parser = self.parser_engine.lock().unwrap();
+            parser
+                .find_references(content, word)
+                .iter()
+                .any(|r| r.is_definition)
+        };
+        let local = |local_only| SymbolTarget {
+            defining_uri: uri.to_string(),
+            name: word.to_string(),
+            prefix: None,
+            local_only,
+        };
+        if declared_here {
+            return local(false);
+        }
+        match self.import_binding(uri, content, word) {
+            Some(ImportBinding::Alias) => local(true),
+            Some(ImportBinding::Export { uri, name, prefix }) => SymbolTarget {
+                defining_uri: uri,
+                name,
+                prefix,
+                local_only: false,
+            },
+            None => local(false),
+        }
+    }
+
+    /// Every occurrence of `target`: all of them in the defining file, and the
+    /// uses in each file that imports it.
+    pub(super) fn symbol_occurrences(
+        &self,
+        uri: &str,
+        content: &str,
+        target: &SymbolTarget,
+    ) -> Vec<Occurrence> {
+        let find = |source: &str, name: &str| {
+            let mut parser = self.parser_engine.lock().unwrap();
+            parser.find_references(source, name)
+        };
+        if target.local_only {
+            return find(content, &target.name)
+                .into_iter()
+                .map(|reference| Occurrence {
+                    uri: uri.to_string(),
+                    reference,
+                    prefix: Some(String::new()),
+                })
+                .collect();
+        }
+
+        let mut occurrences = Vec::new();
+        for (file_uri, file_content) in self.workspace_sources(&target.name) {
+            if same_file(&file_uri, &target.defining_uri) {
+                for reference in find(&file_content, &target.name) {
+                    occurrences.push(Occurrence {
+                        uri: file_uri.clone(),
+                        reference,
+                        prefix: Some(String::new()),
+                    });
+                }
+                continue;
+            }
+            let search_names = self.get_search_names_for_file(
+                &file_uri,
+                &file_content,
+                &target.defining_uri,
+                &target.name,
+            );
+            for search_name in search_names {
+                // Search names are the plain symbol, `<prefix><symbol>`, or an alias.
+                let prefix = search_name
+                    .strip_suffix(target.name.as_str())
+                    .map(str::to_string);
+                for reference in find(&file_content, &search_name) {
+                    if reference.is_definition {
+                        continue;
+                    }
+                    occurrences.push(Occurrence {
+                        uri: file_uri.clone(),
+                        reference,
+                        prefix: prefix.clone(),
+                    });
+                }
+            }
+        }
+        occurrences
+    }
+
     /// Workspace files whose text contains `needle`, one entry per physical
     /// file. An open buffer supplies its edited text; the scan cache is only
     /// used for files that are not open.
@@ -377,55 +489,18 @@ impl CompactLanguageServer {
                 None => return Ok(None),
             };
 
-        let mut all_locations = Vec::new();
-        // Dedupe by physical file: the open document is keyed by the client's
-        // URI, while the workspace scan caches canonical paths, so the same
-        // file can appear under two spellings (e.g. /var vs /private/var).
-        let mut seen_files: std::collections::HashSet<String> = std::collections::HashSet::new();
-        seen_files.insert(canonical_key(&uri_string));
-
-        let local_refs = {
-            let mut parser = self.parser_engine.lock().unwrap();
-            parser.find_references(&content, &symbol_name)
-        };
-
-        for r in local_refs {
-            if r.is_definition && !include_declaration {
-                continue;
-            }
-            all_locations.push(Location {
-                uri: uri.clone(),
-                range: r.range,
-            });
-        }
-
-        for (file_uri, file_content) in self.workspace_sources(&symbol_name) {
-            if !seen_files.insert(canonical_key(&file_uri)) {
-                continue;
-            }
-
-            let search_names =
-                self.get_search_names_for_file(&file_uri, &file_content, &uri_string, &symbol_name);
-
-            for search_name in search_names {
-                let refs = {
-                    let mut parser = self.parser_engine.lock().unwrap();
-                    parser.find_references(&file_content, &search_name)
-                };
-
-                for r in refs {
-                    if r.is_definition {
-                        continue;
-                    }
-                    if let Ok(loc_uri) = file_uri.parse::<lsp_types::Uri>() {
-                        all_locations.push(Location {
-                            uri: loc_uri,
-                            range: r.range,
-                        });
-                    }
-                }
-            }
-        }
+        let target = self.symbol_target(&uri_string, &content, &symbol_name);
+        let all_locations: Vec<Location> = self
+            .symbol_occurrences(&uri_string, &content, &target)
+            .into_iter()
+            .filter(|occurrence| include_declaration || !occurrence.reference.is_definition)
+            .filter_map(|occurrence| {
+                Some(Location {
+                    uri: occurrence.uri.parse::<lsp_types::Uri>().ok()?,
+                    range: occurrence.reference.range,
+                })
+            })
+            .collect();
 
         if all_locations.is_empty() {
             Ok(None)
@@ -548,61 +623,33 @@ impl CompactLanguageServer {
             }));
         }
 
-        let mut changes: std::collections::HashMap<lsp_types::Uri, Vec<TextEdit>> =
-            std::collections::HashMap::new();
-        // Dedupe by physical file; see `handle_references`.
-        let mut seen_files: std::collections::HashSet<String> = std::collections::HashSet::new();
-        seen_files.insert(canonical_key(&uri_string));
-
-        let local_refs = {
-            let mut parser = self.parser_engine.lock().unwrap();
-            parser.find_references(&content, &old_name)
+        let target = self.symbol_target(&uri_string, &content, &old_name);
+        // A prefixed spelling (`Lib_total`) names the export `total`.
+        let declared_new_name = match &target.prefix {
+            Some(prefix) => match new_name.strip_prefix(prefix.as_str()) {
+                Some(rest) if !rest.is_empty() => rest.to_string(),
+                _ => {
+                    return Err(tower_lsp::jsonrpc::Error::invalid_params(format!(
+                        "Keep the `{prefix}` import prefix in the new name"
+                    )));
+                }
+            },
+            None => new_name.clone(),
         };
 
-        for r in local_refs {
-            changes.entry(uri.clone()).or_default().push(TextEdit {
-                range: r.range,
-                new_text: new_name.clone(),
-            });
-        }
-
-        for (file_uri, file_content) in self.workspace_sources(&old_name) {
-            if !seen_files.insert(canonical_key(&file_uri)) {
+        let mut changes: std::collections::HashMap<lsp_types::Uri, Vec<TextEdit>> =
+            std::collections::HashMap::new();
+        for occurrence in self.symbol_occurrences(&uri_string, &content, &target) {
+            // An alias keeps its spelling; the import element it names is
+            // renamed instead.
+            let Some(prefix) = occurrence.prefix else {
                 continue;
-            }
-
-            let search_names =
-                self.get_search_names_for_file(&file_uri, &file_content, &uri_string, &old_name);
-
-            for search_name in search_names {
-                let refs = {
-                    let mut parser = self.parser_engine.lock().unwrap();
-                    parser.find_references(&file_content, &search_name)
-                };
-
-                // Search names are either the plain symbol, `<prefix><symbol>`
-                // for prefix imports, or an alias. Only the prefixed form is
-                // rewritten; an alias binding (and its usages) must stay as-is,
-                // since the renamed export is referenced through the alias.
-                let new_name_for_file = if search_name == old_name {
-                    new_name.clone()
-                } else if let Some(prefix) = search_name.strip_suffix(&old_name) {
-                    format!("{}{}", prefix, new_name)
-                } else {
-                    continue;
-                };
-
-                for r in refs {
-                    if r.is_definition {
-                        continue;
-                    }
-                    if let Ok(loc_uri) = file_uri.parse::<lsp_types::Uri>() {
-                        changes.entry(loc_uri).or_default().push(TextEdit {
-                            range: r.range,
-                            new_text: new_name_for_file.clone(),
-                        });
-                    }
-                }
+            };
+            if let Ok(loc_uri) = occurrence.uri.parse::<lsp_types::Uri>() {
+                changes.entry(loc_uri).or_default().push(TextEdit {
+                    range: occurrence.reference.range,
+                    new_text: format!("{prefix}{declared_new_name}"),
+                });
             }
         }
 
