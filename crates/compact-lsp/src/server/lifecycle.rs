@@ -248,12 +248,12 @@ impl CompactLanguageServer {
         let mut files_found = 0;
         let mut symbols_found = 0;
 
-        if let Ok(entries) = workspace::find_compact_files(&root_path.to_string_lossy()) {
+        if let Ok(entries) = workspace::find_compact_files(&root_path) {
             for file_path in entries {
                 let content = match std::fs::read_to_string(&file_path) {
                     Ok(content) => content,
                     Err(e) => {
-                        tracing::warn!("Failed to read {}: {}", file_path, e);
+                        tracing::warn!("Failed to read {}: {}", file_path.display(), e);
                         continue;
                     }
                 };
@@ -263,9 +263,7 @@ impl CompactLanguageServer {
                     parser.get_completion_symbols(&content)
                 };
 
-                let canonical_path = Path::new(&file_path)
-                    .canonicalize()
-                    .unwrap_or_else(|_| file_path.clone().into());
+                let canonical_path = file_path.canonicalize().unwrap_or(file_path);
                 let Some(uri) = Uri::from_file_path(&canonical_path).map(|uri| uri.to_string())
                 else {
                     continue;

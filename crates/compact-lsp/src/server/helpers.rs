@@ -170,7 +170,9 @@ pub(super) fn uri_file_path(uri: &str) -> Option<std::path::PathBuf> {
             parsed.to_file_path().map(std::borrow::Cow::into_owned)
         }
         Ok(_) => None,
-        Err(_) => uri.strip_prefix("file://").map(std::path::PathBuf::from),
+        Err(_) => uri
+            .strip_prefix("file://")
+            .map(|path| Path::new(path).to_path_buf()),
     }
 }
 /// Compare two `file://` URIs, tolerating canonicalization differences (e.g.
