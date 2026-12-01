@@ -1,12 +1,11 @@
 [package]
 name = "compact-lsp"
-version.workspace = true
+version = "0.6.1"
 edition.workspace = true
 license.workspace = true
-description.workspace = true
+description = "Language Server Protocol implementation for the Compact smart contract language"
 repository.workspace = true
-homepage.workspace = true
-readme.workspace = true
+rust-version.workspace = true
 
 # This tells Cargo to build a binary called "compact-lsp"
 [[bin]]
