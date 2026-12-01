@@ -438,7 +438,7 @@ fn circuit(node: Node<'_>, text: &str) -> Result<Circuit, ParseFailure> {
 /// The circuits a contract body declares: each identifier after a `circuit` word, with
 /// the parameter list that follows it.
 fn contract_circuits(body: &str) -> Vec<ContractCircuit> {
-    let ident = |ch: char| ch.is_ascii_alphanumeric() || ch == '_' || ch == '$';
+    let ident = params::is_identifier_continue;
     let mut found = Vec::new();
     let mut at = 0;
     while let Some(offset) = body[at..].find("circuit") {
@@ -670,6 +670,20 @@ mod tests {
         };
         assert!(!helper.exported);
         assert_eq!(helper.params[0].name(), None);
+    }
+
+    #[test]
+    fn a_contract_circuit_keeps_its_unicode_name_and_parameters() {
+        let text = "module M {\n  export contract Bank {\n    circuit dépôt(größe: Uint<64>): [];\n    circuit नमस्ते(ชื่อ: Field): [];\n  }\n}\n";
+        let file = parse(Path::new("/m/M.compact"), text).expect("the module parses");
+
+        let Item::Contract(bank) = &file.module.expect("a module").items[0] else {
+            panic!("the contract is the first item");
+        };
+        assert_eq!(bank.circuits[0].name, "dépôt");
+        assert_eq!(bank.circuits[1].name, "नमस्ते");
+        assert_eq!(bank.circuits[1].params, Some(vec!["Field".to_owned()]));
+        assert_eq!(bank.circuits[0].params, Some(vec!["Uint<64>".to_owned()]));
     }
 
     #[test]

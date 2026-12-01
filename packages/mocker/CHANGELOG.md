@@ -24,4 +24,5 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A parse error points at the start of the declaration enclosing the defect, not at the offending token (#260)
 - `/**/` no longer swallows the code up to the next `*/` (#260)
 - Identifiers with Unicode letters parse (#260)
+- A contract circuit, parameter or type name with Unicode letters or combining marks is read whole, so `implements` and forwarded parameters match it (#260)
 - A `cli` cargo feature, on by default, holds the binary and `clap`, so a library consumer can build without them (#260)
