@@ -11,6 +11,28 @@ pub(super) struct MemberTarget {
 }
 
 impl CompactLanguageServer {
+    /// Workspace files whose text contains `needle`, one entry per physical
+    /// file. An open buffer supplies its edited text; the scan cache is only
+    /// used for files that are not open.
+    pub(super) fn workspace_sources(&self, needle: &str) -> Vec<(String, String)> {
+        let mut seen = std::collections::HashSet::new();
+        let mut sources = Vec::new();
+        for doc in self.documents.iter() {
+            if seen.insert(canonical_key(doc.key())) {
+                let content = doc.content.to_string();
+                if content.contains(needle) {
+                    sources.push((doc.key().clone(), content));
+                }
+            }
+        }
+        for entry in self.source_cache.iter() {
+            if seen.insert(canonical_key(entry.key())) && entry.value().contains(needle) {
+                sources.push((entry.key().clone(), entry.value().clone()));
+            }
+        }
+        sources
+    }
+
     /// If `position` targets a contract-type circuit (its declaration or a
     /// `base.circuit(...)` use), return the defining file, contract, and name.
     pub(super) fn contract_circuit_target(
@@ -77,19 +99,14 @@ impl CompactLanguageServer {
             });
         }
 
-        for entry in self.source_cache.iter() {
-            let file_uri = entry.key();
-            let file_content = entry.value();
-            if !file_content.contains(circuit_name) {
-                continue;
-            }
+        for (file_uri, file_content) in self.workspace_sources(circuit_name) {
             let uses = {
                 let mut parser = self.parser_engine.lock().unwrap();
-                parser.collect_member_accesses(file_content, circuit_name)
+                parser.collect_member_accesses(&file_content, circuit_name)
             };
             for use_ctx in uses {
                 let Some((resolved_uri, resolved_contract)) =
-                    self.resolve_base_contract_type(file_uri, file_content, &use_ctx.base)
+                    self.resolve_base_contract_type(&file_uri, &file_content, &use_ctx.base)
                 else {
                     continue;
                 };
@@ -240,27 +257,22 @@ impl CompactLanguageServer {
             });
         }
 
-        for entry in self.source_cache.iter() {
-            let file_uri = entry.key();
-            let file_content = entry.value();
-            if !file_content.contains(&target.member_name) {
-                continue;
-            }
+        for (file_uri, file_content) in self.workspace_sources(&target.member_name) {
             let uses = {
                 let mut parser = self.parser_engine.lock().unwrap();
-                parser.collect_member_accesses(file_content, &target.member_name)
+                parser.collect_member_accesses(&file_content, &target.member_name)
             };
             for use_ctx in uses {
                 let matches = match target.kind {
                     TypeMemberKind::Field => {
                         let Some((raw, scope_uri)) =
-                            self.resolve_base_raw_type(file_uri, file_content, &use_ctx.base)
+                            self.resolve_base_raw_type(&file_uri, &file_content, &use_ctx.base)
                         else {
                             continue;
                         };
                         let scope_content = self
                             .source_for(&scope_uri)
-                            .unwrap_or_else(|| file_content.to_string());
+                            .unwrap_or_else(|| file_content.clone());
                         match self.find_struct_home(&scope_uri, &scope_content, &raw) {
                             Some((owner_uri, _c, owner_name)) => {
                                 same_file(&owner_uri, &target.owner_uri)
@@ -273,7 +285,7 @@ impl CompactLanguageServer {
                         if let MemberBase::Path(chain) = &use_ctx.base
                             && chain.len() == 1
                             && let Some((owner_uri, _c, owner_name)) =
-                                self.find_enum_home(file_uri, file_content, &chain[0])
+                                self.find_enum_home(&file_uri, &file_content, &chain[0])
                         {
                             same_file(&owner_uri, &target.owner_uri)
                                 && owner_name == target.owner_name
@@ -387,19 +399,18 @@ impl CompactLanguageServer {
             });
         }
 
-        for entry in self.source_cache.iter() {
-            let file_uri = entry.key();
-            if !seen_files.insert(canonical_key(file_uri)) {
+        for (file_uri, file_content) in self.workspace_sources(&symbol_name) {
+            if !seen_files.insert(canonical_key(&file_uri)) {
                 continue;
             }
 
-            let file_content = entry.value();
-            let search_names = self.get_search_names_for_file(file_uri, &uri_string, &symbol_name);
+            let search_names =
+                self.get_search_names_for_file(&file_uri, &file_content, &uri_string, &symbol_name);
 
             for search_name in search_names {
                 let refs = {
                     let mut parser = self.parser_engine.lock().unwrap();
-                    parser.find_references(file_content, &search_name)
+                    parser.find_references(&file_content, &search_name)
                 };
 
                 for r in refs {
@@ -555,19 +566,18 @@ impl CompactLanguageServer {
             });
         }
 
-        for entry in self.source_cache.iter() {
-            let file_uri = entry.key();
-            if !seen_files.insert(canonical_key(file_uri)) {
+        for (file_uri, file_content) in self.workspace_sources(&old_name) {
+            if !seen_files.insert(canonical_key(&file_uri)) {
                 continue;
             }
 
-            let file_content = entry.value();
-            let search_names = self.get_search_names_for_file(file_uri, &uri_string, &old_name);
+            let search_names =
+                self.get_search_names_for_file(&file_uri, &file_content, &uri_string, &old_name);
 
             for search_name in search_names {
                 let refs = {
                     let mut parser = self.parser_engine.lock().unwrap();
-                    parser.find_references(file_content, &search_name)
+                    parser.find_references(&file_content, &search_name)
                 };
 
                 // Search names are either the plain symbol, `<prefix><symbol>`

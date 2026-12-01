@@ -1,0 +1,145 @@
+//! End-to-end coverage for rename and Find References: which files and which
+//! occurrences an edit may touch. No compiler is required.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use common::{LspClient, change_range, initialize, open_and_wait};
+use serde_json::{Value, json};
+
+/// A workspace on disk, scanned by a started server.
+struct Workspace {
+    client: LspClient,
+    root: tempfile::TempDir,
+}
+
+impl Workspace {
+    fn new(files: &[(&str, &str)]) -> Self {
+        let root = tempfile::tempdir().expect("tempdir");
+        for (name, text) in files {
+            let path = root.path().join(name);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            std::fs::write(path, text).expect("write fixture");
+        }
+        let mut client = LspClient::start();
+        initialize(&mut client, &format!("file://{}", root.path().display()));
+        client.wait_for_log_message("server ready");
+        Self { client, root }
+    }
+
+    fn uri(&self, name: &str) -> String {
+        format!("file://{}", self.root.path().join(name).display())
+    }
+
+    fn open(&mut self, name: &str) -> String {
+        let uri = self.uri(name);
+        let text = std::fs::read_to_string(self.root.path().join(name)).expect("read fixture");
+        open_and_wait(&mut self.client, &uri, &text);
+        uri
+    }
+
+    fn rename(&mut self, name: &str, (line, character): (u32, u32), new_name: &str) -> Value {
+        let uri = self.uri(name);
+        self.client.request(
+            "textDocument/rename",
+            json!({
+                "textDocument": { "uri": uri },
+                "position": { "line": line, "character": character },
+                "newName": new_name
+            }),
+        )
+    }
+}
+
+/// Position of the `nth` (0-based) occurrence of `needle` in `source`.
+fn nth(source: &str, needle: &str, n: usize) -> (u32, u32) {
+    source
+        .lines()
+        .enumerate()
+        .flat_map(|(line, text)| {
+            text.match_indices(needle)
+                .map(move |(col, _)| (line as u32, col as u32))
+        })
+        .nth(n)
+        .unwrap_or_else(|| panic!("occurrence {n} of `{needle}` not found"))
+}
+
+fn file_name(uri: &str) -> String {
+    Path::new(uri)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Rename edits as `file name -> sorted [(line, character, newText)]`.
+fn edits(response: &Value) -> BTreeMap<String, Vec<(u32, u32, String)>> {
+    let mut out: BTreeMap<String, Vec<(u32, u32, String)>> = BTreeMap::new();
+    let Some(changes) = response
+        .pointer("/result/changes")
+        .and_then(Value::as_object)
+    else {
+        return out;
+    };
+    for (uri, list) in changes {
+        let entry = out.entry(file_name(uri)).or_default();
+        for edit in list.as_array().into_iter().flatten() {
+            let line = edit.pointer("/range/start/line").and_then(Value::as_u64);
+            let character = edit
+                .pointer("/range/start/character")
+                .and_then(Value::as_u64);
+            let text = edit.get("newText").and_then(Value::as_str);
+            if let (Some(line), Some(character), Some(text)) = (line, character, text) {
+                entry.push((line as u32, character as u32, text.to_string()));
+            }
+        }
+        entry.sort();
+    }
+    out
+}
+
+fn edit(line: u32, character: u32, text: &str) -> (u32, u32, String) {
+    (line, character, text.to_string())
+}
+
+#[test]
+fn test_field_rename_uses_unsaved_buffer_positions() {
+    let main = "struct S {\n    amount: Uint<64>,\n}\n\ncircuit f(s: S): Uint<64> {\n    return s.amount;\n}\n";
+    let mut ws = Workspace::new(&[("main.compact", main)]);
+    let uri = ws.open("main.compact");
+
+    // Two unsaved lines above the circuit move the use from line 5 to line 7.
+    change_range(&mut ws.client, &uri, 2, 3, 0, 3, 0, "\n\n");
+    ws.client.wait_for_publish_until(&uri, |p| {
+        p.get("version").and_then(Value::as_i64) == Some(2)
+    });
+
+    let response = ws.rename("main.compact", (1, 4), "total");
+    let expected = BTreeMap::from([(
+        "main.compact".to_string(),
+        vec![edit(1, 4, "total"), edit(7, 13, "total")],
+    )]);
+    assert_eq!(edits(&response), expected, "{response}");
+}
+
+#[test]
+fn test_cross_file_rename_uses_unsaved_importer_positions() {
+    let lib = "export circuit total(): Uint<64> {\n    return 1;\n}\n";
+    let main = "import \"./lib\";\n\ncircuit f(): Uint<64> {\n    return total();\n}\n";
+    let mut ws = Workspace::new(&[("lib.compact", lib), ("main.compact", main)]);
+    ws.open("lib.compact");
+    let main_uri = ws.open("main.compact");
+
+    change_range(&mut ws.client, &main_uri, 2, 1, 0, 1, 0, "\n\n");
+    ws.client.wait_for_publish_until(&main_uri, |p| {
+        p.get("version").and_then(Value::as_i64) == Some(2)
+    });
+
+    let response = ws.rename("lib.compact", nth(lib, "total", 0), "sum");
+    let expected = BTreeMap::from([
+        ("lib.compact".to_string(), vec![edit(0, 15, "sum")]),
+        ("main.compact".to_string(), vec![edit(5, 11, "sum")]),
+    ]);
+    assert_eq!(edits(&response), expected, "{response}");
+}

@@ -384,19 +384,15 @@ impl CompactLanguageServer {
     pub(super) fn get_search_names_for_file(
         &self,
         searching_file: &str,
+        searching_content: &str,
         defining_file: &str,
         symbol_name: &str,
     ) -> Vec<String> {
         let mut names = Vec::new();
 
-        let content = match self.source_cache.get(searching_file) {
-            Some(c) => c.clone(),
-            None => return names,
-        };
-
         let file_imports = {
             let mut parser = self.parser_engine.lock().unwrap();
-            parser.get_imports(&content)
+            parser.get_imports(searching_content)
         };
 
         for import in file_imports {
