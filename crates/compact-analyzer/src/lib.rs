@@ -18,8 +18,9 @@ pub use diagnostics::DiagnosticEngine;
 pub use formatter::FormatterEngine;
 pub use parser::{
     CallableSignature, CompletionSymbol, CompletionSymbolKind, ContractCircuit, ContractTypeInfo,
-    DefinitionLocation, HoverInfo, ImportInfo, MemberAccessContext, MemberBase, ParameterInfo,
-    ParserEngine, ReferenceLocation, SemanticToken, SemanticTokenModifier, SemanticTokenType,
-    SignatureInfo, SymbolLocation, SyntaxError, TypeMemberKind, is_builtin_type,
+    DefinitionLocation, FileEdge, HoverInfo, ImportInfo, ImportedElement, MemberAccessContext,
+    MemberBase, ParameterInfo, ParserEngine, ReferenceLocation, SemanticToken,
+    SemanticTokenModifier, SemanticTokenType, SignatureInfo, SymbolLocation, SyntaxError,
+    TypeMemberKind, is_builtin_type,
 };
 pub use version::LanguageVersion;

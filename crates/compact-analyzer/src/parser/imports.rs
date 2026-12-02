@@ -18,6 +18,71 @@ impl ParserEngine {
         imports
     }
 
+    /// Every file import and include in `source`, in source order.
+    pub fn file_edges(&mut self, source: &str) -> Vec<FileEdge> {
+        let Some(tree) = self.parse(source) else {
+            return Vec::new();
+        };
+        let mut edges = Vec::new();
+        self.collect_file_edges(tree.root_node(), source.as_bytes(), &mut edges);
+        edges
+    }
+
+    fn collect_file_edges(&self, node: Node, source: &[u8], edges: &mut Vec<FileEdge>) {
+        match node.kind() {
+            "incld" => {
+                if let Some(file) = node.child_by_field_name("file") {
+                    edges.push(FileEdge {
+                        path: self.node_text(file, source).trim_matches('"').to_string(),
+                        include: true,
+                        prefix: String::new(),
+                        elements: Vec::new(),
+                    });
+                }
+            }
+            "idecl" => {
+                let file = node.child_by_field_name("id").and_then(|name| {
+                    let mut cursor = name.walk();
+                    name.children(&mut cursor).find(|c| c.kind() == "file")
+                });
+                if let Some(file) = file {
+                    let prefix = node
+                        .child_by_field_name("prefix")
+                        .and_then(|prefix| prefix.child_by_field_name("id"))
+                        .map(|id| self.node_text(id, source))
+                        .unwrap_or_default();
+                    let mut elements = Vec::new();
+                    if let Some(selection) = node.child_by_field_name("selection") {
+                        let mut cursor = selection.walk();
+                        for element in selection.children_by_field_name("element", &mut cursor) {
+                            let Some(id) = element.child_by_field_name("id") else {
+                                continue;
+                            };
+                            elements.push(ImportedElement {
+                                name: self.node_text(id, source),
+                                name_range: self.node_range(id),
+                                alias: element.child_by_field_name("alias").map(|alias| {
+                                    (self.node_text(alias, source), self.node_range(alias))
+                                }),
+                            });
+                        }
+                    }
+                    edges.push(FileEdge {
+                        path: self.node_text(file, source).trim_matches('"').to_string(),
+                        include: false,
+                        prefix,
+                        elements,
+                    });
+                }
+            }
+            _ => {}
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            self.collect_file_edges(child, source, edges);
+        }
+    }
+
     /// Recursively collect import statements from the AST.
     pub(super) fn collect_imports(&self, node: Node, source: &[u8], imports: &mut Vec<ImportInfo>) {
         if node.kind() == "idecl"

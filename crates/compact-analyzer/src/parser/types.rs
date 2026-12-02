@@ -93,6 +93,30 @@ pub struct ImportInfo {
     pub elements: Vec<(String, Option<String>)>,
 }
 
+/// A file import or include, with the token ranges a rename edits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileEdge {
+    /// The quoted path, without its quotes.
+    pub path: String,
+    /// `include "path";`: every declaration of the file is visible, unprefixed.
+    pub include: bool,
+    /// The import prefix, or `""`.
+    pub prefix: String,
+    /// The selected elements; empty for a plain or prefixed import and for an include.
+    pub elements: Vec<ImportedElement>,
+}
+
+/// One element of a selective import: `name` or `name as alias`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportedElement {
+    /// The exported name.
+    pub name: String,
+    /// The range of the exported name token.
+    pub name_range: Range,
+    /// The local alias and the range of its token.
+    pub alias: Option<(String, Range)>,
+}
+
 /// A syntax error detected by tree-sitter parsing.
 #[derive(Debug, Clone)]
 pub struct SyntaxError {
