@@ -454,3 +454,187 @@ fn test_alias_rename_stays_in_its_file() {
     )]);
     assert_eq!(edits(&response), expected, "{response}");
 }
+
+const MODULE_LIB: &str =
+    "module Lib {\n    export circuit total(): Field {\n        return 1 as Field;\n    }\n}\n";
+
+#[test]
+fn test_export_rename_keeps_a_local_circuit_beside_an_aliased_import() {
+    // `total` in `f` calls the local circuit; only the import element names the export.
+    let main = "import { total as foreign } from \"./Lib\";\n\ncircuit total(): Field {\n    return 2 as Field;\n}\n\nexport circuit f(): Field {\n    return total() + foreign();\n}\n";
+    let mut ws = Workspace::new(&[("Lib.compact", MODULE_LIB), ("main.compact", main)]);
+    ws.open("Lib.compact");
+
+    let response = ws.rename("Lib.compact", nth(MODULE_LIB, "total", 0), "amount");
+    assert_eq!(
+        edits(&response),
+        BTreeMap::from([
+            ("Lib.compact".to_string(), vec![edit(1, 19, "amount")]),
+            ("main.compact".to_string(), vec![edit(0, 9, "amount")]),
+        ]),
+        "{response}"
+    );
+}
+
+#[test]
+fn test_rename_of_an_unexported_declaration_stays_in_its_file() {
+    let lib = "module Lib {\n    circuit total(): Field {\n        return 1 as Field;\n    }\n\n    export circuit other(): Field {\n        return total();\n    }\n}\n";
+    let main = "import \"./Lib\";\n\ncircuit total(): Field {\n    return 2 as Field;\n}\n\nexport circuit f(): Field {\n    return total();\n}\n";
+    let mut ws = Workspace::new(&[("Lib.compact", lib), ("main.compact", main)]);
+    ws.open("Lib.compact");
+
+    let response = ws.rename("Lib.compact", nth(lib, "total", 0), "amount");
+    assert_eq!(
+        edits(&response),
+        BTreeMap::from([(
+            "Lib.compact".to_string(),
+            vec![edit(1, 12, "amount"), edit(6, 15, "amount")]
+        )]),
+        "{response}"
+    );
+}
+
+#[test]
+fn test_rename_reaches_a_selective_import_with_a_prefix() {
+    let main = "import { total } from \"./Lib\" prefix P_;\n\nexport circuit f(): Field {\n    return P_total();\n}\n";
+    let expected = BTreeMap::from([
+        ("Lib.compact".to_string(), vec![edit(1, 19, "amount")]),
+        (
+            "main.compact".to_string(),
+            vec![edit(0, 9, "amount"), edit(3, 11, "P_amount")],
+        ),
+    ]);
+    let mut ws = Workspace::new(&[("Lib.compact", MODULE_LIB), ("main.compact", main)]);
+    ws.open("Lib.compact");
+    ws.open("main.compact");
+
+    let from_declaration = ws.rename("Lib.compact", nth(MODULE_LIB, "total", 0), "amount");
+    assert_eq!(edits(&from_declaration), expected, "{from_declaration}");
+    let from_use = ws.rename("main.compact", nth(main, "P_total", 0), "P_amount");
+    assert_eq!(edits(&from_use), expected, "{from_use}");
+}
+
+#[test]
+fn test_prefixed_alias_rename_edits_the_alias_and_its_uses() {
+    let main = "import { total as counter } from \"./Lib\" prefix P_;\n\nexport circuit f(): Field {\n    return P_counter();\n}\n";
+    let mut ws = Workspace::new(&[("Lib.compact", MODULE_LIB), ("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "P_counter", 0), "P_amount");
+    assert_eq!(
+        edits(&response),
+        BTreeMap::from([(
+            "main.compact".to_string(),
+            vec![edit(0, 18, "amount"), edit(3, 11, "P_amount")]
+        )]),
+        "{response}"
+    );
+}
+
+#[test]
+fn test_rename_from_the_exported_name_of_an_aliased_import() {
+    let main = "import { total as counter } from \"./Lib\";\n\nexport circuit f(): Field {\n    return counter();\n}\n";
+    let mut ws = Workspace::new(&[("Lib.compact", MODULE_LIB), ("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "total", 0), "amount");
+    assert_eq!(
+        edits(&response),
+        BTreeMap::from([
+            ("Lib.compact".to_string(), vec![edit(1, 19, "amount")]),
+            ("main.compact".to_string(), vec![edit(0, 9, "amount")]),
+        ]),
+        "{response}"
+    );
+}
+
+#[test]
+fn test_rename_and_references_follow_an_include() {
+    let lib = "circuit total(): Field {\n    return 1 as Field;\n}\n";
+    let main = "include \"./Lib\";\n\nexport circuit f(): Field {\n    return total();\n}\n";
+    let expected = BTreeMap::from([
+        ("Lib.compact".to_string(), vec![edit(0, 8, "amount")]),
+        ("main.compact".to_string(), vec![edit(3, 11, "amount")]),
+    ]);
+    let mut ws = Workspace::new(&[("Lib.compact", lib), ("main.compact", main)]);
+    ws.open("Lib.compact");
+    ws.open("main.compact");
+
+    let from_declaration = ws.rename("Lib.compact", (0, 8), "amount");
+    assert_eq!(edits(&from_declaration), expected, "{from_declaration}");
+    let from_use = ws.rename("main.compact", (3, 11), "amount");
+    assert_eq!(edits(&from_use), expected, "{from_use}");
+    let references = ws.references("Lib.compact", (0, 8));
+    assert_eq!(
+        locations(&references),
+        [at("Lib.compact", 0, 8), at("main.compact", 3, 11)],
+        "{references}"
+    );
+}
+
+#[test]
+fn test_cross_file_rename_uses_the_lines_of_a_lone_cr_importer() {
+    let main = "import \"./Lib\";\rexport circuit f(): Field { return total(); }\r";
+    let mut ws = Workspace::new(&[("Lib.compact", MODULE_LIB), ("main.compact", main)]);
+    ws.open("Lib.compact");
+
+    let response = ws.rename("Lib.compact", nth(MODULE_LIB, "total", 0), "amount");
+    assert_eq!(
+        edits(&response),
+        BTreeMap::from([
+            ("Lib.compact".to_string(), vec![edit(1, 19, "amount")]),
+            ("main.compact".to_string(), vec![edit(1, 35, "amount")]),
+        ]),
+        "{response}"
+    );
+}
+
+#[test]
+fn test_imported_enum_alias_rename_edits_its_member_bases() {
+    let lib = "module Lib {\n    export enum Color { red, blue }\n}\n";
+    let main = "import { Color as Hue } from \"./Lib\";\n\nexport circuit f(): Hue {\n    return Hue.red;\n}\n";
+    let mut ws = Workspace::new(&[("Lib.compact", lib), ("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "Hue", 0), "Tint");
+    assert_eq!(
+        edits(&response),
+        BTreeMap::from([(
+            "main.compact".to_string(),
+            vec![
+                edit(0, 18, "Tint"),
+                edit(2, 20, "Tint"),
+                edit(3, 11, "Tint")
+            ]
+        )]),
+        "{response}"
+    );
+}
+
+#[test]
+fn test_rename_rejects_an_invalid_name_after_the_prefix() {
+    let main =
+        "import \"./Lib\" prefix P_;\n\nexport circuit f(): Field {\n    return P_total();\n}\n";
+    let mut ws = Workspace::new(&[("Lib.compact", MODULE_LIB), ("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", nth(main, "P_total", 0), "P_2nd");
+    assert!(response.get("error").is_some(), "{response}");
+}
+
+#[test]
+fn test_field_rename_skips_a_lambda_parameter_after_its_lambda() {
+    let main = "struct A {\n    owner: Field;\n}\n\nstruct B {\n    owner: Field;\n}\n\nexport circuit f(x: A, ys: Vector<1, B>): Field {\n    const ignored = map((x: B): Field => x.owner, ys);\n    return x.owner;\n}\n";
+    let mut ws = Workspace::new(&[("main.compact", main)]);
+    ws.open("main.compact");
+
+    let response = ws.rename("main.compact", (1, 4), "member");
+    assert_eq!(
+        edits(&response),
+        BTreeMap::from([(
+            "main.compact".to_string(),
+            vec![edit(1, 4, "member"), edit(10, 13, "member")]
+        )]),
+        "{response}"
+    );
+}

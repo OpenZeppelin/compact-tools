@@ -289,8 +289,8 @@ proptest! {
         }
     }
 
-    /// Range formatting applies exactly the line edits that intersect the
-    /// selection, so text outside them is unchanged. A group that straddles
+    /// Range formatting applies exactly the merged edits that intersect the
+    /// selection, so text outside them is unchanged. An edit that straddles
     /// the selection is applied in full (pinned by
     /// `test_range_format_straddling_group_applies_in_full`).
     #[test]
@@ -303,13 +303,15 @@ proptest! {
         let (start, end) = if start <= end { (start, end) } else { (end, start) };
         let orig: Vec<&str> = original.split('\n').collect();
         let fmt: Vec<&str> = formatted.split('\n').collect();
-        let selected: Vec<LineEdit> = line_edits(&orig, &fmt)
+        let last = orig.len() as u32 - 1;
+        let selected: Vec<LineEdit> = whole_edits(&orig, &fmt, line_edits(&orig, &fmt))
             .into_iter()
             .filter(|edit| {
                 let (first, past) = (edit.start as u32, edit.end as u32);
-                // A pure insertion is anchored between lines.
+                // A pure insertion is anchored between lines; one after the
+                // last line belongs to a selection that reaches it.
                 if first == past {
-                    first >= start && first <= end
+                    (first >= start && first <= end) || (first > last && end >= last)
                 } else {
                     first <= end && past > start
                 }
@@ -331,6 +333,71 @@ proptest! {
     ) {
         let edits = range_format_edits(&original, &formatted, 0, u32::MAX);
         prop_assert_eq!(apply_text_edits(&original, &edits), formatted);
+    }
+
+    /// When the formatter changes only whitespace, as `format-compact` does,
+    /// any selection keeps the code: no token is lost or duplicated.
+    #[test]
+    fn prop_range_format_keeps_the_code(
+        tokens in prop::collection::vec("[ab{};]", 1..24),
+        original_breaks in prop::collection::vec(0usize..4, 24),
+        formatted_breaks in prop::collection::vec(0usize..4, 24),
+        start in 0u32..12,
+        end in 0u32..12,
+    ) {
+        const BREAKS: [&str; 4] = [" ", "\n", "\n\n", "\n\n\n"];
+        let layout = |breaks: &[usize]| -> String {
+            tokens
+                .iter()
+                .zip(breaks)
+                .map(|(token, &b)| format!("{token}{}", BREAKS[b]))
+                .collect()
+        };
+        let code = |text: &str| -> String { text.split_whitespace().collect() };
+        let (start, end) = if start <= end { (start, end) } else { (end, start) };
+        let original = layout(&original_breaks);
+        let formatted = layout(&formatted_breaks);
+
+        let edits = range_format_edits(&original, &formatted, start, end);
+        prop_assert_eq!(code(&apply_text_edits(&original, &edits)), code(&original));
+    }
+}
+
+/// A selection over blank lines above one-line circuits used to delete the
+/// blank lines in one hunk and insert a formatted circuit in another, so the
+/// circuit was declared twice.
+#[test]
+fn test_range_format_keeps_every_declaration() {
+    let circuit = |name: &str| {
+        format!("export circuit {name}(x: Field): Field {{ n.increment(1); return x; }}\n")
+    };
+    let original = format!(
+        "pragma language_version >= 0.16;\n\nimport CompactStandardLibrary;\n\n\n\n\nexport ledger n: Counter;\n\n\n\n\n\n{}",
+        ["a", "b", "c", "d", "e", "f"].map(circuit).concat()
+    );
+    let formatted_circuit = |name: &str| {
+        format!("export circuit {name}(x: Field): Field {{\n  n.increment(1);\n  return x;\n}}\n")
+    };
+    let formatted = format!(
+        "pragma language_version >= 0.16;\n\nimport CompactStandardLibrary;\n\nexport ledger n: Counter;\n\n{}",
+        ["a", "b", "c", "d", "e", "f"]
+            .map(formatted_circuit)
+            .join("\n")
+    );
+
+    for (start, end) in [(0, 9), (4, 12), (13, 13), (0, u32::MAX)] {
+        let edited = apply_text_edits(
+            &original,
+            &range_format_edits(&original, &formatted, start, end),
+        );
+        for name in ["a", "b", "c", "d", "e", "f"] {
+            assert_eq!(
+                edited.matches(&format!("circuit {name}(")).count(),
+                1,
+                "selection {start}-{end}:\n{edited}"
+            );
+        }
+        assert_eq!(edited.matches("ledger n").count(), 1, "{edited}");
     }
 }
 
@@ -362,11 +429,29 @@ fn test_range_format_straddling_group_applies_in_full() {
     assert_eq!(apply_text_edits("\n", &edits), " ");
 }
 
-/// Regression: a whole-document diff can be a pure insertion at the first
-/// line; a selection on that line keeps the insertion and drops the rest.
+/// A pure insertion at the first line is an edit of its own; a selection on
+/// that line keeps the insertion and drops the rest.
 #[test]
 fn test_range_format_pure_insertion_at_selection() {
+    let edits = range_format_edits("a\nb", "\na\nB", 0, 0);
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    assert_eq!(apply_text_edits("a\nb", &edits), "\na\nb");
+}
+
+/// Output that changes more than whitespace cannot be split safely, so its
+/// edits merge into one.
+#[test]
+fn test_range_format_applies_a_code_change_in_full() {
     let edits = range_format_edits("\n¡", "¢\0\n", 0, 0);
     assert_eq!(edits.len(), 1, "{edits:?}");
-    assert_eq!(apply_text_edits("\n¡", &edits), "¢\0\n\n¡");
+    assert_eq!(apply_text_edits("\n¡", &edits), "¢\0\n");
+}
+
+/// The newline the formatter adds at the end belongs to a selection that
+/// reaches the last line.
+#[test]
+fn test_range_format_adds_the_final_newline() {
+    let original = "circuit f(): [] {\n}";
+    let edits = range_format_edits(original, "circuit f(): [] {\n}\n", 1, 1);
+    assert_eq!(apply_text_edits(original, &edits), "circuit f(): [] {\n}\n");
 }

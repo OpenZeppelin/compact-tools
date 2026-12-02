@@ -80,29 +80,79 @@ impl ParserEngine {
             .any(|child| self.declares_ledger(child, source, name))
     }
 
-    /// Whether a parameter or local binding inside the circuit or constructor
-    /// enclosing `node` binds `name`.
+    /// Whether a parameter or local binding of `name` in the enclosing circuit
+    /// or constructor is in scope at `node`.
     pub(super) fn shadowed_locally(&self, node: Node, source: &[u8], name: &str) -> bool {
         let mut scope = node.parent();
         while let Some(current) = scope {
             if matches!(current.kind(), "cdefn" | "lconstructor") {
-                return self.binds_within(current, source, name);
+                let mut bindings = Vec::new();
+                self.bindings_in_scope(current, node.start_byte(), source, name, &mut bindings);
+                return !bindings.is_empty();
             }
             scope = current.parent();
         }
         false
     }
 
-    fn binds_within(&self, node: Node, source: &[u8], name: &str) -> bool {
-        if matches!(node.kind(), "parg" | "const_binding" | "cbinding" | "fun")
-            && let Some(pattern) = node.child_by_field_name("pattern")
-            && self.pattern_binds(pattern, source, name)
-        {
-            return true;
+    /// Whether `source` declares `name` as a circuit, witness, ledger field,
+    /// type, contract or module. An import alias is not a declaration.
+    pub fn declares(&mut self, source: &str, name: &str) -> bool {
+        let Some(tree) = self.parse(source) else {
+            return false;
+        };
+        let mut found = false;
+        self.walk_declarations(tree.root_node(), source.as_bytes(), &mut |declared, _| {
+            found |= declared == name;
+        });
+        found
+    }
+
+    /// Whether `source` exports `name`: its declaration carries `export`, or an
+    /// export list names it.
+    pub fn exports(&mut self, source: &str, name: &str) -> bool {
+        let Some(tree) = self.parse(source) else {
+            return false;
+        };
+        let bytes = source.as_bytes();
+        let mut found = false;
+        self.walk_declarations(tree.root_node(), bytes, &mut |declared, node| {
+            found |= declared == name && node.child_by_field_name("export").is_some();
+        });
+        found || self.export_list_names(tree.root_node(), bytes, name)
+    }
+
+    /// Call `visit` with the name and node of each declaration under `node`.
+    fn walk_declarations(&self, node: Node, source: &[u8], visit: &mut impl FnMut(&str, Node)) {
+        let field = match node.kind() {
+            "cdefn" | "wdecl" => Some("id"),
+            "struct" | "enumdef" | "mdefn" | "type_alias_declaration" | "ecdecl" | "ldecl" => {
+                Some("name")
+            }
+            _ => None,
+        };
+        if let Some(name) = field.and_then(|field| self.get_field_text(node, field, source)) {
+            visit(&name, node);
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            self.walk_declarations(child, source, visit);
+        }
+    }
+
+    fn export_list_names(&self, node: Node, source: &[u8], name: &str) -> bool {
+        if node.kind() == "xdecl" {
+            let mut cursor = node.walk();
+            if node
+                .children_by_field_name("id", &mut cursor)
+                .any(|id| self.node_text(id, source) == name)
+            {
+                return true;
+            }
         }
         let mut cursor = node.walk();
         node.children(&mut cursor)
-            .any(|child| self.binds_within(child, source, name))
+            .any(|child| self.export_list_names(child, source, name))
     }
 
     /// Whether `name` is declared as a type in this tree.

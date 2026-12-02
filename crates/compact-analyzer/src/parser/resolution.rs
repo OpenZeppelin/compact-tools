@@ -43,7 +43,7 @@ impl ParserEngine {
         while let Some(node) = scope {
             if matches!(node.kind(), "cdefn" | "lconstructor") {
                 let mut visible = Vec::new();
-                self.visible_bindings(node, at.start_byte(), source, variable_name, &mut visible);
+                self.bindings_in_scope(node, at.start_byte(), source, variable_name, &mut visible);
                 if let Some(binding) = visible.into_iter().max_by_key(|n| n.start_byte()) {
                     return self.binding_type(root, binding, source);
                 }
@@ -54,9 +54,10 @@ impl ParserEngine {
         self.find_ledger_type(root, source, variable_name)
     }
 
-    /// Bindings of `name` under `node` that start before `offset` and whose
-    /// enclosing block, if any, contains it.
-    fn visible_bindings<'a>(
+    /// Bindings of `name` under `node` that are in scope at byte `offset`: a
+    /// parameter inside its circuit, constructor or lambda, a `const` inside
+    /// its block after its start, and a `for` counter inside its loop.
+    pub(super) fn bindings_in_scope<'a>(
         &self,
         node: Node<'a>,
         offset: usize,
@@ -67,23 +68,49 @@ impl ParserEngine {
         if node.start_byte() >= offset {
             return;
         }
-        if matches!(node.kind(), "parg" | "const_binding" | "cbinding")
-            && let Some(pattern) = node.child_by_field_name("pattern")
-            && self.pattern_binds(pattern, source, name)
-        {
-            let mut block = node.parent();
-            while let Some(b) = block
-                && b.kind() != "block"
+        let contains = |scope: Option<Node>| scope.is_none_or(|s| s.byte_range().contains(&offset));
+        match node.kind() {
+            "parg" | "const_binding"
+                if node
+                    .child_by_field_name("pattern")
+                    .is_some_and(|pattern| self.pattern_binds(pattern, source, name)) =>
             {
-                block = b.parent();
+                let scope = if node.kind() == "parg" {
+                    node.parent()
+                } else {
+                    let mut block = node.parent();
+                    while let Some(b) = block
+                        && b.kind() != "block"
+                    {
+                        block = b.parent();
+                    }
+                    block
+                };
+                if contains(scope) {
+                    out.push(node);
+                }
             }
-            if block.is_none_or(|b| b.byte_range().contains(&offset)) {
-                out.push(node);
+            // A lambda parameter written without a type: `(x) => …`.
+            "fun" if contains(Some(node)) => {
+                let mut cursor = node.walk();
+                for pattern in node.children_by_field_name("pattern", &mut cursor) {
+                    if self.pattern_binds(pattern, source, name) {
+                        out.push(pattern);
+                    }
+                }
             }
+            "for_stmt" if contains(Some(node)) => {
+                if let Some(counter) = node.child_by_field_name("counter")
+                    && self.node_text(counter, source) == name
+                {
+                    out.push(counter);
+                }
+            }
+            _ => {}
         }
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
-            self.visible_bindings(child, offset, source, name, out);
+            self.bindings_in_scope(child, offset, source, name, out);
         }
     }
 

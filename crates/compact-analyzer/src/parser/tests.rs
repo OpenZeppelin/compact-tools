@@ -1734,6 +1734,37 @@ circuit local(count: Uint<64>): Uint<64> {
     assert_eq!(found, [(1, 7), (4, 4)]);
 }
 
+/// A local in a nested block shadows the ledger field only inside that block,
+/// and only after its declaration.
+#[test]
+fn test_find_references_ledger_respects_block_scope() {
+    let mut parser = ParserEngine::new();
+    let source = r#"
+export ledger count: Counter;
+
+export circuit f(): [] {
+    if (true) {
+        const count = 1;
+    }
+    count.increment(1);
+}
+
+export circuit g(): Uint<64> {
+    const old = count.read();
+    {
+        const count = 2;
+    }
+    return old;
+}
+"#;
+    let found: Vec<_> = parser
+        .find_references(source, "count")
+        .iter()
+        .map(|r| (r.range.start.line, r.range.start.character))
+        .collect();
+    assert_eq!(found, [(1, 14), (7, 4), (11, 16)]);
+}
+
 #[test]
 fn test_goto_definition_ledger() {
     let mut parser = ParserEngine::new();

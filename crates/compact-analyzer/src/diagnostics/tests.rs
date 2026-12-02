@@ -563,20 +563,20 @@ async fn recorded_pid(dir: &Path) -> u32 {
     panic!("the stub never recorded its pid");
 }
 
-/// Whether `pid` is gone or a zombie, polling for up to five seconds.
+/// Whether `pid` is gone or a zombie, polling for up to five seconds. `ps`
+/// works on Linux and macOS alike.
 async fn exits(pid: u32) -> bool {
     for _ in 0..250 {
-        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-            Err(_) => return true,
-            Ok(stat)
-                if stat
-                    .rsplit_once(") ")
-                    .is_some_and(|(_, rest)| rest.starts_with('Z')) =>
-            {
-                return true;
-            }
-            Ok(_) => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+        let stat = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .expect("run ps");
+        let stat = String::from_utf8_lossy(&stat.stdout);
+        let stat = stat.trim();
+        if stat.is_empty() || stat.starts_with('Z') {
+            return true;
         }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     false
 }
@@ -610,7 +610,8 @@ async fn test_a_compile_past_the_timeout_is_killed_and_yields_no_diagnostics() {
     let engine = DiagnosticEngine {
         compiler_path: Some(hanging_compiler(dir.path())),
         feature_flags: Vec::new(),
-        compile_timeout: std::time::Duration::from_millis(300),
+        // Long enough for the stub to record its pid on a loaded host.
+        compile_timeout: std::time::Duration::from_secs(2),
     };
     let source = dir.path().join("main.compact");
     std::fs::write(&source, "").expect("write source");
