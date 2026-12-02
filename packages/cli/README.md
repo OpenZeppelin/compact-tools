@@ -66,6 +66,7 @@ library); `compact-builder` additionally accepts dist-layout options:
 | `--no-mocks` | compiler | Skip the mock build below. |
 | `--clean-dist` | builder | `rm -rf dist` before building. |
 | `--copy <path>` | builder | Copy an extra file into `dist/` (repeatable; e.g. `package.json`, `../README.md`). |
+| `--skip-tsc` | builder | Skip the `tsc --project tsconfig.build.json` step, for packages that only ship `.compact` modules. |
 
 See [`@openzeppelin/compact-builder`](../builder) for the full
 documentation, programmatic API, and behavioural details.
