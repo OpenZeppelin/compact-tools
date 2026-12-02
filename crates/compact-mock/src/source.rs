@@ -1,8 +1,10 @@
 //! One Compact file, parsed with `compact-tree-sitter` into the declarations the
 //! generator reads.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use compact_tree_sitter::kinds::{self, field};
 use tree_sitter::{Node, Parser};
 
 use crate::params::{self, RawParam};
@@ -205,7 +207,8 @@ pub enum ParseFailure {
 
 /// Parses `text` read from `path`.
 /// # Errors
-/// Returns the first `ERROR` or `MISSING` node, or the first malformed parameter list.
+/// Returns the first `ERROR` or `MISSING` node outside a circuit or constructor body, or
+/// the first malformed parameter list.
 pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
     let mut parser = Parser::new();
     parser
@@ -213,8 +216,15 @@ pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
         .map_err(|_| ParseFailure::NoTree)?;
     let tree = parser.parse(text, None).ok_or(ParseFailure::NoTree)?;
     let root = tree.root_node();
-    if let Some(defect) = first_defect(root) {
-        return Err(position(text, defect.start_byte()));
+    // A defect reaching a comment whose closer the grammar skips is taken as its effect.
+    let defect = first_defect(root);
+    let failure = match (defect, kinds::first_unsupported_closer(text)) {
+        (Some(node), Some(closer)) if node.end_byte() <= closer.opener => Some(node.start_byte()),
+        (_, Some(closer)) => Some(closer.closer),
+        (defect, None) => defect.map(|node| node.start_byte()),
+    };
+    if let Some(offset) = failure {
+        return Err(position(text, offset));
     }
 
     let mut file = SourceFile {
@@ -230,16 +240,16 @@ pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
     let mut cursor = root.walk();
     for node in root.named_children(&mut cursor) {
         match node.kind() {
-            "pragma_declaration" if file.pragma.is_none() => {
+            kinds::PRAGMA if file.pragma.is_none() => {
                 file.pragma = Some(slice(node, text).to_owned());
             }
-            "constructor_declaration" => file.has_constructor = true,
-            "witness_declaration" => file.witnesses.push(field_text(node, "name", text)),
-            "import_declaration" => file.imports.push(import(node, text)),
-            "circuit_declaration" if has_token(node, "export") => {
-                file.exported_circuits.push(field_text(node, "name", text));
+            kinds::CONSTRUCTOR => file.has_constructor = true,
+            kinds::WITNESS => file.witnesses.push(name_text(node, text)),
+            kinds::IMPORT => file.imports.push(import(node, text)),
+            kinds::CIRCUIT if has_child(node, kinds::EXPORT) => {
+                file.exported_circuits.push(name_text(node, text));
             }
-            "module_declaration" => {
+            kinds::MODULE => {
                 file.module_count += 1;
                 if file.module.is_none() {
                     file.module = Some(module(node, text)?);
@@ -251,15 +261,25 @@ pub fn parse(path: &Path, text: &str) -> Result<SourceFile, ParseFailure> {
     Ok(file)
 }
 
-fn first_defect(node: Node<'_>) -> Option<Node<'_>> {
-    if node.is_error() || node.is_missing() {
-        return Some(node);
+/// The first `ERROR` or `MISSING` node outside circuit and constructor bodies. A body
+/// defect leaves every signature intact and is the compiler's to report. A cursor walk, so
+/// nesting depth costs no stack.
+fn first_defect(root: Node<'_>) -> Option<Node<'_>> {
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
+        if node.is_error() || node.is_missing() {
+            return Some(node);
+        }
+        if node.has_error() && node.kind() != kinds::BLOCK && cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return None;
+            }
+        }
     }
-    if !node.has_error() {
-        return None;
-    }
-    let mut cursor = node.walk();
-    node.children(&mut cursor).find_map(first_defect)
 }
 
 /// 1-based line and column (in characters) of a byte offset.
@@ -284,34 +304,41 @@ fn position_of(text: &str, offset: usize) -> Position {
     Position { line, column }
 }
 
-/// Where the `name` field of `node` starts.
+/// The node holding a declaration's name.
+fn name_node(node: Node<'_>) -> Option<Node<'_>> {
+    kinds::name_field(node.kind()).and_then(|field| node.child_by_field_name(field))
+}
+
+/// A declaration's name, or empty for a kind without one.
+fn name_text(node: Node<'_>, text: &str) -> String {
+    name_node(node)
+        .map(|name| slice(name, text).to_owned())
+        .unwrap_or_default()
+}
+
+/// Where a declaration's name starts.
 fn name_position(node: Node<'_>, text: &str) -> Position {
-    node.child_by_field_name("name")
-        .map_or_else(Position::default, |name| {
-            position_of(text, name.start_byte())
-        })
+    name_node(node).map_or_else(Position::default, |name| {
+        position_of(text, name.start_byte())
+    })
 }
 
 fn module(node: Node<'_>, text: &str) -> Result<Module, ParseFailure> {
     let mut module = Module {
-        name: field_text(node, "name", text),
+        name: name_text(node, text),
         at: name_position(node, text),
         generics: generic_parameters(node, text),
         imports: Vec::new(),
         items: Vec::new(),
     };
-    let Some(body) = node.child_by_field_name("body") else {
-        return Ok(module);
-    };
-    let mut cursor = body.walk();
-    for child in body.named_children(&mut cursor) {
+    let mut cursor = node.walk();
+    for child in node.children_by_field_name(field::MODULE_ELEMENT, &mut cursor) {
         match child.kind() {
-            "import_declaration" => module.imports.push(import(child, text)),
-            "export_declaration" => {
+            kinds::IMPORT => module.imports.push(import(child, text)),
+            kinds::EXPORT_LIST => {
                 let mut inner = child.walk();
                 let names = child
-                    .named_children(&mut inner)
-                    .filter(|name| name.kind() == "identifier")
+                    .children_by_field_name(field::ID, &mut inner)
                     .map(|name| Named {
                         name: slice(name, text).to_owned(),
                         at: position_of(text, name.start_byte()),
@@ -319,26 +346,25 @@ fn module(node: Node<'_>, text: &str) -> Result<Module, ParseFailure> {
                     .collect();
                 module.items.push(Item::ExportList(names));
             }
-            "circuit_declaration" => module.items.push(Item::Circuit(circuit(child, text)?)),
-            "witness_declaration" => module.items.push(Item::Witness(Witness {
-                name: field_text(child, "name", text),
-                exported: has_token(child, "export"),
+            kinds::CIRCUIT => module.items.push(Item::Circuit(circuit(child, text)?)),
+            kinds::WITNESS => module.items.push(Item::Witness(Witness {
+                name: name_text(child, text),
+                exported: has_child(child, kinds::EXPORT),
             })),
-            "ledger_declaration" => module.items.push(Item::Ledger(Ledger {
-                name: field_text(child, "name", text),
-                exported: has_token(child, "export"),
-                sealed: has_token(child, "sealed"),
-                ty: type_text(child.child_by_field_name("type"), text),
+            kinds::LEDGER => module.items.push(Item::Ledger(Ledger {
+                name: name_text(child, text),
+                exported: has_child(child, kinds::EXPORT),
+                sealed: has_child(child, kinds::SEALED),
+                ty: type_text(child.child_by_field_name(field::TYPE), text),
             })),
-            "struct_declaration" | "enum_declaration" | "type_declaration" => {
+            kinds::STRUCT | kinds::ENUM | kinds::TYPE_ALIAS => {
                 module.items.push(Item::Type(type_decl(child, text)));
             }
-            "contract_declaration" => module.items.push(Item::Contract(Contract {
-                name: field_text(child, "name", text),
-                exported: has_token(child, "export"),
-                circuits: child
-                    .child_by_field_name("body")
-                    .map(|body| contract_circuits(&blanked(body, text)))
+            kinds::CONTRACT => module.items.push(Item::Contract(Contract {
+                name: name_text(child, text),
+                exported: has_child(child, kinds::EXPORT),
+                circuits: delimited(child, "{", "}")
+                    .map(|body| contract_circuits(&blanked(child, body, text)))
                     .unwrap_or_default(),
             })),
             _ => {}
@@ -349,31 +375,34 @@ fn module(node: Node<'_>, text: &str) -> Result<Module, ParseFailure> {
 
 fn import(node: Node<'_>, text: &str) -> Import {
     let mut selection = Vec::new();
-    let mut generic_args = None;
-    let mut prefix = None;
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        match child.kind() {
-            "import_selection" => {
-                let mut inner = child.walk();
-                for element in child.named_children(&mut inner) {
-                    if element.kind() == "import_element" {
-                        selection.push(ImportElement {
-                            name: field_text(element, "name", text),
-                            alias: element
-                                .child_by_field_name("alias")
-                                .map(|alias| slice(alias, text).to_owned()),
-                        });
-                    }
-                }
-            }
-            "generic_arguments" => generic_args = Some(type_text(Some(child), text)),
-            "import_prefix" => prefix = Some(field_text(child, "prefix", text)),
-            _ => {}
+    if let Some(list) = node.child_by_field_name(field::SELECTION) {
+        let mut cursor = list.walk();
+        for element in list.children_by_field_name(field::ELEMENT, &mut cursor) {
+            selection.push(ImportElement {
+                name: element
+                    .child_by_field_name(field::ID)
+                    .map(|name| slice(name, text).to_owned())
+                    .unwrap_or_default(),
+                alias: element
+                    .child_by_field_name(field::ALIAS)
+                    .map(|alias| slice(alias, text).to_owned()),
+            });
         }
     }
-    let target = match node.child_by_field_name("name") {
-        Some(name) if name.kind() == "string" => {
+    let generic_args = node
+        .child_by_field_name(field::GENERIC_ARGS)
+        .map(|args| type_text(Some(args), text));
+    let prefix = node
+        .child_by_field_name(field::PREFIX)
+        .and_then(|prefix| prefix.child_by_field_name(field::ID))
+        .map(|name| slice(name, text).to_owned());
+
+    let quoted_path = |name: Node<'_>| {
+        name.named_child(0)
+            .is_some_and(|path| path.kind() == kinds::FILE)
+    };
+    let target = match node.child_by_field_name(field::ID) {
+        Some(name) if quoted_path(name) => {
             let quoted = slice(name, text);
             let unquoted = quoted.get(1..quoted.len() - 1).unwrap_or_default();
             ImportTarget::Path(unquoted.to_owned())
@@ -390,26 +419,26 @@ fn import(node: Node<'_>, text: &str) -> Import {
 }
 
 fn circuit(node: Node<'_>, text: &str) -> Result<Circuit, ParseFailure> {
-    let params = match node.child_by_field_name("parameters") {
-        Some(list) => params::split(&blanked(list, text))
-            .map_err(|at| position(text, list.start_byte() + at))?,
+    let params = match delimited(node, "(", ")") {
+        Some(list) => params::split(&blanked(node, list.clone(), text))
+            .map_err(|at| position(text, list.start + at))?,
         None => Vec::new(),
     };
     Ok(Circuit {
-        name: field_text(node, "name", text),
+        name: name_text(node, text),
         at: name_position(node, text),
-        exported: has_token(node, "export"),
-        pure: has_token(node, "pure"),
+        exported: has_child(node, kinds::EXPORT),
+        pure: has_child(node, kinds::PURE),
         generics: generic_parameters(node, text),
         params,
-        ret: type_text(node.child_by_field_name("type"), text),
+        ret: type_text(node.child_by_field_name(field::TYPE), text),
     })
 }
 
 /// The circuits a contract body declares: each identifier after a `circuit` word, with
 /// the parameter list that follows it.
 fn contract_circuits(body: &str) -> Vec<ContractCircuit> {
-    let ident = |ch: char| ch.is_ascii_alphanumeric() || ch == '_' || ch == '$';
+    let ident = params::is_identifier_continue;
     let mut found = Vec::new();
     let mut at = 0;
     while let Some(offset) = body[at..].find("circuit") {
@@ -453,20 +482,20 @@ fn closing_paren(text: &str) -> Option<usize> {
 
 fn type_decl(node: Node<'_>, text: &str) -> TypeDecl {
     let kind = match node.kind() {
-        "struct_declaration" => TypeKind::Struct,
-        "enum_declaration" => TypeKind::Enum,
+        kinds::STRUCT => TypeKind::Struct,
+        kinds::ENUM => TypeKind::Enum,
         _ => TypeKind::Alias {
-            rhs: type_text(node.child_by_field_name("value"), text),
-            nominal: has_token(node, "new"),
+            rhs: type_text(node.child_by_field_name(field::TYPE), text),
+            nominal: has_child(node, "new"),
         },
     };
-    let fields = match (&kind, node.child_by_field_name("body")) {
-        (TypeKind::Struct, Some(body)) => params::field_types(&blanked(body, text)),
+    let fields = match (&kind, delimited(node, "{", "}")) {
+        (TypeKind::Struct, Some(body)) => params::field_types(&blanked(node, body, text)),
         _ => Vec::new(),
     };
     TypeDecl {
-        name: field_text(node, "name", text),
-        exported: has_token(node, "export"),
+        name: name_text(node, text),
+        exported: has_child(node, kinds::EXPORT),
         kind,
         generics: generic_parameters(node, text),
         fields,
@@ -474,34 +503,40 @@ fn type_decl(node: Node<'_>, text: &str) -> TypeDecl {
 }
 
 fn generic_parameters(node: Node<'_>, text: &str) -> Vec<GenericParam> {
-    let mut cursor = node.walk();
-    let Some(list) = node
-        .named_children(&mut cursor)
-        .find(|child| child.kind() == "generic_parameters")
-    else {
+    let Some(list) = node.child_by_field_name(field::GENERIC_PARAMS) else {
         return Vec::new();
     };
-    let mut inner = list.walk();
-    list.named_children(&mut inner)
-        .filter(|param| param.kind() == "generic_parameter")
-        .map(|param| GenericParam {
-            name: field_text(param, "name", text),
-            numeric: has_token(param, "#"),
+    let mut cursor = list.walk();
+    list.children_by_field_name(field::GENERIC_PARAM, &mut cursor)
+        .map(|param| {
+            let mut inner = param.walk();
+            let name = param
+                .named_children(&mut inner)
+                .find(|child| child.kind() == kinds::TYPE_VARIABLE)
+                .map(|name| slice(name, text).to_owned())
+                .unwrap_or_default();
+            GenericParam {
+                name,
+                numeric: has_child(param, "#"),
+            }
         })
         .collect()
 }
 
-/// Whether `node` has the anonymous token `kind` as a direct child.
-fn has_token(node: Node<'_>, kind: &str) -> bool {
+/// Whether `node` has a direct child of `kind`, named (`export`) or anonymous (`new`).
+fn has_child(node: Node<'_>, kind: &str) -> bool {
     let mut cursor = node.walk();
-    node.children(&mut cursor)
-        .any(|child| !child.is_named() && child.kind() == kind)
+    node.children(&mut cursor).any(|child| child.kind() == kind)
 }
 
-fn field_text(node: Node<'_>, field: &str, text: &str) -> String {
-    node.child_by_field_name(field)
-        .map(|child| slice(child, text).to_owned())
-        .unwrap_or_default()
+/// The byte range from the first direct `open` token of `node` through the first
+/// `close` after it, both included.
+fn delimited(node: Node<'_>, open: &str, close: &str) -> Option<Range<usize>> {
+    let mut cursor = node.walk();
+    let mut children = node.children(&mut cursor).filter(|child| !child.is_named());
+    let start = children.find(|child| child.kind() == open)?.start_byte();
+    let end = children.find(|child| child.kind() == close)?.end_byte();
+    Some(start..end)
 }
 
 fn slice<'a>(node: Node<'_>, text: &'a str) -> &'a str {
@@ -510,34 +545,44 @@ fn slice<'a>(node: Node<'_>, text: &'a str) -> &'a str {
 
 /// The node's text with comments blanked and whitespace collapsed.
 fn type_text(node: Option<Node<'_>>, text: &str) -> String {
-    node.map(|node| params::collapse(&blanked(node, text)))
+    node.map(|node| params::collapse(&blanked(node, node.byte_range(), text)))
         .unwrap_or_default()
 }
 
-/// The node's text with every comment inside it replaced by spaces of the same length.
-fn blanked(node: Node<'_>, text: &str) -> String {
-    let start = node.start_byte();
-    let mut out = slice(node, text).to_owned();
+/// The text of `range`, a span inside `node`, with every comment in it replaced by
+/// spaces of the same length.
+fn blanked(node: Node<'_>, range: Range<usize>, text: &str) -> String {
+    let mut out = text[range.clone()].to_owned();
     let mut comments = Vec::new();
     collect_comments(node, &mut comments);
     for (from, to) in comments {
-        let range = (from - start)..(to - start);
-        let spaces = " ".repeat(out[range.clone()].len());
-        out.replace_range(range, &spaces);
+        if from < range.start || to > range.end {
+            continue;
+        }
+        let local = (from - range.start)..(to - range.start);
+        let spaces = " ".repeat(local.len());
+        out.replace_range(local, &spaces);
     }
     out
 }
 
+/// Every comment below `node`, by a cursor walk so nesting depth costs no stack.
 fn collect_comments(node: Node<'_>, out: &mut Vec<(usize, usize)>) {
     let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        if matches!(
-            child.kind(),
-            "line_comment" | "block_comment" | "doc_comment"
-        ) {
+    if !cursor.goto_first_child() {
+        return;
+    }
+    loop {
+        let child = cursor.node();
+        if child.kind() == kinds::COMMENT {
             out.push((child.start_byte(), child.end_byte()));
-        } else {
-            collect_comments(child, out);
+        } else if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() || cursor.node() == node {
+                return;
+            }
         }
     }
 }
@@ -628,9 +673,135 @@ mod tests {
     }
 
     #[test]
+    fn a_contract_circuit_keeps_its_unicode_name_and_parameters() {
+        let text = "module M {\n  export contract Bank {\n    circuit dépôt(größe: Uint<64>): [];\n    circuit नमस्ते(ชื่อ: Field): [];\n  }\n}\n";
+        let file = parse(Path::new("/m/M.compact"), text).expect("the module parses");
+
+        let Item::Contract(bank) = &file.module.expect("a module").items[0] else {
+            panic!("the contract is the first item");
+        };
+        assert_eq!(bank.circuits[0].name, "dépôt");
+        assert_eq!(bank.circuits[1].name, "नमस्ते");
+        assert_eq!(bank.circuits[1].params, Some(vec!["Field".to_owned()]));
+        assert_eq!(bank.circuits[0].params, Some(vec!["Uint<64>".to_owned()]));
+    }
+
+    #[test]
     fn a_syntax_error_reports_its_position() {
         let failure = parse(Path::new("/m/Bad.compact"), "module M {\n  circuit (\n}\n");
         assert!(matches!(failure, Err(ParseFailure::At { line: 2, .. })));
+    }
+
+    #[test]
+    fn a_cast_to_a_generic_alias_in_a_body_parses() {
+        let source = "module CastAlias {\n  export new type Amount<#n> = Uint<n>;\n\n  \
+                      export circuit widen(x: Uint<8>): Amount<64> {\n    \
+                      return x as Amount<64>;\n  }\n}\n";
+        let module = parse(Path::new("/m/CastAlias.compact"), source)
+            .expect("a body defect does not refuse the module")
+            .module
+            .expect("a module");
+        let Item::Circuit(widen) = &module.items[1] else {
+            panic!("the circuit follows the alias");
+        };
+        assert_eq!(widen.ret, "Amount<64>");
+    }
+
+    #[test]
+    fn a_defect_outside_a_body_still_refuses_the_file() {
+        let signature = parse(
+            Path::new("/m/Signature.compact"),
+            "module M {\n  export circuit f(x: ): [] { }\n}\n",
+        );
+        assert!(
+            matches!(signature, Err(ParseFailure::At { line: 2, .. })),
+            "{signature:?}"
+        );
+
+        let unclosed = parse(
+            Path::new("/m/Unclosed.compact"),
+            "module M {\n  export circuit f(): [] {\n    return;\n\n  export ledger x: Field;\n}\n",
+        );
+        assert!(
+            matches!(unclosed, Err(ParseFailure::At { .. })),
+            "{unclosed:?}"
+        );
+    }
+
+    #[test]
+    fn a_comment_overrunning_a_star_run_closer_reports_the_closer() {
+        let failure = parse(
+            Path::new("/m/Overrun.compact"),
+            "module M {\n  /** a **/\n  export ledger first: Field;\n  /* b */\n}\n",
+        );
+        assert_eq!(
+            failure.err(),
+            Some(ParseFailure::At {
+                line: 2,
+                column: 10
+            })
+        );
+
+        let top_level = parse(
+            Path::new("/m/Overrun.compact"),
+            "/** a **/\nexport ledger first: Field;\n/* b */\nexport ledger second: Field;\n",
+        );
+        assert_eq!(
+            top_level.err(),
+            Some(ParseFailure::At { line: 1, column: 8 })
+        );
+    }
+
+    #[test]
+    fn a_skipped_closer_with_no_later_closer_reports_the_closer() {
+        let failure = parse(
+            Path::new("/m/Unclosed.compact"),
+            "module M {\n  export circuit f(): [] {\n    /* note **/\n  }\n}\n",
+        );
+        assert_eq!(
+            failure.err(),
+            Some(ParseFailure::At {
+                line: 3,
+                column: 14
+            })
+        );
+    }
+
+    #[test]
+    fn a_closer_in_a_string_or_a_line_comment_is_not_an_overrun() {
+        let source = "module M {\n  // **/\n  export circuit f(): [] {\n    \
+                      assert(true, \"**/\");\n  }\n}\n";
+        assert!(parse(Path::new("/m/Quoted.compact"), source).is_ok());
+    }
+
+    #[test]
+    fn deep_nesting_is_walked_without_recursion() {
+        let depth = 2_000;
+        let vectors = format!("{}Field{}", "Vector<1, ".repeat(depth), ">".repeat(depth));
+        let clean = format!("module M {{\n  /** a ***/\n  export ledger a: {vectors};\n}}\n");
+        let broken = format!(
+            "module M {{\n  export ledger a: {}Field ;{};\n}}\n",
+            "Vector<1, ".repeat(depth),
+            ">".repeat(depth)
+        );
+
+        let (clean, broken) = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                (
+                    parse(Path::new("/m/Deep.compact"), &clean).map(|file| file.module_count),
+                    parse(Path::new("/m/Deep.compact"), &broken).map(|file| file.module_count),
+                )
+            })
+            .expect("the thread starts")
+            .join()
+            .expect("the walk fits a small stack");
+
+        assert_eq!(clean, Ok(1));
+        assert!(
+            matches!(broken, Err(ParseFailure::At { line: 2, .. })),
+            "{broken:?}"
+        );
     }
 
     #[test]
@@ -729,7 +900,7 @@ mod tests {
     fn a_struct_keeps_its_type_parameters_and_field_types_without_comments() {
         let module = parse(
             Path::new("/m/Box.compact"),
-            "module M {\n  struct Box<T> { a: T; /* b: Wrong; */ c: Maybe<Who>, }\n}\n",
+            "module M {\n  struct Box<T> { a: T; /* b: Wrong; */ c: Maybe<Who>; }\n}\n",
         )
         .expect("the module parses")
         .module

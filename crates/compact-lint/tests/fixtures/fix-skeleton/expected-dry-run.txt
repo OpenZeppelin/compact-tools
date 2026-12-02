@@ -109,7 +109,7 @@ Bare.compact:25:3 lint/missing-doc  FIXABLE  ━━━━━━━━━━━�
     24 │ 
   > 25 │   export pure circuit double(value: Uint<8>): Uint<16> {
        │   ^^^^^^^^^^^^^^^^^^^^^^^^^^
-    26 │     return value as Uint<16> * 2;
+    26 │     return (value * 2) as Uint<16>;
     27 │   }
 
   i Unsafe fix: Insert a doc skeleton for circuit `double`

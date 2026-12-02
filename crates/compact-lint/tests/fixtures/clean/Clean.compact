@@ -42,7 +42,7 @@ export module Clean {
    * @returns {Uint<16>} The doubled value.
    */
   export pure circuit double(value: Uint<8>): Uint<16> {
-    return value as Uint<16> * 2;
+    return (value * 2) as Uint<16>;
   }
 
   /**

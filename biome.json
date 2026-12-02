@@ -14,6 +14,8 @@
       "!**/tsconfig*.json",
       "!**/*.compact",
       "!crates/compact-tree-sitter/src/**/*",
+      "!crates/compact-tree-sitter/grammar.js",
+      "!crates/compact-tree-sitter/tree-sitter.json",
       "!**/artifacts/**/*",
       "!**/coverage/**/*",
       "!**/dist/**/*",

@@ -6,6 +6,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use compact_tree_sitter::kinds;
 use thiserror::Error;
 use tree_sitter::{Node, Parser};
 
@@ -84,6 +85,12 @@ pub enum Issue {
         end: Position,
         node_kind: String,
         missing: bool,
+    },
+    /// A block comment whose first `*/` the grammar skips, reported under `parse`.
+    CommentOverrun {
+        /// Position of the `*/` that ends the comment for compactc.
+        position: Position,
+        end: Position,
     },
     MissingDoc {
         position: Position,
@@ -178,6 +185,7 @@ impl Issue {
     pub const fn position(&self) -> Position {
         match self {
             Self::Parse { position, .. }
+            | Self::CommentOverrun { position, .. }
             | Self::MissingDoc { position, .. }
             | Self::MissingTag { position, .. }
             | Self::UnknownSection { position, .. }
@@ -195,7 +203,7 @@ impl Issue {
     #[must_use]
     pub const fn rule(&self) -> RuleId {
         match self {
-            Self::Parse { .. } => RuleId::PARSE,
+            Self::Parse { .. } | Self::CommentOverrun { .. } => RuleId::PARSE,
             Self::MissingDoc { .. } => RuleId::MISSING_DOC,
             Self::MissingTag { .. } => RuleId::MISSING_TAG,
             Self::UnknownSection { .. } => RuleId::UNKNOWN_SECTION,
@@ -223,6 +231,11 @@ impl Issue {
                 } else {
                     format!("parse error: unexpected {node_kind}")
                 }
+            }
+            Self::CommentOverrun { .. } => {
+                "parse error: the parser does not end a block comment at a `*/` after an even \
+                 run of `*`"
+                    .to_owned()
             }
             Self::MissingDoc { subject, .. } => format!("{subject} has no doc comment"),
             Self::MissingTag { subject, entry, .. } => match entry.heading {
@@ -280,6 +293,9 @@ impl Issue {
             Self::Parse { .. } => {
                 "Fix the syntax error; the doc rules are skipped for this file.".to_owned()
             }
+            Self::CommentOverrun { .. } => {
+                "Put a space before the `*/`; the doc rules are skipped for this file.".to_owned()
+            }
             Self::MissingDoc { .. } => {
                 "Add a doc comment above it, or run compact-lint fix.".to_owned()
             }
@@ -324,6 +340,7 @@ impl Issue {
     pub fn span(&self) -> Span {
         match self {
             Self::Parse { position, end, .. }
+            | Self::CommentOverrun { position, end }
             | Self::MissingDoc { position, end, .. }
             | Self::MissingTag { position, end, .. }
             | Self::MissingConstraints { position, end, .. }
@@ -399,8 +416,9 @@ impl Linter {
 
     /// Runs every rule over one file, in source order.
     ///
-    /// A tree holding an `ERROR` or `MISSING` node yields a single `parse` issue and no
-    /// doc issues, because declarations around the defect are not trustworthy.
+    /// An `ERROR` or `MISSING` node outside a body, or a comment that overran its closer,
+    /// yields a single `parse` issue and no doc issues, because declarations around the
+    /// defect are not trustworthy.
     /// # Errors
     /// Returns an error when tree-sitter produces no tree for `source`.
     pub fn issues(
@@ -415,7 +433,7 @@ impl Linter {
             .ok_or_else(|| LintError::NoTree(display.to_owned()))?;
         let root = tree.root_node();
 
-        if let Some(defect) = first_defect(root) {
+        if let Some(defect) = first_defect(root, source) {
             return Ok(if config.rules.get(RuleId::PARSE) == Level::Off {
                 Vec::new()
             } else {
@@ -450,7 +468,7 @@ impl Linter {
             .ok_or_else(|| LintError::NoTree(display.to_owned()))?;
         let root = tree.root_node();
 
-        if first_defect(root).is_some() {
+        if first_defect(root, source).is_some() {
             return Ok(Vec::new());
         }
 
@@ -470,7 +488,7 @@ impl Linter {
             .ok_or_else(|| LintError::NoTree(display.to_owned()))?;
         let root = tree.root_node();
 
-        if first_defect(root).is_some() {
+        if first_defect(root, source).is_some() {
             return Ok(None);
         }
         Ok(Some(
@@ -482,25 +500,58 @@ impl Linter {
     }
 }
 
-/// The first `ERROR` or `MISSING` node in document order.
-fn first_defect(node: Node<'_>) -> Option<Issue> {
-    if node.is_error() || node.is_missing() {
-        let start = node.start_position();
-        let end = node.end_position();
-        return Some(Issue::Parse {
-            position: Position::from_zero_based(start.row, start.column),
-            end: Position::from_zero_based(end.row, end.column),
-            node_kind: node.kind().to_owned(),
-            missing: node.is_missing(),
-        });
+/// The first syntax defect that ends before the first comment whose closer the grammar
+/// skips, else that comment. Recovery from such a comment can wrap the whole enclosing
+/// declaration in an `ERROR`, so a defect reaching the comment is taken as its effect.
+fn first_defect(root: Node<'_>, source: &str) -> Option<Issue> {
+    let syntax = first_syntax_defect(root);
+    match (syntax, kinds::first_unsupported_closer(source)) {
+        (Some(node), Some(closer)) if node.end_byte() <= closer.opener => Some(parse_issue(node)),
+        (_, Some(closer)) => Some(Issue::CommentOverrun {
+            position: position_of(source, closer.closer),
+            end: position_of(source, closer.closer + "*/".len()),
+        }),
+        (syntax, None) => syntax.map(parse_issue),
     }
+}
 
-    if !node.has_error() {
-        return None;
+/// The 1-based line and byte column of a byte offset.
+fn position_of(source: &str, offset: usize) -> Position {
+    let before = &source[..offset];
+    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+    Position::from_zero_based(before.matches('\n').count(), offset - line_start)
+}
+
+/// The first `ERROR` or `MISSING` node in document order outside circuit and
+/// constructor bodies. A body defect leaves every declaration intact and is the
+/// compiler's to report. A cursor walk, so nesting depth costs no stack.
+fn first_syntax_defect(root: Node<'_>) -> Option<Node<'_>> {
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
+        if node.is_error() || node.is_missing() {
+            return Some(node);
+        }
+        if node.has_error() && node.kind() != kinds::BLOCK && cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return None;
+            }
+        }
     }
+}
 
-    let mut cursor = node.walk();
-    node.children(&mut cursor).find_map(first_defect)
+fn parse_issue(node: Node<'_>) -> Issue {
+    let start = node.start_position();
+    let end = node.end_position();
+    Issue::Parse {
+        position: Position::from_zero_based(start.row, start.column),
+        end: Position::from_zero_based(end.row, end.column),
+        node_kind: node.kind().to_owned(),
+        missing: node.is_missing(),
+    }
 }
 
 fn check_declaration(declaration: &Declaration, config: &Config, issues: &mut Vec<Issue>) {
@@ -670,7 +721,7 @@ fn check_placeholders(
     let measured = takes_constraints(declaration)
         .then(|| attached.comment.first(&config.constraints.tag))
         .flatten()
-        .map(|occurrence| occurrence.line_offset);
+        .map(|occurrence| (occurrence.line_offset, occurrence.column_offset));
     let mut found = |position, holder| {
         issues.push(Issue::DocPlaceholder {
             position,
@@ -680,7 +731,7 @@ fn check_placeholders(
     };
 
     for occurrence in attached.comment.tags() {
-        if measured == Some(occurrence.line_offset) {
+        if measured == Some((occurrence.line_offset, occurrence.column_offset)) {
             continue;
         }
         let position = attached.tag_position(occurrence);
@@ -1167,6 +1218,124 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_overrunning_its_closer_is_a_parse_issue_at_the_closer() {
+        let source = "/** a **/\nledger first: Field;\n/* b */\nledger second: Field;\n";
+        let exported =
+            "/** a **/\nexport ledger first: Field;\n/* b */\nexport ledger second: Field;\n";
+        let expected = [
+            "1:8 parse Parse error: the parser does not end a block comment at a `*/` after an even run of `*`.",
+        ];
+
+        assert_eq!(reported(source, &Config::default()), expected);
+        assert_eq!(reported(exported, &Config::default()), expected);
+    }
+
+    #[test]
+    fn a_comment_overrunning_out_of_a_body_is_reported() {
+        let source =
+            "export circuit f(): [] {\n  /** a **/\n}\nexport circuit g(): [] {\n  /* b */\n}\n";
+
+        assert_eq!(
+            reported(source, &Config::default()),
+            [
+                "2:10 parse Parse error: the parser does not end a block comment at a `*/` after an even run of `*`."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_syntax_defect_before_an_overrun_is_reported_first() {
+        let source = "module M {\nexport circuit\n}\n/** a **/\nledger x: Field;\n/* b */\n";
+
+        let issues = reported(source, &Config::default());
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert!(issues[0].starts_with("2:"), "{issues:?}");
+    }
+
+    #[test]
+    fn a_skipped_closer_with_no_later_closer_is_reported_at_the_closer() {
+        let top = "/* section **/\nexport ledger a: Field;\n";
+        let body = "export circuit f(): [] {\n  /* note **/\n  return;\n}\n";
+
+        for (source, at) in [(top, "1:13"), (body, "2:12")] {
+            let issues = reported(source, &Config::default());
+            assert_eq!(issues.len(), 1, "{issues:?}");
+            assert!(
+                issues[0].starts_with(&format!("{at} parse Parse error: the parser does not")),
+                "{issues:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_closer_in_a_string_or_a_line_comment_is_not_an_overrun() {
+        let source = "// **/\ncircuit f(): [] {\n  assert(true, \"**/\");\n}\n";
+
+        assert_eq!(reported(source, &Config::default()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_unterminated_quote_in_a_body_is_a_parse_issue() {
+        // The grammar lexes nothing after the quote: the rest of the file is one `ERROR`.
+        let source = "circuit f(): [] {\n  \"\n}\n/** a **/\nexport ledger x: Field;\n/* b */\nexport ledger y: Field;\n";
+
+        assert_eq!(
+            reported(source, &Config::default()),
+            ["1:1 parse Parse error: unexpected ERROR."]
+        );
+    }
+
+    #[test]
+    fn a_declaration_after_an_unclosed_body_is_a_parse_issue() {
+        let config = Config::default();
+        let after_if =
+            "export circuit f(): [] {\n  if (true) {\n    return;\n}\nexport ledger g: Field;\n}\n";
+        let in_module = "module M {\n  export circuit f(): [] {\n    const x = (1\n  }\n  export ledger g: Field;\n}\n";
+
+        assert_eq!(
+            reported(after_if, &config),
+            ["1:8 parse Parse error: unexpected ERROR."]
+        );
+        assert_eq!(
+            reported(in_module, &config),
+            ["2:3 parse Parse error: unexpected ERROR."]
+        );
+    }
+
+    #[test]
+    fn deep_nesting_is_walked_without_recursion() {
+        let depth = 2_000;
+        let parens = format!("{}x{}", "(".repeat(depth), ")".repeat(depth));
+        let clean = format!("/** a ***/\ncircuit f(x: Field): Field {{ return {parens}; }}\n");
+        let vectors = format!("{}Field ;{}", "Vector<1, ".repeat(depth), ">".repeat(depth));
+        let broken = format!("ledger a: {vectors};\n");
+
+        let reports = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                let mut config = Config::default();
+                config.rules.missing_doc = Level::Off;
+                (reported(&clean, &config), reported(&broken, &config))
+            })
+            .expect("the thread starts")
+            .join()
+            .expect("the walk fits a small stack");
+
+        assert!(reports.0.is_empty(), "{:?}", reports.0);
+        assert_eq!(reports.1.len(), 1, "{:?}", reports.1);
+        assert!(reports.1[0].starts_with("1:"), "{:?}", reports.1);
+    }
+
+    #[test]
+    fn parse_set_to_off_leaves_an_overrun_silent() {
+        let source = "/** a **/\nledger first: Field;\n/* b */\n";
+        let mut config = Config::default();
+        config.rules.parse = Level::Off;
+
+        assert!(reported(source, &config).is_empty());
+    }
+
+    #[test]
     fn the_constraints_tag_is_configurable() {
         let source = "/**\n * @description Bumps.\n * @circuitInfo k=6, rows=28\n */\nexport circuit bump(): [] { }\n";
         let mut config = circuit_config();
@@ -1249,6 +1418,21 @@ mod tests {
             ["1:5 doc-placeholder Doc comment text still holds the placeholder `TODO`."]
         );
         assert!(reported(longer, &Config::default()).is_empty());
+    }
+
+    #[test]
+    fn a_placeholder_after_a_lone_carriage_return_on_the_constraints_row_is_reported() {
+        let source = "/**\n * @description Bumps.\n * @constraints k=10, rows=500\r * @dev TODO\n */\nexport circuit bump(): [] { }\n";
+
+        let placeholders: Vec<String> = reported(source, &Config::default())
+            .into_iter()
+            .filter(|issue| issue.contains("doc-placeholder"))
+            .collect();
+
+        assert_eq!(
+            placeholders,
+            ["3:35 doc-placeholder @dev value still holds the placeholder `TODO`."]
+        );
     }
 
     #[test]

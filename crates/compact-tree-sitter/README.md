@@ -1,91 +1,67 @@
 # compact-tree-sitter
 
-Declaration-level [tree-sitter](https://tree-sitter.github.io) grammar for the
-Compact smart-contract language (Midnight), tracking language version 0.26.
+Full [tree-sitter](https://tree-sitter.github.io) grammar for the Compact
+smart-contract language (Midnight), with Rust bindings. `compact-lint`,
+`compact-mock` and `compact-analyzer` parse through it.
 
-It exists to feed a doc-comment linter, so it resolves declarations precisely and
-leaves everything else opaque.
+## Provenance
 
-## What it covers
+- Vendored from [`tree-sitter-compact`](https://github.com/1NickPappas/compact-tree-sitter)
+  0.3.0, commit `db96bab42e122bd72d9294192d7026d96c37cfc8`, Apache-2.0.
+- `grammar.js`, `tree-sitter.json`, `queries/` and `src/` are upstream's, byte for byte.
+- `test/corpus/` is upstream's tree-sitter corpus.
+- Ours: `bindings/rust/`, `tests/`.
+- `test/fixtures/upstream/`: the Compact formatter's examples (see its `NOTICE`).
+- License and attribution: `LICENSE`, `NOTICE`.
 
-- Every top-level and module-level declaration is a named node, but the fields
-  differ per declaration. These carry a `name` field: `pragma_declaration`,
-  `import_declaration`, `module_declaration`, `struct_declaration`,
-  `enum_declaration`, `contract_declaration`, `type_declaration`,
-  `ledger_declaration`, `witness_declaration`, `circuit_declaration`.
-- The exceptions: `include_declaration` carries `path`,
-  `implements_declaration` carries `type`, `constructor_declaration` has no
-  identifier, and `export_declaration` holds its exported names as bare
-  `identifier` children with no field.
-- `module_declaration` recurses: a `module_body` holds the same declarations.
-- Comments are named nodes in `extras`: `line_comment`, `block_comment`,
-  `doc_comment`.
-- Types are structured enough to walk: `type_expression`, `generic_arguments`,
-  `generic_parameters`, `generic_parameter`.
-- All import forms: bare module, quoted path, generic arguments, `prefix`, and
-  the `{ a, b as c } from` selection.
+## Rust API
 
-## What is opaque
+- `LANGUAGE`, `NODE_TYPES`, `HIGHLIGHTS_QUERY`.
+- `kinds`: node-kind and field-name constants (`kinds::CIRCUIT` is `cdefn`),
+  plus `kinds::name_field(kind)`, the field holding a declaration's name.
+- `kinds::is_doc_comment_text`: the grammar has one `comment` node for every
+  comment. A doc comment is a `comment` whose text opens with `/**` and is
+  longer than `/**/`.
 
-- Circuit and constructor bodies: `block` is a brace-balanced token run. Strings
-  and comments are lexed first, so braces inside them do not count.
-- Struct, enum and external-contract bodies reuse the same `block`.
-- Parameter lists: `parameter_list` is a paren-balanced run, so destructuring
-  patterns parse without a pattern grammar.
-- Statements and expressions. There is no expression grammar and none is planned.
-- Version expressions: `version_constraint` is one token that runs to the `;`.
+Known upstream defects:
 
-Angle brackets are balanced only inside `generic_arguments`, where a `>` always
-closes a type-argument list. They are never balanced in opaque runs.
+- A block comment ends only at a `*/` preceded by an odd run of `*` after the
+  opener. Where the first `*/` follows an even run (`**/`, `/***/`, an odd-length
+  banner such as `/*****/`), the comment runs on to a later closer, swallowing the
+  code between, or is an `ERROR` without one. compactc ends it at the first `*/`.
+  `/** a ***/` and `/****/` parse.
+- A cast to a generic type, `x as Amount<64>`, parses as `(x as Amount) < 64`
+  and the `>` is an `ERROR`. compactc accepts it.
 
-## Modifiers
+## Regenerating
 
-`export`, `sealed`, `pure` and `new` stay anonymous keyword tokens directly under
-the declaration node. A consumer tests for them by walking children and comparing
-`node.kind()`:
-
-```rust
-let exported = {
-    let mut cursor = declaration.walk();
-    declaration
-        .children(&mut cursor)
-        .any(|child| child.kind() == "export")
-};
-```
-
-They are not fields, because a field would need a distinct name per modifier and
-the linter only ever asks whether one is present.
-
-## Comment disambiguation
-
-`doc_comment` matches `/** … */` and outranks `block_comment` by lexical
-precedence when both match the same span. `/**/` matches only `block_comment`,
-since the doc pattern needs at least one `*` after the opener.
-
-## Regenerating the parser
-
-`src/parser.c`, `src/grammar.json`, `src/node-types.json` and `src/tree_sitter/*`
-are generated and committed. After editing `grammar.js`:
+`src/` is generated and committed. Regenerate only with the CLI upstream used;
+other versions produce a different parser (0.25.8 turns a `/* … */` inside a
+body into `ERROR`).
 
 ```sh
-npx -y tree-sitter-cli@0.25.8 generate
+npx -y tree-sitter-cli@0.26.13 generate
 ```
 
 CI regenerates and fails on any diff under `crates/compact-tree-sitter/src`.
 
+## Supported versions
+
+| Grammar | Compact language | Compact toolchain |
+|---------|------------------|-------------------|
+| 0.2.x   | 0.23.0 – 0.28.0  | 0.31.1 – 0.36.1   |
+
 ## Tests
 
 ```sh
-# Grammar corpus, run from this directory.
-npx -y tree-sitter-cli@0.25.8 test
+# Upstream corpus, from this directory.
+npx -y tree-sitter-cli@0.26.13 test
 
-# Rust bindings plus the fixture corpora.
-cargo test --workspace
+# Bindings, kinds, doc comments, and the fixture corpora.
+cargo test -p compact-tree-sitter
 
 # Add an external tree of .compact files.
-COMPACT_CORPUS_DIR=/path/to/contracts cargo test --workspace -- --nocapture corpus
+COMPACT_CORPUS_DIR=/path/to/contracts cargo test -p compact-tree-sitter -- --nocapture corpus
 ```
 
 `tests/corpus.rs` asserts that no fixture produces an `ERROR` or `MISSING` node.
-`test/fixtures/upstream/` holds the Compact formatter's own examples; see the
-`NOTICE` beside them for provenance.

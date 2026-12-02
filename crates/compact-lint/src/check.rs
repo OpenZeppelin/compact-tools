@@ -74,12 +74,14 @@ pub fn run(options: &Options, cwd: &Path, timings: &mut Timings) -> Result<Outco
         parsing += started.elapsed();
         issue_count += issues.len();
 
-        for issue in issues {
+        for issue in &issues {
             let level = level_of(issue.rule(), &target.config, options.strict);
             let diagnostic = issue.diagnostic(path, level, &target.config);
 
             let started = Instant::now();
-            let preview = fix::edit_for(&issue, &target.config, newline).map(|edit| {
+            // An issue whose tag another edit writes previews that edit, as `fix` writes it.
+            let repaired = fix::supplier(issue, &issues, &target.config).unwrap_or(issue);
+            let preview = fix::edit_for(repaired, &target.config, newline).map(|edit| {
                 let after = apply(&text, std::slice::from_ref(&edit), newline);
                 FixPreview::between(fix::title(&edit, Badge::Fixable), &text, &after)
             });
@@ -145,7 +147,7 @@ fn skipped(no_format: bool) -> &'static str {
 }
 
 /// `--strict` promotes a placeholder to an error; a rule turned off stays off.
-fn level_of(rule: RuleId, config: &Config, strict: bool) -> Level {
+pub(crate) fn level_of(rule: RuleId, config: &Config, strict: bool) -> Level {
     let level = config.rules.get(rule);
     let placeholder = matches!(
         rule,

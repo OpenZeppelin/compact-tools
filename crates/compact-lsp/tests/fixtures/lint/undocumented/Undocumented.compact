@@ -1,0 +1,17 @@
+pragma language_version >= 0.23.0;
+
+/**
+ * @module LintUndocumented
+ * @description A module with one undocumented ledger.
+ */
+export module LintUndocumented {
+  /* Größe → 日本 */ export ledger lintTotal: Field;
+
+  /**
+   * @description Doubles a value.
+   * @return twice the value
+   */
+  export pure circuit lintDouble(value: Field): Field {
+    return value + value;
+  }
+}

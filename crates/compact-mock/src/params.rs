@@ -241,7 +241,8 @@ pub fn rewrite(text: &str, mut replace: impl FnMut(&str) -> Option<String>) -> S
     out
 }
 
-/// Whether `text` is one identifier, `[A-Za-z_$][A-Za-z0-9_$]*`.
+/// Whether `text` is one identifier: an ASCII letter, `_`, `$` or a non-ASCII character
+/// to start, then those or ASCII digits.
 #[must_use]
 pub fn is_identifier(text: &str) -> bool {
     let mut chars = text.chars();
@@ -258,17 +259,23 @@ pub fn is_name(text: &str) -> bool {
         && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
-const fn is_identifier_start(ch: char) -> bool {
-    ch.is_ascii_alphabetic() || ch == '_' || ch == '$'
+pub(crate) fn is_identifier_start(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || ch == '_' || ch == '$' || is_identifier_unicode(ch)
 }
 
-const fn is_identifier_continue(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
+pub(crate) fn is_identifier_continue(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$' || is_identifier_unicode(ch)
+}
+
+/// The text read here has parsed, with comments blanked and strings lexed apart, so a
+/// non-ASCII character outside whitespace can only sit in an identifier.
+fn is_identifier_unicode(ch: char) -> bool {
+    !ch.is_ascii() && !ch.is_whitespace()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{collapse, field_types, identifiers, is_name, rewrite, split};
+    use super::{collapse, field_types, identifiers, is_identifier, is_name, rewrite, split};
 
     fn shapes(list: &str) -> Vec<(Option<String>, String)> {
         split(list)
@@ -414,6 +421,18 @@ mod tests {
     #[test]
     fn a_dollar_sign_is_part_of_an_identifier() {
         assert_eq!(identifiers("A$b<C>").collect::<Vec<_>>(), vec!["A$b", "C"]);
+    }
+
+    #[test]
+    fn identifiers_take_the_unicode_letters_the_grammar_accepts() {
+        assert_eq!(
+            identifiers("Map<Coût, Größe\u{301}_1>").collect::<Vec<_>>(),
+            vec!["Map", "Coût", "Größe\u{301}_1"]
+        );
+        assert!(is_identifier("größe"));
+        assert!(is_identifier("नमस्ते"));
+        assert!(is_identifier("ชื่อ"));
+        assert!(!is_identifier("1größe"));
     }
 
     #[test]

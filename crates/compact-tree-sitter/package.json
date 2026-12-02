@@ -1,10 +1,17 @@
 {
   "name": "compact-tree-sitter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Declaration-level Compact grammar for tree-sitter",
-  "license": "MIT",
+  "description": "Compact grammar for tree-sitter, vendored from tree-sitter-compact",
+  "license": "Apache-2.0",
   "main": "grammar.js",
+  "compact": {
+    "language": ">=0.23.0 <=0.28.0",
+    "toolchain": ">=0.31.1 <=0.36.1"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "0.26.13"
+  },
   "tree-sitter": [
     {
       "scope": "source.compact",

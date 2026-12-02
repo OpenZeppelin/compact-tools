@@ -85,10 +85,7 @@ fn walk(
         }
 
         let path = entry.path();
-        if path
-            .extension()
-            .is_none_or(|extension| extension != COMPACT_EXTENSION)
-        {
+        if !is_compact(path) {
             continue;
         }
 
@@ -105,6 +102,19 @@ fn walk(
 
 fn is_skipped_dir(name: &std::ffi::OsStr) -> bool {
     SKIPPED_DIRS.iter().any(|skipped| name == *skipped)
+}
+
+/// Whether the file has the `.compact` extension the walk collects.
+pub(crate) fn is_compact(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension == COMPACT_EXTENSION)
+}
+
+/// Whether a walk from the base would skip a directory on the way to `relative`.
+pub(crate) fn under_skipped_dir(relative: &Path) -> bool {
+    relative
+        .parent()
+        .is_some_and(|directories| directories.iter().any(is_skipped_dir))
 }
 
 fn sorted(mut files: Vec<PathBuf>) -> Vec<PathBuf> {

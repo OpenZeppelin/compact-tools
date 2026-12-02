@@ -2,6 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use globset::GlobSet;
 use thiserror::Error;
 
 use crate::config::{Config, ConfigError, discover as discover_config};
@@ -83,28 +84,98 @@ pub fn resolve(
 /// The default include minus what `compact-mock` writes or includes: fragments and every
 /// file under `<test_dir>/artifacts` (`[mock].test_dir`, default `{dir}/test`).
 fn without_generated(files: Vec<PathBuf>, base: &Path, config: Option<&Path>) -> Vec<PathBuf> {
+    let tail = artifacts_tail(config);
+    files
+        .into_iter()
+        .filter(|file| !is_generated(file, base, &tail))
+        .collect()
+}
+
+/// The `<test_dir>/artifacts` segments `compact-mock` writes under.
+fn artifacts_tail(config: Option<&Path>) -> Vec<String> {
     let mut tail = config
         .and_then(compact_mock::config::mock_test_tail)
         .unwrap_or_else(|| vec!["test".to_owned()]);
     tail.push("artifacts".to_owned());
-    files
-        .into_iter()
-        .filter(|file| {
-            let fragment = file
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().ends_with(".fragment.compact"));
-            let segments: Vec<String> = file
-                .strip_prefix(base)
-                .unwrap_or(file)
-                .iter()
-                .map(|segment| segment.to_string_lossy().into_owned())
-                .collect();
-            !fragment
-                && !segments
-                    .windows(tail.len())
-                    .any(|window| window == tail.as_slice())
+    tail
+}
+
+/// Whether `file` is a fragment or sits under the `tail` segments below `base`.
+fn is_generated(file: &Path, base: &Path, tail: &[String]) -> bool {
+    let fragment = file
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().ends_with(".fragment.compact"));
+    let segments: Vec<String> = file
+        .strip_prefix(base)
+        .unwrap_or(file)
+        .iter()
+        .map(|segment| segment.to_string_lossy().into_owned())
+        .collect();
+    fragment || segments.windows(tail.len()).any(|window| window == tail)
+}
+
+/// The files a found config's own walk selects, compiled once so each file is one match.
+#[derive(Clone, Debug)]
+pub(crate) struct Selection {
+    base: PathBuf,
+    include: GlobSet,
+    exclude: GlobSet,
+    /// The artifacts tail, `None` when a custom `include` turns the generated filter off.
+    generated: Option<Vec<String>>,
+}
+
+impl Selection {
+    /// The selection of the config at `config_path`, anchored at its directory the way a
+    /// run that found it by walking upward is. A relative path is taken from the working
+    /// directory.
+    pub(crate) fn new(config: &Config, config_path: &Path) -> Result<Self, ConfigError> {
+        let config_path = normalize(&absolute(config_path));
+        let base = config_path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let generated = (config.include == Config::default().include)
+            .then(|| artifacts_tail(Some(&config_path)));
+        Ok(Self {
+            include: config.include_set(&config_path)?,
+            exclude: config.exclude_set(&config_path)?,
+            base,
+            generated,
         })
-        .collect()
+    }
+
+    /// Whether `check` with no path arguments would lint `file`. A relative `file` is
+    /// taken from the working directory.
+    pub(crate) fn selects(&self, file: &Path) -> bool {
+        let file = normalize(&absolute(file));
+        let Ok(relative) = file.strip_prefix(&self.base) else {
+            return false;
+        };
+        discover::is_compact(&file)
+            && !discover::under_skipped_dir(relative)
+            && self.include.is_match(relative)
+            && !self.exclude.is_match(relative)
+            && !self
+                .generated
+                .as_ref()
+                .is_some_and(|tail| is_generated(&file, &self.base, tail))
+            && !through_symlink(&self.base, relative)
+    }
+}
+
+/// Whether a component of `relative` below `base` is a symlink, which the walk does not
+/// follow. A path that does not exist yet passes.
+fn through_symlink(base: &Path, relative: &Path) -> bool {
+    let mut path = base.to_owned();
+    relative.iter().any(|component| {
+        path.push(component);
+        std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+    })
+}
+
+/// `path` joined to the working directory when relative; as is when that is unknown.
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// Discovery matches the exclude globs against paths relative to the config's

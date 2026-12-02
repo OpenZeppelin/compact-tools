@@ -1,0 +1,10 @@
+// Version-gated fixture: a `pure` circuit in a contract type compiles on
+// language 0.26.x and 0.27.x and is rejected from language 0.28.0.
+import CompactStandardLibrary;
+
+contract PureView {
+  pure circuit peek(x: Field): Field;
+}
+
+export circuit unused(): [] {
+}

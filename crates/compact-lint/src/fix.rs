@@ -100,31 +100,26 @@ pub fn run(options: &Options, cwd: &Path, timings: &mut Timings) -> Result<Outco
         issue_count += issues.len();
 
         let started = Instant::now();
-        // An edit that leaves the text as it was repairs nothing, so it is not reported.
-        let repairs: Vec<(&Issue, Edit, String)> = issues
-            .iter()
-            .filter(|issue| !supplied_elsewhere(issue, &issues, &target.config))
-            .filter_map(|issue| edit_for(issue, &target.config, newline).map(|edit| (issue, edit)))
-            .filter_map(|(issue, edit)| {
-                let after = apply(&source, std::slice::from_ref(&edit), newline);
-                (after != source).then_some((issue, edit, after))
-            })
-            .collect();
+        let repairs = repairs(&issues, &source, &target.config, newline);
 
         if repairs.is_empty() {
             editing += started.elapsed();
             continue;
         }
 
-        for (issue, edit, after) in &repairs {
-            diagnostics.push(diagnostic(path, issue, edit, &source, after, badge));
+        for repair in &repairs {
+            diagnostics.push(diagnostic(
+                path,
+                repair.issue,
+                &repair.edit,
+                &source,
+                &repair.after,
+                badge,
+            ));
         }
 
-        let edits: Vec<Edit> = repairs.into_iter().map(|(_, edit, _)| edit).collect();
-        let fixed = apply(&source, &edits, newline);
-        if changes_declarations(&mut linter, path, &source, &fixed)? {
-            return Err(FixError::Unsafe { path: path.clone() });
-        }
+        let edits: Vec<Edit> = repairs.into_iter().map(|repair| repair.edit).collect();
+        let fixed = rewrite(&mut linter, path, &source, &edits, newline)?;
         editing += started.elapsed();
 
         let started = Instant::now();
@@ -152,6 +147,52 @@ pub fn run(options: &Options, cwd: &Path, timings: &mut Timings) -> Result<Outco
         checked: target.files.len(),
         changed,
     })
+}
+
+/// One edit `fix` writes, beside the issue it repairs and the text it yields alone.
+pub(crate) struct Repair<'a> {
+    pub issue: &'a Issue,
+    pub edit: Edit,
+    pub after: String,
+}
+
+/// The edits `fix` writes for one file's issues, in issue order.
+///
+/// An edit another one already supplies is dropped, and so is one that leaves the text as
+/// it was, because it repairs nothing.
+pub(crate) fn repairs<'a>(
+    issues: &'a [Issue],
+    source: &str,
+    config: &Config,
+    newline: &str,
+) -> Vec<Repair<'a>> {
+    issues
+        .iter()
+        .filter(|issue| supplier(issue, issues, config).is_none())
+        .filter_map(|issue| edit_for(issue, config, newline).map(|edit| (issue, edit)))
+        .filter_map(|(issue, edit)| {
+            let after = apply(source, std::slice::from_ref(&edit), newline);
+            (after != source).then_some(Repair { issue, edit, after })
+        })
+        .collect()
+}
+
+/// `source` with every edit applied, refused when the result parses into other
+/// declarations.
+pub(crate) fn rewrite(
+    linter: &mut Linter,
+    path: &Path,
+    source: &str,
+    edits: &[Edit],
+    newline: &str,
+) -> Result<String, FixError> {
+    let fixed = apply(source, edits, newline);
+    if changes_declarations(linter, path, source, &fixed)? {
+        return Err(FixError::Unsafe {
+            path: path.to_owned(),
+        });
+    }
+    Ok(fixed)
 }
 
 /// The `i` line above a fix diff: what it does, and whether it is already done.
@@ -196,15 +237,17 @@ fn changes_declarations(
     Ok(linter.outline(path, before)? != linter.outline(path, after)?)
 }
 
-/// Whether another edit already writes the tag this `missing-tag` or
+/// The issue whose edit already writes the tag this `missing-tag` or
 /// `missing-constraints` issue would insert: a rename to it, the constraints line, or,
 /// for a circuit with no doc comment, the skeleton carrying that line.
 ///
-/// Inserting it as well would leave the comment carrying the tag twice. A headed entry
-/// is exempt: a rename writes a bare tag, which is not the section that is missing.
-fn supplied_elsewhere(issue: &Issue, issues: &[Issue], config: &Config) -> bool {
+/// Inserting it as well would leave the comment carrying the tag twice, so `fix` drops
+/// the issue and a per-finding fix offers the supplier's edit. A headed entry is exempt:
+/// a rename writes a bare tag, which is not the section that is missing.
+#[must_use]
+pub fn supplier<'a>(issue: &Issue, issues: &'a [Issue], config: &Config) -> Option<&'a Issue> {
     if let Issue::UndocumentedConstraints { offset, .. } = issue {
-        return issues.iter().any(|other| {
+        return issues.iter().find(|other| {
             matches!(
                 other,
                 Issue::MissingDoc { offset: skeleton, constraints: true, .. } if skeleton == offset
@@ -215,10 +258,10 @@ fn supplied_elsewhere(issue: &Issue, issues: &[Issue], config: &Config) -> bool 
     let (tag, doc, inserts_tag) = match issue {
         Issue::MissingTag { entry, doc, .. } if entry.heading.is_none() => (&entry.tag, doc, true),
         Issue::MissingConstraints { tag, doc, .. } => (tag, doc, false),
-        _ => return false,
+        _ => return None,
     };
 
-    issues.iter().any(|other| match other {
+    issues.iter().find(|other| match other {
         Issue::ForbiddenTag {
             tag: forbidden,
             doc: other_doc,
@@ -353,6 +396,7 @@ pub fn edit_for(issue: &Issue, config: &Config, newline: &str) -> Option<Edit> {
         )),
 
         Issue::Parse { .. }
+        | Issue::CommentOverrun { .. }
         | Issue::UnknownSection { .. }
         | Issue::DocPlaceholder { .. }
         | Issue::ConstraintsFormat { .. }
@@ -462,7 +506,7 @@ fn doc_comment(body: &[String], indent: usize, newline: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{changes_declarations, skeleton, supplied_elsewhere};
+    use super::{changes_declarations, skeleton, supplier};
     use crate::config::Config;
     use crate::doc::{Tag, TagSpec};
     use crate::model::DeclKind;
@@ -478,7 +522,7 @@ mod tests {
 
         issues
             .iter()
-            .filter(|issue| !supplied_elsewhere(issue, &issues, config))
+            .filter(|issue| supplier(issue, &issues, config).is_none())
             .map(Issue::message)
             .collect()
     }

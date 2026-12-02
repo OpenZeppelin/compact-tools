@@ -1,0 +1,24 @@
+[lint]
+exclude = ["excluded/**"]
+
+[lint.rules]
+missing-doc = "error"
+
+[lint.fix]
+placeholder = "FILL-IN"
+
+[lint.tags]
+forbid = ["@return"]
+rename = { "@return" = "@returns" }
+
+[lint.kinds.module]
+tags = ["@module", "@description"]
+
+[lint.kinds.circuit]
+tags = ["@description"]
+
+[lint.kinds.ledger]
+tags = ["@description"]
+
+[lint.kinds.constructor]
+docs = "none"
