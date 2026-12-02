@@ -258,7 +258,7 @@ Fixture layout: [`tests/fixtures/README.md`](tests/fixtures/README.md).
   Further overloads, such as `ecMul` on other curves or `neg` and `inv` per field type, are
   named only in the entry's doc text.
 - The parser counts lines at `\n` only. Rename, prepare-rename and Find References refuse
-  a document with a lone `\r` line ending.
+  a document with a lone `\r` line ending, and range formatting returns no edits for it.
 - A file whose syntax tree is deeper than 200 nodes gets no parser features: no symbols,
   completion, hover, semantic tokens or `compact-syntax` errors. That takes 49 nested
   parentheses, or a chain of 193 `+` or `.field` links. `compactc` diagnostics and lint

@@ -340,3 +340,40 @@ async fn test_range_formatting_touches_only_selection() {
 
     client.shutdown();
 }
+
+/// LSP lines break at a lone `\r`, so the whole-document edit of a CR-only
+/// file must end on its last `\r` line, not past the first one.
+#[tokio::test]
+async fn test_whole_document_formatting_replaces_a_lone_cr_document() {
+    if !require_formatter() {
+        return;
+    }
+    let temp = tempfile::tempdir().expect("tempdir");
+    let source = "export circuit a():Uint<8>{return 1;}\rexport circuit b():Uint<8>{return 2;}\rexport circuit c():Uint<8>{return 3;}";
+    let path = temp.path().join("cr.compact");
+    std::fs::write(&path, source).expect("write fixture");
+    let mut client = start_client(temp.path());
+    let uri = format!("file://{}", path.display());
+    open_and_wait(&mut client, &uri, source);
+
+    let response = client.request(
+        "textDocument/formatting",
+        json!({
+            "textDocument": { "uri": uri },
+            "options": { "tabSize": 2, "insertSpaces": true }
+        }),
+    );
+    let edits = response
+        .pointer("/result")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(edits.len(), 1, "{response}");
+    assert_eq!(
+        edits[0].pointer("/range/end"),
+        Some(&json!({ "line": 2, "character": 37 })),
+        "{response}"
+    );
+
+    client.shutdown();
+}
