@@ -80,29 +80,19 @@ impl ParserEngine {
             .any(|child| self.declares_ledger(child, source, name))
     }
 
-    /// Whether a parameter or local binding inside the circuit or constructor
-    /// enclosing `node` binds `name`.
+    /// Whether a parameter or local binding of `name` in the enclosing circuit
+    /// or constructor is in scope at `node`.
     pub(super) fn shadowed_locally(&self, node: Node, source: &[u8], name: &str) -> bool {
         let mut scope = node.parent();
         while let Some(current) = scope {
             if matches!(current.kind(), "cdefn" | "lconstructor") {
-                return self.binds_within(current, source, name);
+                let mut bindings = Vec::new();
+                self.bindings_in_scope(current, node.start_byte(), source, name, &mut bindings);
+                return !bindings.is_empty();
             }
             scope = current.parent();
         }
         false
-    }
-
-    fn binds_within(&self, node: Node, source: &[u8], name: &str) -> bool {
-        if matches!(node.kind(), "parg" | "const_binding" | "cbinding" | "fun")
-            && let Some(pattern) = node.child_by_field_name("pattern")
-            && self.pattern_binds(pattern, source, name)
-        {
-            return true;
-        }
-        let mut cursor = node.walk();
-        node.children(&mut cursor)
-            .any(|child| self.binds_within(child, source, name))
     }
 
     /// Whether `name` is declared as a type in this tree.
