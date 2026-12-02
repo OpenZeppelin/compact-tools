@@ -110,15 +110,58 @@ pub(super) fn line_edits(original: &[&str], formatted: &[&str]) -> Vec<LineEdit>
     }
     edits
 }
+/// `edits` merged, in order, until each merged edit keeps the non-whitespace
+/// text of the lines it replaces. A line diff can pair a declaration's original
+/// line with formatted text in a neighbouring hunk, so one hunk applied alone
+/// can lose or duplicate code; a merged edit cannot. When the formatter changes
+/// more than whitespace, the edits after the last match merge into one.
+pub(super) fn whole_edits(orig: &[&str], fmt: &[&str], edits: Vec<LineEdit>) -> Vec<LineEdit> {
+    let squeeze = |lines: &[&str]| -> String {
+        lines
+            .iter()
+            .flat_map(|line| line.chars())
+            .filter(|ch| !ch.is_whitespace())
+            .collect()
+    };
+    let merge = |start: usize, end: usize, fmt_start: usize, fmt_end: usize| LineEdit {
+        start,
+        end,
+        replacement: fmt[fmt_start..fmt_end]
+            .iter()
+            .map(|line| line.to_string())
+            .collect(),
+    };
+    let mut merged = Vec::new();
+    // Outside the edits, `orig[i] == fmt[i + shift]`.
+    let mut shift = 0isize;
+    let mut open: Option<(usize, usize)> = None;
+    let mut last = (0, 0);
+    for edit in edits {
+        let fmt_start = edit.start.saturating_add_signed(shift);
+        let fmt_end = fmt_start + edit.replacement.len();
+        shift += edit.replacement.len() as isize - (edit.end - edit.start) as isize;
+        let (start, group_fmt_start) = *open.get_or_insert((edit.start, fmt_start));
+        last = (edit.end, fmt_end);
+        if squeeze(&orig[start..edit.end]) == squeeze(&fmt[group_fmt_start..fmt_end]) {
+            merged.push(merge(start, edit.end, group_fmt_start, fmt_end));
+            open = None;
+        }
+    }
+    if let Some((start, fmt_start)) = open {
+        merged.push(merge(start, last.0, fmt_start, last.1));
+    }
+    merged
+}
+
 /// Whole-file formatting edits filtered to those intersecting the selected
 /// inclusive line range `[sel_start, sel_end]`. Newlines are re-added because
 /// each [`TextEdit`] spans whole lines (start/end at column 0), except an edit
 /// reaching the last line: it ends at the document's end, which has no
 /// newline after it.
 ///
-/// A diff group that straddles the selection boundary is kept in full (the
-/// line mapping inside a group is ambiguous), so a neighbouring unselected
-/// line sharing that group can also change.
+/// Each edit keeps the code of the lines it replaces (see [`whole_edits`]). An
+/// edit that straddles the selection boundary is kept in full, so a
+/// neighbouring unselected line sharing that edit can also change.
 pub(super) fn range_format_edits(
     original: &str,
     formatted: &str,
@@ -134,11 +177,13 @@ pub(super) fn range_format_edits(
     let last = orig.len() - 1;
 
     let mut edits = Vec::new();
-    for edit in line_edits(&orig, &fmt) {
+    for edit in whole_edits(&orig, &fmt, line_edits(&orig, &fmt)) {
         let overlaps = if edit.start == edit.end {
             // Pure insertion anchored between lines: include it when the
-            // anchor line is within the selection.
-            edit.start as u32 >= sel_start && edit.start as u32 <= sel_end
+            // anchor line is within the selection, or it follows the last
+            // line and the selection reaches it.
+            (edit.start as u32 >= sel_start && edit.start as u32 <= sel_end)
+                || (edit.start > last && sel_end as usize >= last)
         } else {
             edit.start as u32 <= sel_end && (edit.end as u32 - 1) >= sel_start
         };
