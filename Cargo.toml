@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# Planned crates: a README only until their phase adds the manifest.
+exclude = [
+    "crates/compact-deploy",
+    "crates/compact-engine",
+    "crates/compact-sim",
+    "crates/compact-test",
+    "crates/compact-wallet",
+]
 
 [workspace.package]
 edition = "2024"
