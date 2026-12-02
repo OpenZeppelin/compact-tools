@@ -216,3 +216,61 @@ fn test_line_lookup_breaks_at_lone_carriage_returns() {
         Some("y".to_string())
     );
 }
+
+#[test]
+fn test_parser_position_to_lsp_moves_past_lone_carriage_returns() {
+    let content = "a\rb😀c\r\nd\ne";
+    // Parser line 0 is `a\rb😀c\r`; its `c` is at UTF-16 column 5.
+    assert_eq!(
+        parser_position_to_lsp(
+            content,
+            Position {
+                line: 0,
+                character: 5
+            }
+        ),
+        Position {
+            line: 1,
+            character: 3
+        }
+    );
+    assert_eq!(
+        parser_position_to_lsp(
+            content,
+            Position {
+                line: 1,
+                character: 0
+            }
+        ),
+        Position {
+            line: 2,
+            character: 0
+        }
+    );
+    assert_eq!(
+        parser_position_to_lsp(
+            content,
+            Position {
+                line: 2,
+                character: 1
+            }
+        ),
+        Position {
+            line: 3,
+            character: 1
+        }
+    );
+    assert_eq!(
+        parser_position_to_lsp(
+            content,
+            Position {
+                line: 9,
+                character: 0
+            }
+        ),
+        Position {
+            line: 3,
+            character: 1
+        }
+    );
+}

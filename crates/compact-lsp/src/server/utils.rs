@@ -49,6 +49,42 @@ pub fn has_lone_carriage_return(content: &str) -> bool {
         .any(|(index, _)| !content[index + 1..].starts_with('\n'))
 }
 
+/// A parser position, whose lines break at `\n` only, as an LSP position in
+/// `content`, whose lines break at `\r\n`, `\r` or `\n`.
+pub fn parser_position_to_lsp(content: &str, position: Position) -> Position {
+    let line_start = match position.line.checked_sub(1) {
+        None => 0,
+        Some(previous) => content
+            .match_indices('\n')
+            .nth(previous as usize)
+            .map_or(content.len(), |(index, _)| index + 1),
+    };
+    let mut offset = line_start;
+    let mut units = 0u32;
+    for (index, ch) in content[line_start..].char_indices() {
+        if units >= position.character || ch == '\n' {
+            offset = line_start + index;
+            break;
+        }
+        units += ch.len_utf16() as u32;
+        offset = line_start + index + ch.len_utf8();
+    }
+    let before = &content[..offset];
+    let mut line = 0u32;
+    let mut start = 0;
+    for (index, ch) in before.char_indices() {
+        let breaks = ch == '\n' || (ch == '\r' && !content[index + 1..].starts_with('\n'));
+        if breaks {
+            line += 1;
+            start = index + 1;
+        }
+    }
+    Position {
+        line,
+        character: before[start..].encode_utf16().count() as u32,
+    }
+}
+
 /// Get the word (identifier) at a given position in the source.
 pub fn get_word_at_position(content: &str, line: u32, character: u32) -> Option<String> {
     let line_content = line_at(content, line)?;

@@ -1,13 +1,22 @@
 //! Resolver helpers for the server.
 
 use super::*;
+use compact_analyzer::FileEdge;
 
-/// How a file import binds a name used in the importing file.
+/// How a file import or include binds a name used in the importing file.
 pub(super) enum ImportBinding {
     /// `import { name as alias }`: the alias is local to the importing file.
-    Alias,
-    /// A plain, prefixed or unaliased selective import of the declaration
-    /// `name` in `uri`.
+    Alias {
+        /// The file that declares `name`.
+        uri: String,
+        name: String,
+        /// The import prefix, or `""`. Uses spell the alias `prefix + alias`.
+        prefix: String,
+        /// The alias token.
+        range: Range,
+    },
+    /// The declaration `name` in `uri`, reached through an include, or an
+    /// import with the given prefix.
     Export {
         uri: String,
         name: String,
@@ -15,30 +24,83 @@ pub(super) enum ImportBinding {
     },
 }
 
+/// How a file spells the uses of a declaration it imports or includes.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Spelling {
+    /// The local spelling of the uses.
+    pub(super) uses: String,
+    /// The prefix a renamed use keeps; `None` for an alias, which keeps its
+    /// spelling.
+    pub(super) prefix: Option<String>,
+    /// The selective-import element token that names the declaration.
+    pub(super) element: Option<Range>,
+}
+
 impl CompactLanguageServer {
-    /// The file import in `content` that binds `word`, if any.
+    /// Whether the file at `uri` makes `name` visible to a file that includes
+    /// it (any declaration) or imports it (an exported one).
+    fn makes_visible(&self, uri: &str, name: &str, include: bool) -> bool {
+        let Some(text) = self.source_for(uri) else {
+            return false;
+        };
+        let mut parser = self.parser_engine.lock().unwrap();
+        if include {
+            parser.declares(&text, name)
+        } else {
+            parser.exports(&text, name)
+        }
+    }
+
+    /// The file import or include in `content` that binds `word`, if any.
     pub(super) fn import_binding(
         &self,
         uri: &str,
         content: &str,
         word: &str,
     ) -> Option<ImportBinding> {
-        let file_imports = {
+        let edges = {
             let mut parser = self.parser_engine.lock().unwrap();
-            parser.get_imports(content)
+            parser.file_edges(content)
         };
-        for import in file_imports.into_iter().filter(|i| i.is_file) {
-            let Some(resolved) = imports::resolve_import_path(uri, &import.path) else {
+        // The exported name of an aliased element appears only in its import.
+        let mut element_token = None;
+        for edge in edges {
+            let Some(resolved) = imports::resolve_import_path(uri, &edge.path) else {
                 continue;
             };
-            if !import.elements.is_empty() {
-                for (element, alias) in &import.elements {
-                    match alias {
-                        Some(alias) if alias == word => return Some(ImportBinding::Alias),
-                        None if element == word => {
+            let prefix = (!edge.prefix.is_empty()).then(|| edge.prefix.clone());
+            if edge.include {
+                if self.makes_visible(&resolved, word, true) {
+                    return Some(ImportBinding::Export {
+                        uri: resolved,
+                        name: word.to_string(),
+                        prefix: None,
+                    });
+                }
+                continue;
+            }
+            if !edge.elements.is_empty() {
+                for element in edge.elements {
+                    match element.alias {
+                        Some((alias, range)) if format!("{}{alias}", edge.prefix) == word => {
+                            return Some(ImportBinding::Alias {
+                                uri: resolved,
+                                name: element.name,
+                                prefix: edge.prefix,
+                                range,
+                            });
+                        }
+                        None if format!("{}{}", edge.prefix, element.name) == word => {
                             return Some(ImportBinding::Export {
                                 uri: resolved,
-                                name: element.clone(),
+                                name: element.name,
+                                prefix,
+                            });
+                        }
+                        Some(_) if element.name == word && element_token.is_none() => {
+                            element_token = Some(ImportBinding::Export {
+                                uri: resolved.clone(),
+                                name: element.name,
                                 prefix: None,
                             });
                         }
@@ -47,26 +109,21 @@ impl CompactLanguageServer {
                 }
                 continue;
             }
-            let name = match &import.prefix {
-                Some(prefix) => match word.strip_prefix(prefix.as_str()) {
-                    Some(rest) if !rest.is_empty() => rest,
-                    _ => continue,
-                },
-                None => word,
+            let Some(name) = word
+                .strip_prefix(edge.prefix.as_str())
+                .filter(|name| !name.is_empty())
+            else {
+                continue;
             };
-            let declares = self
-                .symbol_cache
-                .get(&resolved)
-                .is_some_and(|symbols| symbols.iter().any(|s| s.name == name));
-            if declares {
+            if self.makes_visible(&resolved, name, false) {
                 return Some(ImportBinding::Export {
                     uri: resolved,
                     name: name.to_string(),
-                    prefix: import.prefix.clone(),
+                    prefix,
                 });
             }
         }
-        None
+        element_token
     }
 
     /// Resolve a contract type by name, looking first in the current file and
@@ -489,53 +546,58 @@ impl CompactLanguageServer {
         self.resolve_contract_type(&scope_uri, &name)
     }
 
-    /// Spellings of `defining_file`'s `symbol_name` in `searching_file`, one per
-    /// import of that file, each with the import prefix it carries (`None` for
-    /// a selective-import alias). Empty when the file does not import it.
-    pub(super) fn get_search_names_for_file(
+    /// How `searching_file` spells `defining_file`'s declaration `symbol_name`,
+    /// one entry per import or include of that file. An import makes only an
+    /// exported declaration visible; an include makes every declaration visible.
+    pub(super) fn importer_spellings(
         &self,
         searching_file: &str,
-        searching_content: &str,
+        edges: &[FileEdge],
         defining_file: &str,
         symbol_name: &str,
-    ) -> Vec<(String, Option<String>)> {
-        let mut names = Vec::new();
-
-        let file_imports = {
-            let mut parser = self.parser_engine.lock().unwrap();
-            parser.get_imports(searching_content)
-        };
-
-        for import in file_imports {
-            if !import.is_file {
+        exported: bool,
+    ) -> Vec<Spelling> {
+        let mut spellings = Vec::new();
+        for edge in edges {
+            let Some(resolved) = imports::resolve_import_path(searching_file, &edge.path) else {
+                continue;
+            };
+            if !same_file(&resolved, defining_file) {
                 continue;
             }
-            if let Some(resolved) = imports::resolve_import_path(searching_file, &import.path)
-                && same_file(&resolved, defining_file)
-            {
-                // Selective imports may bind the symbol under an alias.
-                // A selective import binds only the names it lists.
-                let selected = import.elements.iter().find(|(e, _)| e == symbol_name);
-                if !import.elements.is_empty() && selected.is_none() {
-                    continue;
+            if edge.include {
+                spellings.push(Spelling {
+                    uses: symbol_name.to_string(),
+                    prefix: Some(String::new()),
+                    element: None,
+                });
+            } else if edge.elements.is_empty() {
+                if exported {
+                    spellings.push(Spelling {
+                        uses: format!("{}{symbol_name}", edge.prefix),
+                        prefix: Some(edge.prefix.clone()),
+                        element: None,
+                    });
                 }
-                if let Some((_, Some(alias))) = selected {
-                    names.push((alias.clone(), None));
+            } else {
+                for element in edge.elements.iter().filter(|e| e.name == symbol_name) {
+                    spellings.push(match &element.alias {
+                        Some((alias, _)) => Spelling {
+                            uses: format!("{}{alias}", edge.prefix),
+                            prefix: None,
+                            element: Some(element.name_range),
+                        },
+                        None => Spelling {
+                            uses: format!("{}{symbol_name}", edge.prefix),
+                            prefix: Some(edge.prefix.clone()),
+                            element: Some(element.name_range),
+                        },
+                    });
                 }
-                let prefix = import.prefix.clone().unwrap_or_default();
-                names.push((format!("{prefix}{symbol_name}"), Some(prefix)));
             }
         }
-
-        // Two imports of the same file can contribute the same spelling;
-        // de-duplicate so references are not collected twice.
-        let mut unique = Vec::with_capacity(names.len());
-        for name in names {
-            if !unique.contains(&name) {
-                unique.push(name);
-            }
-        }
-        unique
+        spellings.dedup();
+        spellings
     }
     pub(super) fn find_imported_symbol(
         &self,

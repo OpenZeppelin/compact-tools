@@ -19,7 +19,15 @@ pub(super) struct SymbolTarget {
     name: String,
     prefix: Option<String>,
     /// A selective-import alias: occurrences stay in the requesting file.
-    local_only: bool,
+    alias: Option<AliasTarget>,
+}
+
+/// A selective-import alias in the requesting file.
+pub(super) struct AliasTarget {
+    /// The spelling of its uses: the import prefix, then the alias.
+    spelling: String,
+    /// The alias token in the import.
+    range: Range,
 }
 
 /// One occurrence of a [`SymbolTarget`].
@@ -32,62 +40,82 @@ pub(super) struct Occurrence {
 
 impl CompactLanguageServer {
     /// Resolve `word` in `uri` to its declaration: this file when it declares
-    /// the name, else the file an import binds it from.
+    /// the name, else the file an import or include binds it from.
     pub(super) fn symbol_target(&self, uri: &str, content: &str, word: &str) -> SymbolTarget {
         let binding = self.import_binding(uri, content, word);
-        let declared_here = {
-            let mut parser = self.parser_engine.lock().unwrap();
-            parser
-                .find_references(content, word)
-                .iter()
-                .any(|r| r.is_definition)
-        };
-        let local = |local_only| SymbolTarget {
+        let local = || SymbolTarget {
             defining_uri: uri.to_string(),
             name: word.to_string(),
             prefix: None,
-            local_only,
+            alias: None,
         };
         // An alias is a local binding, so it is checked before declarations.
-        if matches!(binding, Some(ImportBinding::Alias)) {
-            return local(true);
+        if let Some(ImportBinding::Alias {
+            uri: defining_uri,
+            name,
+            prefix,
+            range,
+        }) = binding
+        {
+            return SymbolTarget {
+                defining_uri,
+                name,
+                prefix: (!prefix.is_empty()).then_some(prefix),
+                alias: Some(AliasTarget {
+                    spelling: word.to_string(),
+                    range,
+                }),
+            };
         }
-        if declared_here {
-            return local(false);
-        }
+        let declared_here = {
+            let mut parser = self.parser_engine.lock().unwrap();
+            parser.declares(content, word)
+        };
         match binding {
-            Some(ImportBinding::Alias) => local(true),
-            Some(ImportBinding::Export { uri, name, prefix }) => SymbolTarget {
+            Some(ImportBinding::Export { uri, name, prefix }) if !declared_here => SymbolTarget {
                 defining_uri: uri,
                 name,
                 prefix,
-                local_only: false,
+                alias: None,
             },
-            None => local(false),
+            _ => local(),
         }
     }
 
     /// Every occurrence of `target`: all of them in the defining file, and the
-    /// uses in each file that imports it.
+    /// uses in each file that imports or includes it.
     pub(super) fn symbol_occurrences(
         &self,
         uri: &str,
         content: &str,
         target: &SymbolTarget,
     ) -> Vec<Occurrence> {
-        let find = |source: &str, name: &str| {
+        let find_imported = |source: &str, name: &str, defining: &str| {
             let mut parser = self.parser_engine.lock().unwrap();
-            parser.find_references(source, name)
+            parser.find_imported_references(source, name, defining, &target.name)
         };
-        if target.local_only {
-            return find(content, &target.name)
-                .into_iter()
-                .map(|reference| Occurrence {
+
+        if let Some(alias) = &target.alias {
+            let defining_content = self.source_for(&target.defining_uri).unwrap_or_default();
+            let mut occurrences = vec![Occurrence {
+                uri: uri.to_string(),
+                reference: ReferenceLocation {
+                    range: alias.range,
+                    is_definition: true,
+                },
+                prefix: Some(String::new()),
+            }];
+            for reference in find_imported(content, &alias.spelling, &defining_content) {
+                if reference.is_definition || reference.range == alias.range {
+                    continue;
+                }
+                occurrences.push(Occurrence {
                     uri: uri.to_string(),
                     reference,
-                    prefix: Some(String::new()),
-                })
-                .collect();
+                    prefix: Some(target.prefix.clone().unwrap_or_default()),
+                });
+            }
+            return occurrences;
         }
 
         let sources = self.workspace_sources(&target.name);
@@ -96,10 +124,18 @@ impl CompactLanguageServer {
             .find(|(file_uri, _)| same_file(file_uri, &target.defining_uri))
             .map(|(_, text)| text.clone())
             .unwrap_or_default();
-        let mut occurrences = Vec::new();
+        let exported = {
+            let mut parser = self.parser_engine.lock().unwrap();
+            parser.exports(&defining_content, &target.name)
+        };
+        let mut occurrences: Vec<Occurrence> = Vec::new();
         for (file_uri, file_content) in sources {
             if same_file(&file_uri, &target.defining_uri) {
-                for reference in find(&file_content, &target.name) {
+                let refs = {
+                    let mut parser = self.parser_engine.lock().unwrap();
+                    parser.find_references(&file_content, &target.name)
+                };
+                for reference in refs {
                     occurrences.push(Occurrence {
                         uri: file_uri.clone(),
                         reference,
@@ -108,35 +144,83 @@ impl CompactLanguageServer {
                 }
                 continue;
             }
-            let search_names = self.get_search_names_for_file(
+            let edges = {
+                let mut parser = self.parser_engine.lock().unwrap();
+                parser.file_edges(&file_content)
+            };
+            let spellings = self.importer_spellings(
                 &file_uri,
-                &file_content,
+                &edges,
                 &target.defining_uri,
                 &target.name,
+                exported,
             );
-            for (search_name, prefix) in search_names {
-                let refs = {
+            // Import element tokens are added per spelling, never as uses.
+            let element_tokens: Vec<Range> = edges
+                .iter()
+                .flat_map(|edge| edge.elements.iter().map(|element| element.name_range))
+                .collect();
+            for spelling in spellings {
+                if let Some(range) = spelling.element {
+                    occurrences.push(Occurrence {
+                        uri: file_uri.clone(),
+                        reference: ReferenceLocation {
+                            range,
+                            is_definition: false,
+                        },
+                        prefix: Some(String::new()),
+                    });
+                }
+                // A declaration of the same spelling in this file shadows the import.
+                let shadowed = {
                     let mut parser = self.parser_engine.lock().unwrap();
-                    parser.find_imported_references(
-                        &file_content,
-                        &search_name,
-                        &defining_content,
-                        &target.name,
-                    )
+                    parser.declares(&file_content, &spelling.uses)
                 };
-                for reference in refs {
-                    if reference.is_definition {
+                if shadowed {
+                    continue;
+                }
+                for reference in find_imported(&file_content, &spelling.uses, &defining_content) {
+                    if reference.is_definition || element_tokens.contains(&reference.range) {
                         continue;
                     }
                     occurrences.push(Occurrence {
                         uri: file_uri.clone(),
                         reference,
-                        prefix: prefix.clone(),
+                        prefix: spelling.prefix.clone(),
                     });
                 }
             }
         }
+        let mut seen = std::collections::HashSet::new();
+        occurrences.retain(|occurrence| {
+            let start = occurrence.reference.range.start;
+            seen.insert((occurrence.uri.clone(), start.line, start.character))
+        });
         occurrences
+    }
+
+    /// `locations` moved from parser lines, which break at `\n` only, to the
+    /// lines of each file, for a file that has a lone `\r`.
+    pub(super) fn document_locations(&self, locations: Vec<Location>) -> Vec<Location> {
+        let mut lone_cr: std::collections::HashMap<String, Option<String>> =
+            std::collections::HashMap::new();
+        locations
+            .into_iter()
+            .map(|mut location| {
+                let key = location.uri.to_string();
+                let text = lone_cr.entry(key.clone()).or_insert_with(|| {
+                    self.source_for(&key)
+                        .filter(|text| utils::has_lone_carriage_return(text))
+                });
+                if let Some(text) = text {
+                    location.range = Range {
+                        start: utils::parser_position_to_lsp(text, location.range.start),
+                        end: utils::parser_position_to_lsp(text, location.range.end),
+                    };
+                }
+                location
+            })
+            .collect()
     }
 
     /// Workspace files whose text contains `needle`, one entry per physical
@@ -490,12 +574,12 @@ impl CompactLanguageServer {
         if let Some((contract_uri, contract, circuit_name)) =
             self.contract_circuit_target(&uri_string, &content, position.line, position.character)
         {
-            let locations = self.collect_contract_circuit_refs(
+            let locations = self.document_locations(self.collect_contract_circuit_refs(
                 &contract_uri,
                 &contract,
                 &circuit_name,
                 include_declaration,
-            );
+            ));
             return Ok(if locations.is_empty() {
                 None
             } else {
@@ -507,7 +591,8 @@ impl CompactLanguageServer {
         if let Some(target) =
             self.type_member_target(&uri_string, &content, position.line, position.character)
         {
-            let locations = self.collect_type_member_refs(&target, include_declaration);
+            let locations = self
+                .document_locations(self.collect_type_member_refs(&target, include_declaration));
             return Ok(if locations.is_empty() {
                 None
             } else {
@@ -533,6 +618,7 @@ impl CompactLanguageServer {
                 })
             })
             .collect();
+        let all_locations = self.document_locations(all_locations);
 
         if all_locations.is_empty() {
             Ok(None)
@@ -631,8 +717,12 @@ impl CompactLanguageServer {
         if let Some((contract_uri, contract, circuit_name)) =
             self.contract_circuit_target(&uri_string, &content, position.line, position.character)
         {
-            let locations =
-                self.collect_contract_circuit_refs(&contract_uri, &contract, &circuit_name, true);
+            let locations = self.document_locations(self.collect_contract_circuit_refs(
+                &contract_uri,
+                &contract,
+                &circuit_name,
+                true,
+            ));
             if locations.is_empty() {
                 return Ok(None);
             }
@@ -655,7 +745,7 @@ impl CompactLanguageServer {
         if let Some(target) =
             self.type_member_target(&uri_string, &content, position.line, position.character)
         {
-            let locations = self.collect_type_member_refs(&target, true);
+            let locations = self.document_locations(self.collect_type_member_refs(&target, true));
             if locations.is_empty() {
                 return Ok(None);
             }
@@ -687,9 +777,17 @@ impl CompactLanguageServer {
             },
             None => new_name.clone(),
         };
+        if !validation::is_valid_identifier(&declared_new_name)
+            || validation::is_keyword(&declared_new_name)
+            || validation::is_builtin_type(&declared_new_name)
+        {
+            return Err(tower_lsp::jsonrpc::Error::invalid_params(format!(
+                "`{declared_new_name}` after the import prefix is not a valid declaration name"
+            )));
+        }
 
-        let mut changes: std::collections::HashMap<lsp_types::Uri, Vec<TextEdit>> =
-            std::collections::HashMap::new();
+        let mut renamed = Vec::new();
+        let mut new_texts = Vec::new();
         for occurrence in self.symbol_occurrences(&uri_string, &content, &target) {
             // An alias keeps its spelling; the import element it names is
             // renamed instead.
@@ -697,11 +795,21 @@ impl CompactLanguageServer {
                 continue;
             };
             if let Ok(loc_uri) = occurrence.uri.parse::<lsp_types::Uri>() {
-                changes.entry(loc_uri).or_default().push(TextEdit {
+                renamed.push(Location {
+                    uri: loc_uri,
                     range: occurrence.reference.range,
-                    new_text: format!("{prefix}{declared_new_name}"),
                 });
+                new_texts.push(format!("{prefix}{declared_new_name}"));
             }
+        }
+
+        let mut changes: std::collections::HashMap<lsp_types::Uri, Vec<TextEdit>> =
+            std::collections::HashMap::new();
+        for (location, new_text) in self.document_locations(renamed).into_iter().zip(new_texts) {
+            changes.entry(location.uri).or_default().push(TextEdit {
+                range: location.range,
+                new_text,
+            });
         }
 
         if changes.is_empty() {
