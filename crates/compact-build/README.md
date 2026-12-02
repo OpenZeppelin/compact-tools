@@ -197,48 +197,6 @@ This leaves `.compact` sources, `tsc` output, `dist/artifacts` and `dist/package
 `dist/`, and no compiled contract. The `--exclude` replaces the default copy excludes, so
 `Mock*` sources are copied too.
 
-## Differences from the TypeScript bins
-
-- `--help`, `-h` and `--version` are answered locally; the TS bins forwarded them to
-  every compile.
-- Exit codes 1 and 2 instead of always 1.
-- An argument that is not UTF-8 exits 2 before anything runs; Node decoded it lossily
-  and ran.
-- Forwarded arguments reach `compact compile` verbatim, never re-split by a shell.
-- A source or artifact path starting with `-` or `+` reaches `compact compile` as
-  `./-...` or `./+...`, so it is never read as an option or a version.
-- Files are discovered in sorted order.
-- A `.compact` file whose name is not UTF-8 fails its compile with exit 1 and no
-  compiler call; TS passed the lossy name to `compact`, which failed.
-- No spinner animation: a step prints its start line, then its outcome line.
-- `FORCE_COLOR` is not read: colour needs a terminal.
-- The pty sets `TERM` and removes `NO_COLOR`, so `circuit-info.json` is written in
-  environments where the TS bins wrote none. `portable-pty` also sets `SHELL`.
-- A compile killed by a signal reports `code null`; under `script` TS reported `137`.
-- A hierarchical copy that would leave `dist/` is an error.
-- The flat copy keeps the last same-named file in name order; TS kept the last in
-  `find` order.
-- The copy filter's `[...]` takes no POSIX class such as `[[:alpha:]]`, which
-  `find -name` did, and a trailing `\` matches a literal `\`.
-- A copied file gets its source's mode bits; `cp` applied the umask to a new file and
-  kept an existing file's mode.
-- A FIFO or device at a copy destination is a copy error; `cp` opened it and blocked.
-- A copy onto its own source, as under `--src dist`, is skipped as a failed copy before
-  anything is opened; `cp` failed it too, with another message.
-- The artifact copy skips FIFOs and devices, which `cp -R` recreated, and creates its
-  directories with the default mode, where `cp -R` kept the source's.
-- The artifact copy skips the source directory that is `dist/artifacts` itself. `cp -R`
-  copied the same files and also left an empty directory at the point where it stopped.
-- Error details carry OS error text instead of Node's error object.
-- A copy step that skips a file prints a `skipped <what>: <why>` line in this crate's
-  wording, where TS printed the shell tool's message. Where TS sent `cp` errors to
-  `/dev/null`, per-file skips stay silent.
-- A spawned mock killed by a signal other than the twelve POSIX ones is named
-  `signal <n>`; Node named every signal.
-- The mock build runs in process; `@openzeppelin/compact-mocker` is not needed.
-- A spawned `COMPACT_MOCK_BINARY` gets `--dir`, `--only` and `--config` as one
-  `--flag=value` argument when the value starts with `-`, so `compact-mock` accepts it.
-
 ## Tests
 
 ```sh
