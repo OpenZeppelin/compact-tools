@@ -74,6 +74,10 @@ fn test_find_compact_files_skips_an_unreadable_subdirectory() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS rejects a file name that is not UTF-8"
+)]
 fn test_find_compact_files_descends_into_a_non_utf8_directory() {
     use std::os::unix::ffi::OsStrExt;
 
