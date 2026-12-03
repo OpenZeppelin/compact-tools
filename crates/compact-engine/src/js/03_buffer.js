@@ -126,6 +126,131 @@
   const plainBytes = (view) =>
     new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
 
+  const invalidArgType = (name, expected, value) =>
+    codedError(
+      TypeError,
+      'ERR_INVALID_ARG_TYPE',
+      `The "${name}" argument must be ${expected}. ${describe(value)}`,
+    );
+
+  const checkBytes = (value, name) => {
+    if (!(value instanceof Uint8Array)) {
+      throw invalidArgType(
+        name,
+        'an instance of Buffer or Uint8Array',
+        value,
+      );
+    }
+  };
+
+  const checkSize = (size) => {
+    if (typeof size !== 'number') {
+      throw invalidArgType('size', 'of type number', size);
+    }
+    if (!(size >= 0 && size <= Number.MAX_SAFE_INTEGER)) {
+      throw outOfRange(
+        'size',
+        `>= 0 && <= ${Number.MAX_SAFE_INTEGER}`,
+        size,
+      );
+    }
+  };
+
+  const invalidValue = (value) =>
+    codedError(
+      TypeError,
+      'ERR_INVALID_ARG_VALUE',
+      `The argument 'value' is invalid. Received ${
+        typeof value === 'string'
+          ? `'${value}'`
+          : value instanceof Buffer
+            ? `<Buffer ${decode(value, 'hex').replace(/(..)(?!$)/g, '$1 ')}>`
+            : internal.inspect(value)
+      }`,
+    );
+
+  /** Node's start index for a search of `needle` bytes from `offset`; -1 for none. */
+  const searchStart = (length, offset, needle, forward) => {
+    if (offset < 0) {
+      if (offset + length >= 0) {
+        return length + offset;
+      }
+      return forward || needle === 0 ? 0 : -1;
+    }
+    if (offset + needle <= length) {
+      return offset;
+    }
+    if (needle === 0) {
+      return length;
+    }
+    return forward ? -1 : length - 1;
+  };
+
+  const matchesAt = (haystack, needle, at) => {
+    for (let index = 0; index < needle.length; index += 1) {
+      if (haystack[at + index] !== needle[index]) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /** `indexOf` and `lastIndexOf` as Node runs them: string, bytes or a byte value. */
+  const search = (buffer, value, byteOffset, encoding, forward) => {
+    let offset = byteOffset;
+    let name = encoding;
+    if (typeof offset === 'string') {
+      name = offset;
+      offset = undefined;
+    }
+    offset = Math.trunc(
+      Math.min(Math.max(+offset, -0x80000000), 0x7fffffff),
+    );
+    const haystack = plainBytes(buffer);
+    if (Number.isNaN(offset)) {
+      offset = forward ? 0 : haystack.length;
+    }
+    let needle;
+    if (typeof value === 'number') {
+      needle = Uint8Array.of((value >>> 0) & 255);
+    } else if (typeof value === 'string') {
+      needle = encode(value, encodingOf(name));
+    } else if (value instanceof Uint8Array) {
+      needle = plainBytes(value);
+    } else {
+      throw invalidArgType(
+        'value',
+        'one of type number or string or an instance of Buffer or Uint8Array',
+        value,
+      );
+    }
+    const start = searchStart(haystack.length, offset, needle.length, forward);
+    if (needle.length === 0) {
+      return start;
+    }
+    if (start < 0 || needle.length > haystack.length) {
+      return -1;
+    }
+    if (forward) {
+      for (let at = start; at + needle.length <= haystack.length; at += 1) {
+        if (matchesAt(haystack, needle, at)) {
+          return at;
+        }
+      }
+      return -1;
+    }
+    for (
+      let at = Math.min(start, haystack.length - needle.length);
+      at >= 0;
+      at -= 1
+    ) {
+      if (matchesAt(haystack, needle, at)) {
+        return at;
+      }
+    }
+    return -1;
+  };
+
   const checkOffset = (buffer, offset, size) => {
     if (!Number.isInteger(offset)) {
       throw codedError(
@@ -186,6 +311,15 @@
     };
 
   class Buffer extends Uint8Array {
+    /** `new Buffer(string, encoding)` encodes, as Node's deprecated constructor does. */
+    constructor(...args) {
+      if (typeof args[0] === 'string') {
+        super(encode(args[0], encodingOf(args[1])));
+      } else {
+        super(...args);
+      }
+    }
+
     static from(value, encodingOrOffset, length) {
       if (typeof value === 'string') {
         return Buffer.#wrap(encode(value, encodingOf(encodingOrOffset)));
@@ -212,18 +346,26 @@
     }
 
     static alloc(size, fill, encoding) {
+      checkSize(size);
       const buffer = new Buffer(size);
-      if (fill !== undefined && fill !== 0) {
-        buffer.fill(fill, 0, size, encoding);
+      if (fill !== undefined && fill !== 0 && buffer.length > 0) {
+        buffer.fill(fill, 0, buffer.length, encoding);
       }
       return buffer;
     }
 
     static allocUnsafe(size) {
+      checkSize(size);
       return new Buffer(size);
     }
 
     static concat(list, totalLength) {
+      if (!Array.isArray(list)) {
+        throw invalidArgType('list', 'an instance of Array', list);
+      }
+      list.forEach((item, index) => {
+        checkBytes(item, `list[${index}]`);
+      });
       const total =
         totalLength ?? list.reduce((sum, item) => sum + item.length, 0);
       const out = new Buffer(total);
@@ -247,11 +389,24 @@
       if (typeof value === 'string') {
         return encode(value, encodingOf(encoding)).length;
       }
-      return value.byteLength;
+      if (
+        ArrayBuffer.isView(value) ||
+        value instanceof ArrayBuffer ||
+        value instanceof SharedArrayBuffer
+      ) {
+        return value.byteLength;
+      }
+      throw invalidArgType(
+        'string',
+        'of type string or an instance of Buffer or ArrayBuffer',
+        value,
+      );
     }
 
     static compare(a, b) {
-      return a.compare(b);
+      checkBytes(a, 'buf1');
+      checkBytes(b, 'buf2');
+      return Buffer.prototype.compare.call(a, b);
     }
 
     toString(encoding, start = 0, end = this.length) {
@@ -264,16 +419,18 @@
     }
 
     equals(other) {
+      checkBytes(other, 'otherBuffer');
       return this.compare(other) === 0;
     }
 
     compare(
       target,
       targetStart = 0,
-      targetEnd = target.length,
+      targetEnd = target?.length,
       sourceStart = 0,
       sourceEnd = this.length,
     ) {
+      checkBytes(target, 'target');
       const a = plainBytes(this).subarray(sourceStart, sourceEnd);
       const b = plainBytes(target).subarray(targetStart, targetEnd);
       const shared = Math.min(a.length, b.length);
@@ -286,6 +443,7 @@
     }
 
     copy(target, targetStart = 0, sourceStart = 0, sourceEnd = this.length) {
+      checkBytes(target, 'target');
       const source = plainBytes(this).subarray(sourceStart, sourceEnd);
       const room = Math.max(0, target.length - targetStart);
       const count = Math.min(source.length, room);
@@ -298,6 +456,13 @@
     }
 
     write(text, offset, length, encoding) {
+      if (typeof text !== 'string') {
+        throw codedError(
+          TypeError,
+          'ERR_INVALID_ARG_TYPE',
+          'argument must be a string',
+        );
+      }
       let at = offset;
       let size = length;
       let name = encoding;
@@ -313,7 +478,7 @@
       const room = this.length - at;
       const limit = Math.min(room, size ?? room);
       const resolved = encodingOf(name);
-      let bytes = encode(String(text), resolved);
+      let bytes = encode(text, resolved);
       if (bytes.length > limit) {
         let cut = limit;
         // A multi-byte UTF-8 character is written whole or not at all.
@@ -326,21 +491,32 @@
       return bytes.length;
     }
 
+    /** A string, bytes or a number (other values coerce to one), as Node fills. */
     fill(value, offset = 0, end = this.length, encoding = undefined) {
       let start = offset;
       let stop = end;
       let name = encoding;
-      if (typeof start === 'string') {
+      if (typeof value === 'string' && typeof start === 'string') {
         name = start;
         start = 0;
         stop = this.length;
-      } else if (typeof stop === 'string') {
+      } else if (typeof value === 'string' && typeof stop === 'string') {
         name = stop;
         stop = this.length;
       }
+      if (typeof start !== 'number') {
+        throw invalidArgType('offset', 'of type number', start);
+      }
+      if (typeof stop !== 'number') {
+        throw invalidArgType('end', 'of type number', stop);
+      }
       const target = plainBytes(this).subarray(start, stop);
-      if (typeof value === 'number') {
-        target.fill(value & 255);
+      if (typeof value === 'string' && value === '') {
+        target.fill(0);
+        return this;
+      }
+      if (typeof value !== 'string' && !(value instanceof Uint8Array)) {
+        target.fill(+value & 255);
         return this;
       }
       const pattern =
@@ -348,8 +524,7 @@
           ? encode(value, encodingOf(name))
           : plainBytes(value);
       if (pattern.length === 0) {
-        target.fill(0);
-        return this;
+        throw invalidValue(value);
       }
       for (let index = 0; index < target.length; index += 1) {
         target[index] = pattern[index % pattern.length];
@@ -360,7 +535,24 @@
     toJSON() {
       return { type: 'Buffer', data: Array.from(this) };
     }
+
+    indexOf(value, byteOffset, encoding) {
+      return search(this, value, byteOffset, encoding, true);
+    }
+
+    lastIndexOf(value, byteOffset, encoding) {
+      return search(this, value, byteOffset, encoding, false);
+    }
+
+    includes(value, byteOffset, encoding) {
+      return search(this, value, byteOffset, encoding, true) !== -1;
+    }
   }
+  Object.defineProperty(Buffer.prototype, 'toLocaleString', {
+    value: Buffer.prototype.toString,
+    writable: true,
+    configurable: true,
+  });
 
   const methods = {
     readUInt8: reader(1, (data, offset) => data.getUint8(offset)),

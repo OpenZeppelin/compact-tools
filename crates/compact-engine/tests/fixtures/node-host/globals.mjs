@@ -520,3 +520,96 @@ row(
     setTimeout(() => push('later'), 250);
   }),
 );
+
+// Buffer members where Node's differ from Uint8Array's.
+{
+  const text = Buffer.from('hello world');
+  row('buffer.indexOf', [
+    text.indexOf('world'),
+    text.indexOf(Buffer.from('lo')),
+    text.indexOf(new Uint8Array([108, 108])),
+    text.indexOf(111),
+    text.indexOf(111 + 256),
+    text.indexOf('o', 5),
+    text.indexOf('o', -4),
+    text.indexOf('o', 100),
+    text.indexOf('o', 'utf8'),
+    text.indexOf('6c6c', 'hex'),
+    text.indexOf('6c6c', 0, 'hex'),
+    text.indexOf(''),
+    text.indexOf('', 4),
+    text.indexOf('', 100),
+    text.indexOf(Buffer.alloc(0), 3),
+    text.indexOf('zz'),
+    text.indexOf('world!'),
+    text.indexOf('d', 10),
+  ]);
+  row('buffer.lastIndexOf', [
+    text.lastIndexOf('o'),
+    text.lastIndexOf('o', 5),
+    text.lastIndexOf('o', -5),
+    text.lastIndexOf('o', -100),
+    text.lastIndexOf(Buffer.from('l')),
+    text.lastIndexOf(108),
+    text.lastIndexOf('h', 0),
+    text.lastIndexOf(''),
+    text.lastIndexOf('', 3),
+    text.lastIndexOf('zz'),
+  ]);
+  row('buffer.includes', [
+    text.includes('wor'),
+    text.includes('wor', 7),
+    text.includes(Buffer.from('xyz')),
+    text.includes(104),
+    text.includes(''),
+  ]);
+  row('buffer.indexOfBadValue', [
+    thrown(() => text.indexOf({})),
+    thrown(() => text.indexOf(null)),
+    thrown(() => text.includes(true)),
+  ]);
+  row('buffer.toLocaleString', [
+    text.toLocaleString(),
+    Buffer.from([0xff]).toLocaleString('hex'),
+    Buffer.prototype.toLocaleString === Buffer.prototype.toString,
+  ]);
+}
+row('buffer.constructor', [
+  bytes(new Buffer('ab')),
+  bytes(new Buffer('6162', 'hex')),
+  bytes(new Buffer([1, 2])),
+  bytes(new Buffer(3)),
+  Buffer.isBuffer(new Buffer('ab')),
+]);
+row('buffer.argumentChecks', [
+  thrown(() => Buffer.concat(['ab'])),
+  thrown(() => Buffer.concat('ab')),
+  thrown(() => Buffer.from('ab').equals('x')),
+  thrown(() => Buffer.from('ab').compare('x')),
+  thrown(() => Buffer.compare('a', Buffer.from('a'))),
+  thrown(() => Buffer.byteLength(5)),
+  thrown(() => Buffer.byteLength({})),
+  thrown(() => Buffer.alloc(2).write(12)),
+  thrown(() => Buffer.alloc('3')),
+  thrown(() => Buffer.alloc(-1)),
+  Buffer.alloc(1.5).length,
+  thrown(() => Buffer.allocUnsafe('3')),
+  thrown(() => Buffer.alloc(2).copy('x')),
+]);
+row('buffer.fillValues', [
+  thrown(() => Buffer.alloc(2).fill('zz', 'hex')),
+  thrown(() => Buffer.alloc(2).fill('a', 'hex')),
+  bytes(Buffer.alloc(2).fill('abz', 'hex')),
+  bytes(Buffer.alloc(2).fill(true)),
+  bytes(Buffer.alloc(2).fill(false)),
+  bytes(Buffer.alloc(2).fill(-1)),
+  bytes(Buffer.alloc(2).fill(1.7)),
+  bytes(Buffer.alloc(2).fill(257)),
+  bytes(Buffer.alloc(2, 9).fill(null)),
+  bytes(Buffer.alloc(2, 9).fill({})),
+  bytes(Buffer.alloc(2, 9).fill('7')),
+  thrown(() => Buffer.alloc(2).fill(1n)),
+  bytes(Buffer.alloc(3).fill('')),
+  thrown(() => Buffer.alloc(3).fill(Buffer.alloc(0))),
+  thrown(() => Buffer.alloc(3).fill(1, 'utf8')),
+]);
