@@ -134,7 +134,7 @@ fn read(dir: &Path) -> Entry {
     if !path.is_file() {
         return Entry::Missing;
     }
-    match std::fs::read(&path) {
+    match crate::files::read_regular(&path) {
         Ok(bytes) => match PackageJson::parse(dir.to_owned(), &String::from_utf8_lossy(&bytes)) {
             Ok(package) => Entry::Package(Rc::new(package)),
             Err(reason) => Entry::Invalid(reason),
