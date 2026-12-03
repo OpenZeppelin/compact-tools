@@ -272,7 +272,7 @@ impl Lookup<'_> {
                     last = self.target(item, matched);
                     match &last {
                         Err(error) if error.code() == INVALID_TARGET => {}
-                        Ok(Selected::NoMatch) => {}
+                        Ok(Selected::NoMatch | Selected::Null) => {}
                         _ => return last,
                     }
                 }
@@ -460,6 +460,15 @@ mod tests {
     fn an_array_target_falls_back_past_an_invalid_entry() {
         let exports = r#"{".": ["../outside.js", "./inside.js"]}"#;
         assert_eq!(export(exports, ".", &[]), path("inside.js"));
+    }
+
+    #[test]
+    fn an_array_target_moves_past_a_null_entry() {
+        assert_eq!(export(r#"{".": [null, "./x.js"]}"#, ".", &[]), path("x.js"));
+        assert_eq!(
+            export(r#"{".": [null, null]}"#, ".", &[]),
+            Err("ERR_PACKAGE_PATH_NOT_EXPORTED".to_owned())
+        );
     }
 
     #[test]
