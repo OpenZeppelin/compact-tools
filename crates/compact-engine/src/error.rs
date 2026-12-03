@@ -69,6 +69,10 @@ pub enum EngineError {
     /// call on it returns this too.
     #[error("the runtime was terminated")]
     Terminated,
+    /// An earlier script error left `deno_core` unable to drive this runtime's event loop.
+    /// Every later call that runs JS returns this; see [`Runtime`](crate::Runtime).
+    #[error("the runtime failed after an earlier script error")]
+    Failed,
     /// `deno_core` failures with no JS error behind them.
     #[error("V8 engine failure")]
     Core(#[source] CoreError),
@@ -163,7 +167,7 @@ impl ScriptError {
 }
 
 /// `deno_core` prefixes the text of an exception it reports with where it was caught.
-fn strip_uncaught(text: &str) -> &str {
+pub(crate) fn strip_uncaught(text: &str) -> &str {
     text.strip_prefix("Uncaught (in promise) ")
         .or_else(|| text.strip_prefix("Uncaught "))
         .unwrap_or(text)
