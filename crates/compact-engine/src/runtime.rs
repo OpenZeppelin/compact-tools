@@ -2,11 +2,14 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::path::Path;
+use std::pin::Pin;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Poll, Waker};
 
 use deno_core::error::{CoreError, CoreErrorKind, JsError};
 use deno_core::url::Url;
@@ -68,9 +71,11 @@ impl Runtime {
         };
         // `require` resolves through the same loader, hook included.
         js.op_state().borrow_mut().put(Rc::clone(&loader));
+        let isolate = js.v8_isolate().thread_safe_handle();
+        JS_THREAD_ISOLATE.with_borrow_mut(|slot| *slot = Some(isolate.clone()));
         let interrupt = InterruptHandle {
-            isolate: js.v8_isolate().thread_safe_handle(),
-            terminated: Arc::default(),
+            isolate,
+            shared: Arc::default(),
         };
         let mut runtime = Self {
             js: Some(js),
@@ -398,7 +403,7 @@ impl Runtime {
     }
 
     fn terminated(&self) -> bool {
-        self.interrupt.terminated.load(Ordering::SeqCst)
+        self.interrupt.shared.is_terminated()
     }
 
     /// Runs `f` inside the tokio context, unless the runtime was terminated.
@@ -412,15 +417,30 @@ impl Runtime {
     }
 
     /// Drives the future `f` builds to completion, unless the runtime was terminated.
+    ///
+    /// The flag is checked around every poll, and `terminate` wakes the poll: V8 resumes
+    /// JS once a terminated callback unwinds, so the loop must not be driven again.
     fn block_on<R>(
         &mut self,
-        f: impl for<'js> FnOnce(&'js mut JsRuntime) -> std::pin::Pin<Box<dyn Future<Output = R> + 'js>>,
+        f: impl for<'js> FnOnce(&'js mut JsRuntime) -> Pin<Box<dyn Future<Output = R> + 'js>>,
     ) -> Result<R, EngineError> {
         if self.terminated() {
             return Err(EngineError::Terminated);
         }
+        let shared = Arc::clone(&self.interrupt.shared);
         let js = self.js.as_mut().expect("the JsRuntime lives until drop");
-        Ok(self.tokio.block_on(f(js)))
+        let mut future = f(js);
+        self.tokio.block_on(std::future::poll_fn(|context| {
+            shared.register(context.waker());
+            if shared.is_terminated() {
+                return Poll::Ready(Err(EngineError::Terminated));
+            }
+            let poll = future.as_mut().poll(context);
+            if shared.is_terminated() {
+                return Poll::Ready(Err(EngineError::Terminated));
+            }
+            poll.map(Ok)
+        }))
     }
 
     fn with_value<R>(
@@ -454,9 +474,25 @@ impl Runtime {
 
 impl Drop for Runtime {
     fn drop(&mut self) {
+        JS_THREAD_ISOLATE.with_borrow_mut(|slot| *slot = None);
         let _context = self.tokio.enter();
         drop(self.js.take());
     }
+}
+
+thread_local! {
+    /// The isolate of this JS thread's runtime, for [`terminate_again`].
+    static JS_THREAD_ISOLATE: RefCell<Option<v8::IsolateHandle>> = const { RefCell::new(None) };
+}
+
+/// Requests termination of the next JS this thread runs. A V8 interrupt callback, so it
+/// runs on the JS thread at a stack check.
+extern "C" fn terminate_again(_isolate: v8::UnsafeRawIsolatePtr, _data: *mut c_void) {
+    JS_THREAD_ISOLATE.with_borrow(|isolate| {
+        if let Some(isolate) = isolate {
+            isolate.terminate_execution();
+        }
+    });
 }
 
 #[expect(
@@ -590,17 +626,49 @@ impl Arg {
 }
 
 /// Stops a runtime from any thread: the JS running now ends within one V8 interrupt check,
-/// and every later call on that runtime returns [`EngineError::Terminated`].
+/// the call driving it returns [`EngineError::Terminated`] without running queued
+/// callbacks, and every later call on that runtime returns `Terminated`.
 #[derive(Clone)]
 pub struct InterruptHandle {
     isolate: v8::IsolateHandle,
-    terminated: Arc<AtomicBool>,
+    shared: Arc<Interrupt>,
 }
 
 impl InterruptHandle {
     pub fn terminate(&self) {
-        self.terminated.store(true, Ordering::SeqCst);
+        self.shared.terminated.store(true, Ordering::SeqCst);
         self.isolate.terminate_execution();
+        // deno_core finishes the event-loop tick after a terminated promise job; this
+        // stops the next JS that tick would run.
+        self.isolate
+            .request_interrupt(terminate_again, std::ptr::null_mut());
+        if let Some(waker) = self.shared.waker().take() {
+            waker.wake();
+        }
+    }
+}
+
+/// State an [`InterruptHandle`] shares with the JS thread's event-loop poll.
+#[derive(Default)]
+struct Interrupt {
+    terminated: AtomicBool,
+    waker: Mutex<Option<Waker>>,
+}
+
+impl Interrupt {
+    fn is_terminated(&self) -> bool {
+        self.terminated.load(Ordering::SeqCst)
+    }
+
+    fn waker(&self) -> std::sync::MutexGuard<'_, Option<Waker>> {
+        self.waker.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn register(&self, waker: &Waker) {
+        let mut slot = self.waker();
+        if !slot.as_ref().is_some_and(|held| held.will_wake(waker)) {
+            *slot = Some(waker.clone());
+        }
     }
 }
 
