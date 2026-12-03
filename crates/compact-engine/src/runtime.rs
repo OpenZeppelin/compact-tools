@@ -395,11 +395,13 @@ impl Runtime {
 
     /// The value as `T`, read through its JSON form, so `T` is checked exactly as
     /// `serde_json::from_value` checks it: an integer out of `T`'s range, a fraction for an
-    /// integer type, or a number for a `bool` is refused, never cast.
+    /// integer type, or a number for a `bool` is refused, never cast. One exception: an
+    /// `f64` target rounds an integer past 2^53, as `serde_json` reads any integer into it.
     ///
     /// The JSON form takes an object's own enumerable string-keyed properties, as
     /// `Object.keys`, and `undefined` as `null`; it does not call `toJSON`. A `Number` that
     /// holds an integer, and a `BigInt` within the `i64` or `u64` range, give an integer.
+    /// `-0` stays the float `-0.0`, so an integer type refuses it.
     ///
     /// # Errors
     /// `Convert` if the value does not fit `T`, if a getter or proxy trap throws, or for
