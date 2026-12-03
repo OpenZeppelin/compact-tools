@@ -3,6 +3,9 @@
 disallowed-methods = [
   { path = "deno_core::JsRuntime::new", reason = "only compact-engine creates V8 runtimes" },
   { path = "deno_core::JsRuntime::try_new", reason = "only compact-engine creates V8 runtimes" },
+  { path = "deno_core::JsRuntimeForSnapshot::new", reason = "only compact-engine creates V8 runtimes" },
+  { path = "deno_core::JsRuntimeForSnapshot::try_new", reason = "only compact-engine creates V8 runtimes" },
+  { path = "deno_core::v8::Isolate::new", reason = "only compact-engine creates V8 isolates" },
   { path = "deno_core::JsRuntime::init_platform", reason = "only compact-engine initialises V8" },
   { path = "deno_core::v8_set_flags", reason = "V8 flags are process-wide" },
   { path = "deno_core::v8::V8::set_flags_from_string", reason = "V8 flags are process-wide" },
