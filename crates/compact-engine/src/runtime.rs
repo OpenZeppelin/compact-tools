@@ -16,10 +16,11 @@ use deno_core::error::{CoreError, CoreErrorKind, JsError};
 use deno_core::url::Url;
 use deno_core::{
     Extension, JsRuntime, ModuleCodeString, ModuleId, OpState, PollEventLoopOptions,
-    RuntimeOptions, serde_v8, v8,
+    RuntimeOptions, v8,
 };
 
 use crate::builder::Console;
+use crate::convert;
 use crate::error::{self, CodedError, EngineError, ScriptError, ScriptErrorKind, strip_uncaught};
 use crate::host::{self, ConsoleTarget, HostConfig, HostState};
 use crate::loader::{Loader, MAIN_CODE_SCHEME};
@@ -379,27 +380,39 @@ impl Runtime {
         })?
     }
 
-    /// The value as `T`, through `serde_v8`.
+    /// The value as `T`, read through its JSON form, so `T` is checked exactly as
+    /// `serde_json::from_value` checks it: an integer out of `T`'s range, a fraction for an
+    /// integer type, or a number for a `bool` is refused, never cast.
+    ///
+    /// The JSON form takes an object's own enumerable string-keyed properties, as
+    /// `Object.keys`, and `undefined` as `null`; it does not call `toJSON`. A `Number` that
+    /// holds an integer, and a `BigInt` within the `i64` or `u64` range, give an integer.
     ///
     /// # Errors
-    /// `Convert` if the value does not fit `T` or a getter throws; `Terminated` after an
-    /// interrupt, also one that lands inside a getter.
+    /// `Convert` if the value does not fit `T`, if a getter or proxy trap throws, or for
+    /// what JSON cannot hold exactly: `NaN`, `Infinity`, a `BigInt` beyond `i64` and `u64`,
+    /// a symbol, a function, an `ArrayBuffer` or a view on one (read those with
+    /// [`value_bytes`](Self::value_bytes)), or nesting deeper than 128. `Terminated` after
+    /// an interrupt, also one that lands inside a getter.
     pub fn deserialize<T: serde::de::DeserializeOwned>(
         &mut self,
         value: &JsValue,
     ) -> Result<T, EngineError> {
-        self.with_value(value, |scope, local| {
+        let json = self.with_value(value, |scope, local| {
             v8::tc_scope!(let scope, scope);
-            let result = serde_v8::from_v8::<T>(scope, local);
-            if let Some(exception) = scope.exception() {
-                return Err(EngineError::Convert {
-                    reason: exception.to_rust_string_lossy(scope),
-                });
-            }
-            result.map_err(|error| EngineError::Convert {
-                reason: error.to_string(),
+            convert::to_json(scope, local, 0).map_err(|reason| EngineError::Convert {
+                reason: reason
+                    .or_else(|| {
+                        scope
+                            .exception()
+                            .map(|exception| exception.to_rust_string_lossy(scope))
+                    })
+                    .unwrap_or_else(|| "the conversion was cut short".to_owned()),
             })
-        })?
+        })??;
+        serde_json::from_value(json).map_err(|error| EngineError::Convert {
+            reason: error.to_string(),
+        })
     }
 
     /// Console output captured since the last call. Empty unless the console is
@@ -719,7 +732,9 @@ impl ModuleHandle {
 /// An argument to [`Runtime::call`].
 #[derive(Debug)]
 pub enum Arg {
-    /// Converted through `serde_v8`.
+    /// Objects and arrays arrive as ordinary JS objects and arrays, every key an own data
+    /// property. An integer within `Number.MAX_SAFE_INTEGER` (2^53 - 1) either way, and
+    /// any float, arrive as a `Number`; a larger integer arrives as a `BigInt`, exactly.
     Json(serde_json::Value),
     /// A fresh `Uint8Array`.
     Bytes(Vec<u8>),
@@ -734,9 +749,7 @@ impl Arg {
     ) -> Result<v8::Local<'s, v8::Value>, EngineError> {
         match self {
             Self::Json(value) => {
-                serde_v8::to_v8(scope, value).map_err(|error| EngineError::Convert {
-                    reason: error.to_string(),
-                })
+                convert::from_json(scope, value).map_err(|reason| EngineError::Convert { reason })
             }
             Self::Bytes(bytes) => {
                 let length = bytes.len();
