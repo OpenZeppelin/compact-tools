@@ -351,5 +351,10 @@ fn a_failed_runtime_prints_nothing_to_stderr() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
+    // A filter that matches nothing also exits 0.
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains(" 1 passed;"),
+        "{output:?}"
+    );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
