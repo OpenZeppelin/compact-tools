@@ -490,7 +490,261 @@
     types: { isUint8Array: (value) => value instanceof Uint8Array },
   };
 
+  // events: the module is the EventEmitter function itself, as in Node, so
+  // `class X extends require('events')` and `EventEmitter.call(this)` both work.
+  //
+  // Instance: `on`/`addListener`, `prependListener`, `once`, `prependOnceListener`,
+  // `off`/`removeListener`, `removeAllListeners`, `emit`, `listeners`, `rawListeners`,
+  // `listenerCount`, `eventNames`, `setMaxListeners`, `getMaxListeners`, with the
+  // `newListener` and `removeListener` events and the leak warning.
+  // Static: `EventEmitter`, `defaultMaxListeners`, `errorMonitor`, `captureRejectionSymbol`,
+  // `captureRejections` (always false), `usingDomains`. Other exports are inert.
+  // Listeners live under a symbol, so Node's `_events` fields are absent.
+
+  const listenerTable = Symbol('compact-engine.events');
+  const errorMonitor = Symbol('events.errorMonitor');
+  let defaultMaxListeners = 10;
+
+  const checkMaxListeners = (value, name) => {
+    if (typeof value !== 'number') {
+      throw codedError(
+        TypeError,
+        'ERR_INVALID_ARG_TYPE',
+        `The "${name}" argument must be of type number. ${describe(value)}`,
+      );
+    }
+    if (value < 0 || Number.isNaN(value)) {
+      throw codedError(
+        RangeError,
+        'ERR_OUT_OF_RANGE',
+        `The value of "${name}" is out of range. It must be >= 0. Received ${value}`,
+      );
+    }
+  };
+
+  /** The listener state of `emitter`, made on first use so `Object.create` emitters work. */
+  const eventState = (emitter) => {
+    if (!Object.hasOwn(emitter, listenerTable)) {
+      Object.defineProperty(emitter, listenerTable, {
+        value: { events: Object.create(null), max: undefined },
+        configurable: true,
+      });
+    }
+    return emitter[listenerTable];
+  };
+
+  const unwrap = (listener) => listener.listener ?? listener;
+
+  const addListener = (emitter, name, listener, prepend) => {
+    checkFunction(listener, 'listener');
+    const state = eventState(emitter);
+    if (state.events.newListener !== undefined) {
+      emitter.emit('newListener', name, unwrap(listener));
+    }
+    state.events[name] ??= [];
+    const list = state.events[name];
+    if (prepend) {
+      list.unshift(listener);
+    } else {
+      list.push(listener);
+    }
+    const max = state.max ?? defaultMaxListeners;
+    if (max > 0 && list.length > max && !list.warned) {
+      list.warned = true;
+      const warning = new Error(
+        `Possible EventEmitter memory leak detected. ${list.length} ${String(name)} listeners added to [${emitter.constructor?.name}]. MaxListeners is ${max}. Use emitter.setMaxListeners() to increase limit`,
+      );
+      warning.name = 'MaxListenersExceededWarning';
+      Object.assign(warning, { emitter, type: name, count: list.length });
+      internal.process.emitWarning(warning);
+    }
+    return emitter;
+  };
+
+  /** A listener that removes itself before its first call; `listener` holds the original. */
+  const onceWrapper = (emitter, name, listener) => {
+    let fired = false;
+    const wrapper = (...args) => {
+      if (fired) {
+        return undefined;
+      }
+      fired = true;
+      emitter.removeListener(name, wrapper);
+      return Reflect.apply(listener, emitter, args);
+    };
+    wrapper.listener = listener;
+    return wrapper;
+  };
+
+  /** The `Unhandled error. (…)` text Node gives a non-`Error` value. */
+  const describeUnhandled = (value) =>
+    typeof value === 'string' ? `'${value}'` : internal.inspect(value);
+
+  function EventEmitter(options) {
+    if (options?.captureRejections) {
+      throw codedError(
+        Error,
+        'ERR_ENGINE_UNAVAILABLE',
+        'compact-engine: node:events.captureRejections is not available',
+      );
+    }
+    eventState(this);
+  }
+
+  const emitterMethods = {
+    setMaxListeners(count) {
+      checkMaxListeners(count, 'setMaxListeners');
+      eventState(this).max = count;
+      return this;
+    },
+    getMaxListeners() {
+      return eventState(this).max ?? defaultMaxListeners;
+    },
+    emit(name, ...args) {
+      const { events } = eventState(this);
+      if (name === 'error') {
+        if (events[errorMonitor] !== undefined) {
+          this.emit(errorMonitor, ...args);
+        }
+        if (events.error === undefined) {
+          const [error] = args;
+          if (error instanceof Error) {
+            throw error;
+          }
+          const unhandled = codedError(
+            Error,
+            'ERR_UNHANDLED_ERROR',
+            `Unhandled error. (${describeUnhandled(error)})`,
+          );
+          unhandled.context = error;
+          throw unhandled;
+        }
+      }
+      const list = events[name];
+      if (list === undefined) {
+        return false;
+      }
+      // A copy, so listeners added or removed during the emit take effect next time.
+      for (const listener of [...list]) {
+        Reflect.apply(listener, this, args);
+      }
+      return true;
+    },
+    addListener(name, listener) {
+      return addListener(this, name, listener, false);
+    },
+    prependListener(name, listener) {
+      return addListener(this, name, listener, true);
+    },
+    once(name, listener) {
+      checkFunction(listener, 'listener');
+      return addListener(this, name, onceWrapper(this, name, listener), false);
+    },
+    prependOnceListener(name, listener) {
+      checkFunction(listener, 'listener');
+      return addListener(this, name, onceWrapper(this, name, listener), true);
+    },
+    /** Removes the most recently added match, as Node does. */
+    removeListener(name, listener) {
+      checkFunction(listener, 'listener');
+      const { events } = eventState(this);
+      const list = events[name];
+      if (list === undefined) {
+        return this;
+      }
+      const index = list.findLastIndex(
+        (entry) => entry === listener || entry.listener === listener,
+      );
+      if (index === -1) {
+        return this;
+      }
+      const [removed] = list.splice(index, 1);
+      if (list.length === 0) {
+        delete events[name];
+      }
+      if (events.removeListener !== undefined) {
+        this.emit('removeListener', name, unwrap(removed));
+      }
+      return this;
+    },
+    /** With no argument, `removeListener` listeners go last so they see every removal. */
+    removeAllListeners(...names) {
+      const state = eventState(this);
+      const targets =
+        names.length === 0 ? Reflect.ownKeys(state.events) : [names[0]];
+      if (state.events.removeListener === undefined) {
+        for (const name of targets) {
+          delete state.events[name];
+        }
+        return this;
+      }
+      const ordered = [
+        ...targets.filter((name) => name !== 'removeListener'),
+        ...targets.filter((name) => name === 'removeListener'),
+      ];
+      for (const name of ordered) {
+        const list = state.events[name] ?? [];
+        for (let index = list.length - 1; index >= 0; index -= 1) {
+          this.removeListener(name, list[index]);
+        }
+      }
+      return this;
+    },
+    listeners(name) {
+      return (eventState(this).events[name] ?? []).map(unwrap);
+    },
+    rawListeners(name) {
+      return [...(eventState(this).events[name] ?? [])];
+    },
+    listenerCount(name, listener) {
+      const list = eventState(this).events[name] ?? [];
+      if (listener == null) {
+        return list.length;
+      }
+      return list.filter(
+        (entry) => entry === listener || entry.listener === listener,
+      ).length;
+    },
+    eventNames() {
+      return Reflect.ownKeys(eventState(this).events);
+    },
+  };
+  Object.assign(EventEmitter.prototype, emitterMethods, {
+    on: emitterMethods.addListener,
+    off: emitterMethods.removeListener,
+  });
+  Object.assign(EventEmitter, {
+    EventEmitter,
+    usingDomains: false,
+    captureRejectionSymbol: Symbol.for('nodejs.rejection'),
+    errorMonitor,
+  });
+  Object.defineProperties(EventEmitter, {
+    defaultMaxListeners: {
+      enumerable: true,
+      get: () => defaultMaxListeners,
+      set(count) {
+        checkMaxListeners(count, 'defaultMaxListeners');
+        defaultMaxListeners = count;
+      },
+    },
+    captureRejections: {
+      enumerable: true,
+      get: () => false,
+      set(enabled) {
+        if (enabled) {
+          throw codedError(
+            Error,
+            'ERR_ENGINE_UNAVAILABLE',
+            'compact-engine: node:events.captureRejections is not available',
+          );
+        }
+      },
+    },
+  });
+
   const shims = {
+    events: EventEmitter,
     fs,
     path,
     url,

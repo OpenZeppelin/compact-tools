@@ -4,6 +4,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Buffer as BufferExport, constants } from 'node:buffer';
 import * as nodeCrypto from 'node:crypto';
+import events, {
+  defaultMaxListeners,
+  EventEmitter,
+  errorMonitor,
+} from 'node:events';
 import fs, { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -311,3 +316,164 @@ row('tty.isatty', isatty(1));
     storage.getStore(),
   ]);
 }
+
+// events.
+const thrownMessage = (run) => {
+  try {
+    run();
+    return 'no error';
+  } catch (error) {
+    return [error.name, error.code, error.message];
+  }
+};
+row('events.module', [
+  typeof events,
+  events === EventEmitter,
+  required.events === EventEmitter,
+  EventEmitter.EventEmitter === EventEmitter,
+  EventEmitter.name,
+  defaultMaxListeners,
+  EventEmitter.defaultMaxListeners,
+  String(errorMonitor),
+  EventEmitter.errorMonitor === errorMonitor,
+  EventEmitter.captureRejectionSymbol === Symbol.for('nodejs.rejection'),
+  EventEmitter.captureRejections,
+  EventEmitter.usingDomains,
+  EventEmitter.prototype.on === EventEmitter.prototype.addListener,
+  EventEmitter.prototype.off === EventEmitter.prototype.removeListener,
+]);
+{
+  class Socket extends EventEmitter {
+    constructor() {
+      super();
+      this.label = 'socket';
+    }
+  }
+  function Legacy() {
+    EventEmitter.call(this);
+  }
+  util.inherits(Legacy, EventEmitter);
+  const socket = new Socket();
+  const legacy = new Legacy();
+  const bare = Object.create(EventEmitter.prototype);
+  const seen = [];
+  socket.on('data', function (a, b) {
+    seen.push(['socket', this === socket, this.label, a, b]);
+  });
+  legacy.on('data', (a) => seen.push(['legacy', a]));
+  bare.on('data', (a) => seen.push(['bare', a]));
+  row('events.subclasses', [
+    socket instanceof EventEmitter,
+    legacy instanceof EventEmitter,
+    socket.emit('data', 1, 2),
+    legacy.emit('data', 3),
+    bare.emit('data', 4),
+    bare.emit('none'),
+    seen,
+  ]);
+}
+{
+  const emitter = new EventEmitter();
+  const order = [];
+  const first = () => order.push('first');
+  emitter.on('x', first);
+  emitter.prependListener('x', () => order.push('prepended'));
+  emitter.once('x', () => order.push('once'));
+  emitter.prependOnceListener('x', () => order.push('prepended once'));
+  emitter.on('x', () => {
+    order.push('removes first');
+    emitter.off('x', first);
+    emitter.on('x', () => order.push('added during emit'));
+  });
+  emitter.emit('x');
+  order.push('|');
+  emitter.emit('x');
+  row('events.order', order);
+}
+{
+  const emitter = new EventEmitter();
+  const listener = () => {};
+  emitter.on('x', listener);
+  emitter.once('x', listener);
+  emitter.on('x', listener);
+  const raw = emitter.rawListeners('x');
+  row('events.listeners', [
+    emitter.listenerCount('x'),
+    emitter.listenerCount('x', listener),
+    emitter.listenerCount('missing'),
+    emitter.listeners('x').map((entry) => entry === listener),
+    raw.map((entry) => entry === listener),
+    raw[1].listener === listener,
+  ]);
+  emitter.removeListener('x', listener);
+  row(
+    'events.removeListenerTakesTheLast',
+    emitter.rawListeners('x').map((entry) => entry === listener),
+  );
+  raw[1]();
+  raw[1]();
+  row('events.onceWrapperCalledDirectly', emitter.listenerCount('x'));
+}
+{
+  const emitter = new EventEmitter();
+  const log = [];
+  emitter.on('newListener', (name, listener) =>
+    log.push(['new', String(name), listener.name]),
+  );
+  emitter.on('removeListener', (name, listener) =>
+    log.push(['removed', String(name), listener.name]),
+  );
+  function a() {}
+  function b() {}
+  const symbol = Symbol('s');
+  emitter.on('a', a);
+  emitter.once(symbol, b);
+  emitter.on(1, a);
+  emitter.on('0', b);
+  log.push(emitter.eventNames().map(String));
+  emitter.emit(symbol);
+  emitter.removeAllListeners('a');
+  log.push(emitter.eventNames().map(String));
+  emitter.removeAllListeners();
+  log.push(emitter.eventNames().map(String));
+  row('events.newAndRemoveListener', log);
+}
+{
+  const emitter = new EventEmitter();
+  const boom = new Error('boom');
+  const emitError = (value) => {
+    try {
+      emitter.emit('error', value);
+      return 'no error';
+    } catch (error) {
+      return error === value
+        ? 'the value itself'
+        : [error.name, error.code, error.message, error.context === value];
+    }
+  };
+  row('events.unhandledError', [
+    emitError(boom),
+    emitError('text'),
+    emitError(42),
+    emitError(undefined),
+    emitError({ a: 1 }),
+  ]);
+  const monitored = [];
+  emitter.on(errorMonitor, (error) => monitored.push(error.message));
+  row('events.errorMonitor', [emitError(boom), monitored]);
+  emitter.on('error', (error) => monitored.push(`handled ${error.message}`));
+  row('events.handledError', [emitter.emit('error', boom), monitored]);
+}
+row('events.badArguments', [
+  thrownMessage(() => new EventEmitter().on('x', 1)),
+  thrownMessage(() => new EventEmitter().setMaxListeners(-1)),
+  thrownMessage(() => new EventEmitter().setMaxListeners('a')),
+  thrownMessage(() => {
+    EventEmitter.defaultMaxListeners = -1;
+  }),
+]);
+row('events.maxListeners', [
+  new EventEmitter().getMaxListeners(),
+  new EventEmitter().setMaxListeners(3).getMaxListeners(),
+  new EventEmitter().setMaxListeners(0).getMaxListeners(),
+]);
