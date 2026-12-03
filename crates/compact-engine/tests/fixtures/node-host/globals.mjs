@@ -728,3 +728,12 @@ row('buffer.fillValues', [
     kept.byteLength,
   ]);
 }
+
+row('domException.constants', [
+  Object.getOwnPropertyNames(DOMException)
+    .filter((name) => /^[A-Z_]+$/.test(name))
+    .map((name) => [name, DOMException[name]]),
+  DOMException.prototype.ABORT_ERR,
+  new DOMException('x', 'AbortError').DATA_CLONE_ERR,
+  Object.getOwnPropertyDescriptor(DOMException, 'ABORT_ERR'),
+]);

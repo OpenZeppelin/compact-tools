@@ -34,8 +34,28 @@
   };
   hrtime.bigint = () => ops.op_engine_hrtime();
 
+  // Node stores every `process.env` value as a string; a symbol throws.
+  const env = new Proxy(
+    { ...config.env },
+    {
+      set(target, name, value) {
+        target[name] = `${value}`;
+        return true;
+      },
+      defineProperty(target, name, descriptor) {
+        return Reflect.defineProperty(
+          target,
+          name,
+          'value' in descriptor
+            ? { ...descriptor, value: `${descriptor.value}` }
+            : descriptor,
+        );
+      },
+    },
+  );
+
   const process = {
-    env: { ...config.env },
+    env,
     argv: ['node', ...config.argv],
     platform: config.platform,
     arch: config.arch,
