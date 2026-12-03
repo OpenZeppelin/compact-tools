@@ -318,7 +318,6 @@ row('buffer.toJSON', JSON.stringify(Buffer.from([1, 2])));
     href: url.href,
     protocol: url.protocol,
     username: url.username,
-    password: url.password,
     host: url.host,
     hostname: url.hostname,
     port: url.port,
@@ -327,6 +326,8 @@ row('buffer.toJSON', JSON.stringify(Buffer.from([1, 2])));
     hash: url.hash,
     origin: url.origin,
   });
+  // The password is compared, so its value never reaches the log.
+  row('url.passwordIsTheLiteral', url.password === 'pw');
   row('url.serialise', [String(url), JSON.stringify({ url })]);
 }
 row('url.defaultPort', [
