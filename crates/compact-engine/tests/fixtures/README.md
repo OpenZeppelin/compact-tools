@@ -62,10 +62,16 @@ for pin in pin-0.21 pin-0.19 pin-0.16 pin-0.16/mismatch; do
 done
 ```
 
-The expected frames in the source-map exit tests come from
+The contract frames in the source-map exit tests come from
 `node [--enable-source-maps] crates/compact-engine/tests/fixtures/pin-0.21/fails-assert.mjs`.
+The runtime's own frame stays `dist/error.js:41:15` in both tests: the engine never
+applies a map under `node_modules`, while Node with `--enable-source-maps` maps it to
+`src/error.ts`.
 
 ## Other fixtures
 
 Each directory's README lists its cases and, where Node or vitest is the reference, its
-bless command: `typescript/`, `node-host/`, `parity/`, `source-maps/`.
+bless command: [`api/`](api/README.md), [`cjs/`](cjs/README.md),
+[`conditions/`](conditions/README.md), [`node-host/`](node-host/README.md),
+[`parity/`](parity/README.md), [`source-maps/`](source-maps/README.md),
+[`typescript/`](typescript/README.md).

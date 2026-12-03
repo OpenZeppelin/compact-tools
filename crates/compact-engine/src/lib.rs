@@ -19,6 +19,53 @@
 //! process. A crate that creates its own `JsRuntime`, or sets V8 flags, breaks every
 //! runtime in the process.
 //!
+//! # Example
+//!
+//! Run a module, call its exports, read a value back, match a script error and stop a
+//! runaway call from another thread:
+//!
+//! ```
+//! use std::sync::mpsc;
+//!
+//! use compact_engine::{Arg, Console, EngineError, ScriptErrorKind};
+//!
+//! fn main() -> Result<(), EngineError> {
+//!     let (send_handle, handle) = mpsc::channel();
+//!     // The closure runs on a new JS thread and gets that thread's only builder.
+//!     let thread = compact_engine::spawn("example", move |builder| {
+//!         let mut runtime = builder
+//!             .project_root(env!("CARGO_MANIFEST_DIR"))
+//!             .console(Console::Capture)
+//!             .build()?;
+//!         let module = runtime.run_main_code(
+//!             "main",
+//!             "console.log('loaded');
+//!              export const add = (a, b) => a + b;
+//!              export const fail = () => { throw new TypeError('bad input'); };
+//!              export const spin = () => { for (;;) {} };",
+//!         )?;
+//!         assert_eq!(runtime.take_output().stdout, "loaded\n");
+//!
+//!         let sum = runtime.call(&module, "add", &[Arg::Json(2.into()), Arg::Json(3.into())])?;
+//!         assert_eq!(runtime.deserialize::<i64>(&sum)?, 5);
+//!
+//!         let Err(EngineError::Script(error)) = runtime.call(&module, "fail", &[]) else {
+//!             panic!("fail did not throw");
+//!         };
+//!         assert_eq!(error.kind, ScriptErrorKind::Uncaught);
+//!         assert_eq!(error.headline(), "TypeError: bad input");
+//!
+//!         // Another thread terminates the spin, whichever of the two starts first.
+//!         send_handle.send(runtime.interrupt_handle()).unwrap();
+//!         let stopped = runtime.call(&module, "spin", &[]);
+//!         assert!(matches!(stopped, Err(EngineError::Terminated)));
+//!         Ok(())
+//!     })?;
+//!     handle.recv().unwrap().terminate();
+//!     thread.join()?
+//! }
+//! ```
+//!
 //! A runtime cannot be sent to another thread:
 //!
 //! ```compile_fail,E0277
@@ -90,6 +137,9 @@ mod runtime;
 mod source_map;
 mod typescript;
 
+/// The `deno_core` the engine is built on, for consumer extensions. `#[op2]` and
+/// `extension!` expand to `::deno_core` paths, so a crate that defines ops also depends on
+/// `deno_core` directly, at this exact version.
 pub use deno_core;
 
 pub use builder::{
@@ -100,3 +150,8 @@ pub use platform::{JsThread, run, spawn};
 pub use runtime::{
     Arg, InterruptHandle, JsValue, ModuleHandle, Output, Runtime, TraceEntry, TraceKind,
 };
+
+/// Compiles and runs the README's Rust example.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExample;

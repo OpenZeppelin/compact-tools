@@ -91,7 +91,8 @@ impl Runtime {
     }
 
     /// Loads `path` as the main ES module, evaluates it, then drives the event loop until
-    /// it is idle. A relative path is taken from the project root.
+    /// it is idle. A relative path is taken from the project root. A runtime has one main
+    /// module: a second one with another path fails to load.
     ///
     /// # Errors
     /// `Script` with kind `Load` if the module or an import of it cannot be resolved, read,
@@ -348,7 +349,11 @@ impl Runtime {
     }
 
     /// Capability use recorded so far, sorted by capability then kind. Empty unless
-    /// [`RuntimeBuilder::trace`](crate::RuntimeBuilder::trace) was on.
+    /// [`RuntimeBuilder::trace`](crate::RuntimeBuilder::trace) was on. A builtin import
+    /// that a [`ModuleHook`](crate::ModuleHook) replaced is not recorded.
+    ///
+    /// # Panics
+    /// If the caller holds a mutable borrow of [`op_state`](Self::op_state).
     pub fn trace(&mut self) -> Vec<TraceEntry> {
         let state = self.op_state();
         let state = state.borrow();
@@ -376,7 +381,9 @@ impl Runtime {
         entries
     }
 
-    /// Per-runtime state that ops read; consumer extensions put theirs here.
+    /// Per-runtime state that ops read; consumer extensions put theirs here. Drop every
+    /// borrow of it before the next engine call: an op that meets a held borrow panics,
+    /// which aborts the process.
     #[must_use]
     pub fn op_state(&self) -> Rc<RefCell<OpState>> {
         self.js_ref().op_state()
@@ -582,6 +589,7 @@ pub struct ModuleHandle {
 }
 
 impl ModuleHandle {
+    /// The module's URL: `file:` for a file, `engine-main:` for main code.
     #[must_use]
     pub fn url(&self) -> &Url {
         &self.url
@@ -595,6 +603,7 @@ pub enum Arg {
     Json(serde_json::Value),
     /// A fresh `Uint8Array`.
     Bytes(Vec<u8>),
+    /// A value this runtime returned earlier, passed as is.
     Value(JsValue),
 }
 
@@ -635,6 +644,7 @@ pub struct InterruptHandle {
 }
 
 impl InterruptHandle {
+    /// Terminates the runtime and returns at once, without waiting for the JS thread.
     pub fn terminate(&self) {
         self.shared.terminated.store(true, Ordering::SeqCst);
         self.isolate.terminate_execution();
@@ -678,10 +688,13 @@ pub struct TraceEntry {
     /// `node:fs` for a builtin module, `node:net.connect` or `process.exit` for an inert
     /// stand-in, `fetch` for an absent global.
     pub capability: String,
+    /// What kind of capability it is.
     pub kind: TraceKind,
+    /// Uses since the runtime was built.
     pub count: u64,
 }
 
+/// The kinds of capability [`Runtime::trace`] records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TraceKind {
     /// A builtin module the engine implements, imported or required.
@@ -695,7 +708,9 @@ pub enum TraceKind {
 /// Console text captured by [`Console::Capture`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Output {
+    /// Text written to [`Stream::Stdout`](crate::Stream::Stdout).
     pub stdout: String,
+    /// Text written to [`Stream::Stderr`](crate::Stream::Stderr).
     pub stderr: String,
 }
 

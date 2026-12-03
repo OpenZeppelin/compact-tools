@@ -110,6 +110,7 @@ impl<T> JsThread<T> {
         })
     }
 
+    /// Whether the closure has returned or panicked. Never blocks.
     #[must_use]
     pub fn is_finished(&self) -> bool {
         self.0.is_finished()
