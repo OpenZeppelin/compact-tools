@@ -247,6 +247,11 @@ impl CodedError {
         self.code
     }
 
+    /// The same error under another code.
+    pub(crate) fn with_code(self, code: &'static str) -> Self {
+        Self { code, ..self }
+    }
+
     /// A consumer callback panicked; the panic stops at the engine.
     pub(crate) fn callback_panic(callback: &str, payload: &(dyn Any + Send)) -> Self {
         Self::new(

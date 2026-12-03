@@ -68,11 +68,26 @@ impl Resolver {
     /// file, or the project root for code with no file.
     ///
     /// # Errors
-    /// A `CodedError` with Node's code: `ERR_MODULE_NOT_FOUND`,
-    /// `ERR_UNKNOWN_BUILTIN_MODULE`, `ERR_UNSUPPORTED_DIR_IMPORT`,
+    /// A `CodedError` with Node's code: `ERR_MODULE_NOT_FOUND` (`MODULE_NOT_FOUND` for
+    /// `require`), `ERR_UNKNOWN_BUILTIN_MODULE`, `ERR_UNSUPPORTED_DIR_IMPORT`,
     /// `ERR_UNSUPPORTED_ESM_URL_SCHEME`, `ERR_INVALID_MODULE_SPECIFIER`, or a `package.json`
     /// error.
     pub(crate) fn resolve(
+        &self,
+        specifier: &str,
+        base_dir: &Path,
+        mode: Mode,
+    ) -> Result<Resolved, CodedError> {
+        let resolved = self.resolve_in(specifier, base_dir, mode);
+        match resolved {
+            Err(error) if mode == Mode::Require && error.code() == "ERR_MODULE_NOT_FOUND" => {
+                Err(error.with_code("MODULE_NOT_FOUND"))
+            }
+            other => other,
+        }
+    }
+
+    fn resolve_in(
         &self,
         specifier: &str,
         base_dir: &Path,
@@ -161,11 +176,15 @@ impl Resolver {
             .as_ref()
             .and_then(|package| package.imports.as_ref().map(|imports| (package, imports)))
         else {
-            return Err(CodedError::new(
-                "TypeError",
-                "ERR_PACKAGE_IMPORT_NOT_DEFINED",
-                format!("Package import specifier \"{specifier}\" is not defined"),
-            ));
+            // Node's `require` reads a scope without `imports` as no match at all.
+            return Err(match mode {
+                Mode::Import => CodedError::new(
+                    "TypeError",
+                    "ERR_PACKAGE_IMPORT_NOT_DEFINED",
+                    format!("Package import specifier \"{specifier}\" is not defined"),
+                ),
+                Mode::Require => not_found(specifier),
+            });
         };
         let lookup = Lookup {
             package,
@@ -565,7 +584,7 @@ pub(crate) mod tests {
         assert_eq!(tree.require("./data"), ok("data.json"));
         assert_eq!(tree.require("./dir"), ok("dir/index.js"));
         assert_eq!(tree.require("./pkgdir"), ok("pkgdir/lib/entry.js"));
-        assert_eq!(tree.require("./missing"), err("ERR_MODULE_NOT_FOUND"));
+        assert_eq!(tree.require("./missing"), err("MODULE_NOT_FOUND"));
     }
 
     #[test]
@@ -725,7 +744,7 @@ pub(crate) mod tests {
         let tree = Tree::new(&[]);
         symlink(tree.dir.path(), "loop.js", "loop.js");
         assert_eq!(tree.import("./loop.js"), err("ERR_MODULE_NOT_FOUND"));
-        assert_eq!(tree.require("./loop.js"), err("ERR_MODULE_NOT_FOUND"));
+        assert_eq!(tree.require("./loop.js"), err("MODULE_NOT_FOUND"));
     }
 
     #[test]
