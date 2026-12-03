@@ -50,7 +50,8 @@ use crate::loader::{Loader, MAIN_CODE_SCHEME};
 /// - a top-level await that never settles, in any module, dynamic imports included.
 ///
 /// The call that meets the failure returns the first error `deno_core` reports: an
-/// immediate or a `nextTick` that throws in the same turn replaces a microtask's error.
+/// immediate or a `nextTick` that throws in the same turn, or a timer already due, replaces
+/// a microtask's error.
 /// Every later call that runs JS returns [`EngineError::Failed`] at once, runs no JS and
 /// prints nothing. A runtime that was also terminated returns
 /// [`EngineError::Terminated`].
