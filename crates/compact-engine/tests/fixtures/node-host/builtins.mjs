@@ -2,7 +2,14 @@
 // builtins.out. Paths are printed relative to this file's directory.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Buffer as BufferExport, constants } from 'node:buffer';
+import {
+  Buffer as BufferExport,
+  atob as bufferAtob,
+  btoa as bufferBtoa,
+  constants,
+  INSPECT_MAX_BYTES,
+  kMaxLength,
+} from 'node:buffer';
 import nodeConsole, { log as consoleLog } from 'node:console';
 import * as nodeCrypto from 'node:crypto';
 import events, {
@@ -262,6 +269,14 @@ row('util.types.isUint8Array', [
   util.types.isUint8Array([]),
 ]);
 row('buffer.maxLength', constants.MAX_LENGTH);
+row('buffer.sharedExports', [
+  bufferAtob === atob,
+  bufferBtoa === btoa,
+  bufferAtob('aGk='),
+  bufferBtoa('hi'),
+  kMaxLength,
+  INSPECT_MAX_BYTES,
+]);
 row('tty.isatty', isatty(1));
 
 // AsyncLocalStorage across every queue.
