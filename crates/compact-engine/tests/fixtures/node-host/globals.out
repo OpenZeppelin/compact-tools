@@ -63,7 +63,8 @@
 {"row":"buffer.writeUInt32","value":[4,8,[4,3,2,1,5,6,7,8]]}
 {"row":"buffer.writeBigUInt64","value":[8,[8,7,6,5,4,3,2,1],8,[1,2,3,4,5,6,7,8]]}
 {"row":"buffer.writeOutOfRange","value":["RangeError","ERR_OUT_OF_RANGE","The value of \"value\" is out of range. It must be >= 0 and <= 255. Received 256"]}
-{"row":"url.components","value":{"href":"https://user:pw@example.com:8080/p/a%20b?q=1#h","protocol":"https:","username":"user","password":"pw","host":"example.com:8080","hostname":"example.com","port":"8080","pathname":"/p/a%20b","search":"?q=1","hash":"#h","origin":"https://example.com:8080"}}
+{"row":"url.components","value":{"href":"https://user:pw@example.com:8080/p/a%20b?q=1#h","protocol":"https:","username":"user","host":"example.com:8080","hostname":"example.com","port":"8080","pathname":"/p/a%20b","search":"?q=1","hash":"#h","origin":"https://example.com:8080"}}
+{"row":"url.passwordIsTheLiteral","value":true}
 {"row":"url.serialise","value":["https://user:pw@example.com:8080/p/a%20b?q=1#h","{\"url\":\"https://user:pw@example.com:8080/p/a%20b?q=1#h\"}"]}
 {"row":"url.defaultPort","value":["","example.com"]}
 {"row":"url.emptyQueryAndFragment","value":["",""]}
