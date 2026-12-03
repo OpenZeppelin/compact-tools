@@ -40,6 +40,8 @@ getrandom = "0.4"
 globset = "0.4"
 hex = "0.4"
 indexmap = { version = "2.14", features = ["serde"] }
+# The O_NONBLOCK flag compact-engine opens files with on Unix.
+libc = "0.2"
 # The ledger crates are pinned exactly: the cost model is versioned with them.
 midnight-base-crypto = "=1.1.1"
 midnight-ledger-v9 = "=1.0.1"

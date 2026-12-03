@@ -24,6 +24,9 @@ swc_ts_fast_strip.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 # The tests define ops, and #[op2] expands to ::deno_core paths.
 deno_core.workspace = true

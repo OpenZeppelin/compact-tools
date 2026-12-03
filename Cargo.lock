@@ -731,6 +731,7 @@ dependencies = [
  "deno_error",
  "getrandom 0.4.3",
  "indexmap",
+ "libc",
  "serde",
  "serde_json",
  "swc_ts_fast_strip",
