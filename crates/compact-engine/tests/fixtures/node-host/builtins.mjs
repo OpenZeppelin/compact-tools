@@ -534,3 +534,52 @@ row('aliases.calls', [
   sys.format('%s!', 'x'),
   await new Promise((resolve) => timersSetImmediate(resolve, 'immediate')),
 ]);
+
+// fs options and inputs past the basic reads.
+row('fs.readdirSyncRecursive', fs.readdirSync(files, { recursive: true }).sort());
+row(
+  'fs.readdirSyncRecursiveDirents',
+  fs
+    .readdirSync(files, { recursive: true, withFileTypes: true })
+    .map((entry) => [
+      entry.name,
+      relative(entry.parentPath),
+      entry.isFile(),
+      entry.isDirectory(),
+    ])
+    .sort(),
+);
+row(
+  'fs.direntParentPath',
+  fs
+    .readdirSync(files, { withFileTypes: true })
+    .map((entry) => [entry.name, relative(entry.parentPath), Object.keys(entry)])
+    .sort(),
+);
+{
+  const failure = (run) => {
+    try {
+      run();
+      return 'no error';
+    } catch (error) {
+      return [error.code, error.message, error.errno, error.syscall, error.path];
+    }
+  };
+  row('fs.emptyPath', [
+    fs.existsSync(''),
+    failure(() => fs.readFileSync('')),
+    failure(() => fs.readFileSync('', 'utf8')),
+    failure(() => fs.statSync('')),
+    failure(() => fs.lstatSync('')),
+    failure(() => fs.readdirSync('')),
+    fs.statSync('', { throwIfNoEntry: false }),
+    fs.realpathSync('') === process.cwd(),
+  ]);
+}
+{
+  const stat = fs.statSync(files);
+  row('fs.statSyncMtime', [
+    stat.mtime instanceof Date,
+    stat.mtime.getTime() === Math.round(stat.mtimeMs),
+  ]);
+}
