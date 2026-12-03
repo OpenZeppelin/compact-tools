@@ -204,6 +204,57 @@ fn an_endless_interval_ends_the_run_and_never_fires_again() {
 }
 
 #[test]
+fn a_spin_in_a_promise_job_queued_by_a_timer_ends_the_run() {
+    let (result, later, printed) = terminated_run(|runtime| {
+        runtime
+            .run_main_code(
+                "main",
+                "setTimeout(() => {
+                   Promise.resolve().then(() => { console.log('spin'); for (;;) {} });
+                 }, 0);",
+            )
+            .map(drop)
+    });
+    assert_terminated(&result, &later);
+    assert_eq!(printed, "");
+}
+
+#[test]
+fn a_terminate_that_lands_while_the_loop_is_parked_wakes_it() {
+    let started = Instant::now();
+    let result = compact_engine::run(move |builder| {
+        let (spinning, spun) = mpsc::channel();
+        let sink = Terminator {
+            printed: Arc::default(),
+            spinning,
+        };
+        let mut runtime = support::build(builder.console(Console::Custom(Box::new(sink))))?;
+        let handle = runtime.interrupt_handle();
+        thread::spawn(move || {
+            if spun.recv().is_ok() {
+                // Long enough for the loop to park on the timer.
+                thread::sleep(Duration::from_millis(500));
+                handle.terminate();
+            }
+        });
+        Ok::<_, EngineError>(
+            runtime
+                .run_main_code(
+                    "main",
+                    "setTimeout(() => console.log('late'), 30_000); console.log('spin');",
+                )
+                .map(drop),
+        )
+    })
+    .unwrap()
+    .unwrap();
+    assert!(matches!(result, Err(EngineError::Terminated)), "{result:?}");
+    let elapsed = started.elapsed();
+    assert!(elapsed >= Duration::from_millis(500), "{elapsed:?}");
+    assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
+}
+
+#[test]
 fn a_terminate_while_the_loop_waits_on_a_timer_ends_the_run_at_once() {
     let started = Instant::now();
     let (result, later, printed) = terminated_run(|runtime| {
@@ -219,25 +270,60 @@ fn a_terminate_while_the_loop_waits_on_a_timer_ends_the_run_at_once() {
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
-#[test]
-fn a_runtime_terminated_while_idle_drops_with_work_queued() {
-    let output = compact_engine::run(|builder| {
-        let mut runtime = support::build(builder.console(Console::Capture))?;
+/// Collects every console line into shared text that outlives the runtime.
+struct Shared(Arc<Mutex<String>>);
+
+impl ConsoleSink for Shared {
+    fn write(&mut self, _stream: Stream, text: &str) {
+        self.0.lock().unwrap().push_str(text);
+    }
+}
+
+/// Queues work on an idle runtime, terminates it from another thread if `terminate`, then
+/// drives the loop and drops the runtime. Returns the loop's result and every line JS
+/// printed, drop included.
+fn idle_runtime_with_work_queued(terminate: bool) -> (Result<(), EngineError>, String) {
+    let printed = Arc::new(Mutex::new(String::new()));
+    let sink = Shared(Arc::clone(&printed));
+    let result = compact_engine::run(move |builder| {
+        let mut runtime = support::build(builder.console(Console::Custom(Box::new(sink))))?;
         runtime.execute_script(
             "queue.js",
             format!(
-                "{QUEUED}setInterval(() => console.log('interval'), 1);
+                "{QUEUED}const interval = setInterval(() => {{
+                   console.log('interval');
+                   clearInterval(interval);
+                 }}, 1);
                  globalThis.registry = new FinalizationRegistry(() => console.log('finalized'));
                  registry.register({{}}, 'held');"
             ),
         )?;
-        let handle = runtime.interrupt_handle();
-        thread::spawn(move || handle.terminate()).join().unwrap();
-        let output = runtime.take_output();
+        if terminate {
+            let handle = runtime.interrupt_handle();
+            thread::spawn(move || handle.terminate()).join().unwrap();
+        }
+        let result = runtime.run_event_loop();
         drop(runtime);
-        Ok::<_, EngineError>(output)
+        Ok::<_, EngineError>(result)
     })
     .unwrap()
     .unwrap();
-    assert_eq!(output.stdout, "");
+    let printed = printed.lock().unwrap().clone();
+    (result, printed)
+}
+
+#[test]
+fn a_runtime_terminated_while_idle_runs_no_queued_work_and_drops() {
+    let (result, printed) = idle_runtime_with_work_queued(true);
+    assert!(matches!(result, Err(EngineError::Terminated)), "{result:?}");
+    assert_eq!(printed, "");
+}
+
+#[test]
+fn the_same_queued_work_runs_when_the_runtime_is_not_terminated() {
+    let (result, printed) = idle_runtime_with_work_queued(false);
+    result.unwrap();
+    for line in ["timer", "immediate", "nextTick", "interval"] {
+        assert!(printed.contains(line), "{line} missing from {printed:?}");
+    }
 }
