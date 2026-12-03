@@ -3,8 +3,8 @@
 //!
 //! `platform` owns the process-wide V8 platform thread and spawns every JS thread.
 //! `builder` holds the settings one JS thread's runtime is built from, `runtime` is the
-//! synchronous facade over that runtime, and `error` maps `deno_core`'s errors onto the
-//! engine's. `host` holds the engine's ops and the bootstrap scripts under `src/js/`,
+//! synchronous facade over that runtime, `convert` moves values between JS and JSON
+//! exactly, and `error` maps `deno_core`'s errors onto the engine's. `host` holds the engine's ops and the bootstrap scripts under `src/js/`,
 //! which build the Node-like globals and then remove `Deno` from the global scope.
 //! `loader` is the module loader: it serves consumer built-in modules, runs the
 //! consumer's hook, and loads files by format; `resolve` holds Node's resolution rules.
@@ -126,6 +126,7 @@
 mod builder;
 mod builtins;
 mod cjs;
+mod convert;
 mod error;
 mod files;
 mod host;
