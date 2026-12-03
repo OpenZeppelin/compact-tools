@@ -158,10 +158,10 @@ fn the_trace_is_empty_when_tracing_is_off() {
 }
 
 compact_engine::deno_core::extension!(
-    trace_probe,
-    js = ["ext:trace_probe/probe.js" = {
+    trace_recorder,
+    js = ["ext:trace_recorder/record.js" = {
         source = "((ops) => {
-  globalThis.recordTrace = (kind) => ops.op_engine_trace(kind, 'probe');
+  globalThis.recordTrace = (kind) => ops.op_engine_trace(kind, 'recorded');
 })(Deno.core.ops);"
     }]
 );
@@ -170,7 +170,7 @@ compact_engine::deno_core::extension!(
 fn an_unknown_trace_kind_throws_instead_of_vanishing() {
     let (thrown, trace) = support::with_fixture(
         "node-host",
-        |builder| builder.trace(true).extension(trace_probe::init()),
+        |builder| builder.trace(true).extension(trace_recorder::init()),
         |runtime| {
             let thrown = support::eval_json(
                 runtime,
@@ -185,7 +185,7 @@ fn an_unknown_trace_kind_throws_instead_of_vanishing() {
     assert_eq!(
         trace,
         [TraceEntry {
-            capability: "probe".to_owned(),
+            capability: "recorded".to_owned(),
             kind: TraceKind::Shim,
             count: 1,
         }]

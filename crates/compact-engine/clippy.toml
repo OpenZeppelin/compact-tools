@@ -1,5 +1,6 @@
 # The engine writes no file, spawns no process, opens no socket and reads no host env,
-# cwd, args or temp dir. Tests may create directories through `tempfile` only.
+# cwd, args or temp dir. Tests create files through `tempfile`; the few that also make a
+# FIFO or a symlink, or rerun their own binary, carry an `expect` with the reason.
 # This file replaces the root clippy.toml for this crate, so it repeats the V8 lines.
 disallowed-methods = [
   { path = "deno_core::JsRuntime::new", reason = "only the platform module creates V8 runtimes" },
