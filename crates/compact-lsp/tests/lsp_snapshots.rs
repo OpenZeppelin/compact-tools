@@ -18,6 +18,14 @@ use common::{
 };
 use serde_json::{Value, json};
 
+/// Sorts object keys in every snapshot of the calling test. `serde_json` keeps
+/// insertion order when another workspace crate turns on its `preserve_order`.
+fn sorted_keys() -> insta::internals::SettingsBindDropGuard {
+    let mut settings = insta::Settings::clone_current();
+    settings.set_sort_maps(true);
+    settings.bind_to_scope()
+}
+
 fn start_server(root: &std::path::Path) -> LspClient {
     let mut client = LspClient::start();
     initialize(&mut client, &format!("file://{}", root.display()));
@@ -94,6 +102,7 @@ fn labels_of(response: &Value) -> Vec<String> {
 /// diff (server_info carries the version and is deliberately excluded).
 #[test]
 fn test_snapshot_initialize_capabilities() {
+    let _sorted = sorted_keys();
     let temp = tempfile::tempdir().expect("tempdir");
     let root_uri = format!("file://{}", temp.path().display());
     let mut client = LspClient::start();
@@ -107,6 +116,7 @@ fn test_snapshot_initialize_capabilities() {
 
 #[test]
 fn test_snapshot_document_symbols() {
+    let _sorted = sorted_keys();
     let temp = tempfile::tempdir().expect("tempdir");
     let root = copy_fixtures_to(temp.path());
     let mut client = start_server(&root);
@@ -128,6 +138,7 @@ fn test_snapshot_document_symbols() {
 
 #[test]
 fn test_snapshot_folding_ranges() {
+    let _sorted = sorted_keys();
     let temp = tempfile::tempdir().expect("tempdir");
     let root = copy_fixtures_to(temp.path());
     let mut client = start_server(&root);
@@ -142,6 +153,7 @@ fn test_snapshot_folding_ranges() {
 
 #[test]
 fn test_snapshot_semantic_tokens() {
+    let _sorted = sorted_keys();
     let temp = tempfile::tempdir().expect("tempdir");
     let root = copy_fixtures_to(temp.path());
     let mut client = start_server(&root);
@@ -159,6 +171,7 @@ fn test_snapshot_semantic_tokens() {
 
 #[test]
 fn test_snapshot_hover() {
+    let _sorted = sorted_keys();
     let temp = tempfile::tempdir().expect("tempdir");
     let root = copy_fixtures_to(temp.path());
     let mut client = start_server(&root);
@@ -200,6 +213,7 @@ fn test_snapshot_hover() {
 
 #[test]
 fn test_snapshot_member_completion() {
+    let _sorted = sorted_keys();
     let temp = tempfile::tempdir().expect("tempdir");
     let root = copy_fixtures_to(temp.path());
     let mut client = start_server(&root);
