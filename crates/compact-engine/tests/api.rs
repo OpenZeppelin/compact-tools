@@ -235,6 +235,79 @@ fn a_terminated_runtime_refuses_later_calls() {
 }
 
 #[test]
+fn with_js_runtime_runs_js_that_creates_a_timer() {
+    let (value, after_terminate) = support::with_runtime(|runtime| {
+        let value = runtime.with_js_runtime(|js| {
+            js.execute_script("t.js", "setTimeout(() => {}, 1); 1")
+                .is_ok()
+        })?;
+        runtime.run_event_loop()?;
+        runtime.interrupt_handle().terminate();
+        Ok((value, runtime.with_js_runtime(|_| ()).unwrap_err()))
+    })
+    .unwrap();
+    assert!(value);
+    assert!(
+        matches!(after_terminate, EngineError::Terminated),
+        "{after_terminate:?}"
+    );
+}
+
+fn outer_tokio() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn driving_the_loop_inside_another_tokio_runtime_is_refused() {
+    let (inside_block_on, inside_enter, script, outside) = compact_engine::run(|builder| {
+        let outer = outer_tokio();
+        let mut runtime = support::build(builder).unwrap();
+        let inside_block_on = outer.block_on(async { runtime.run_event_loop() });
+        let (inside_enter, script) = {
+            let _guard = outer.enter();
+            (
+                runtime.run_event_loop(),
+                runtime.execute_script("t.js", "1").map(drop),
+            )
+        };
+        (
+            inside_block_on,
+            inside_enter,
+            script,
+            runtime.run_event_loop(),
+        )
+    })
+    .unwrap();
+    assert!(
+        matches!(inside_block_on, Err(EngineError::NestedRuntime)),
+        "{inside_block_on:?}"
+    );
+    assert!(
+        matches!(inside_enter, Err(EngineError::NestedRuntime)),
+        "{inside_enter:?}"
+    );
+    script.unwrap();
+    outside.unwrap();
+}
+
+#[test]
+fn a_runtime_built_and_dropped_inside_another_tokio_runtime_does_not_panic() {
+    let script = compact_engine::run(|builder| {
+        outer_tokio().block_on(async {
+            let mut runtime = support::build(builder).unwrap();
+            runtime
+                .execute_script("t.js", "setTimeout(() => {}, 1); 1")
+                .map(drop)
+        })
+    })
+    .unwrap();
+    script.unwrap();
+}
+
+#[test]
 fn a_js_value_dropped_after_its_runtime_is_harmless() {
     compact_engine::run(|builder| {
         let mut runtime = support::build(builder).unwrap();

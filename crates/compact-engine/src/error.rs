@@ -73,6 +73,11 @@ pub enum EngineError {
     /// Every later call that runs JS returns this; see [`Runtime`](crate::Runtime).
     #[error("the runtime failed after an earlier script error")]
     Failed,
+    /// A call that drives the event loop ran with another tokio runtime's context entered:
+    /// inside its `block_on`, a task or an `enter` guard. Drive the engine from synchronous
+    /// code on its JS thread.
+    #[error("the engine was driven from inside another tokio runtime")]
+    NestedRuntime,
     /// `deno_core` failures with no JS error behind them.
     #[error("V8 engine failure")]
     Core(#[source] CoreError),
