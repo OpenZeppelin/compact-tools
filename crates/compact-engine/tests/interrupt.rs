@@ -204,6 +204,32 @@ fn an_endless_interval_ends_the_run_and_never_fires_again() {
 }
 
 #[test]
+fn a_spin_in_to_json_ends_value_json_with_terminated() {
+    let (result, later, printed) = terminated_run(|runtime| {
+        let value = runtime.execute_script(
+            "value.js",
+            "({ toJSON() { console.log('spin'); for (;;) {} } })",
+        )?;
+        runtime.value_json(&value).map(drop)
+    });
+    assert_terminated(&result, &later);
+    assert_eq!(printed, "");
+}
+
+#[test]
+fn a_spin_in_a_getter_ends_deserialize_with_terminated() {
+    let (result, later, printed) = terminated_run(|runtime| {
+        let value = runtime.execute_script(
+            "value.js",
+            "({ get a() { console.log('spin'); for (;;) {} } })",
+        )?;
+        runtime.deserialize::<serde_json::Value>(&value).map(drop)
+    });
+    assert_terminated(&result, &later);
+    assert_eq!(printed, "");
+}
+
+#[test]
 fn a_spin_in_a_promise_job_queued_by_a_timer_ends_the_run() {
     let (result, later, printed) = terminated_run(|runtime| {
         runtime
