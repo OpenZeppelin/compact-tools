@@ -164,7 +164,10 @@
 
   const setImmediate = (callback, ...args) => {
     checkCallback(callback);
-    return queueImmediate(inContext(callback), args.length > 0 ? args : undefined);
+    return queueImmediate(
+      inContext(callback),
+      args.length > 0 ? args : undefined,
+    );
   };
 
   const clearImmediate = (immediate) => {

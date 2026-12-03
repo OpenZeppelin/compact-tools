@@ -536,7 +536,10 @@ row('aliases.calls', [
 ]);
 
 // fs options and inputs past the basic reads.
-row('fs.readdirSyncRecursive', fs.readdirSync(files, { recursive: true }).sort());
+row(
+  'fs.readdirSyncRecursive',
+  fs.readdirSync(files, { recursive: true }).sort(),
+);
 row(
   'fs.readdirSyncRecursiveDirents',
   fs
@@ -553,7 +556,11 @@ row(
   'fs.direntParentPath',
   fs
     .readdirSync(files, { withFileTypes: true })
-    .map((entry) => [entry.name, relative(entry.parentPath), Object.keys(entry)])
+    .map((entry) => [
+      entry.name,
+      relative(entry.parentPath),
+      Object.keys(entry),
+    ])
     .sort(),
 );
 {
@@ -562,7 +569,13 @@ row(
       run();
       return 'no error';
     } catch (error) {
-      return [error.code, error.message, error.errno, error.syscall, error.path];
+      return [
+        error.code,
+        error.message,
+        error.errno,
+        error.syscall,
+        error.path,
+      ];
     }
   };
   row('fs.emptyPath', [
