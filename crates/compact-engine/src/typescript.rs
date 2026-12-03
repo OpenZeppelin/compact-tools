@@ -50,15 +50,15 @@ pub(crate) fn transpile(url: &Url, source: String) -> Result<Output, CodedError>
             ),
         ));
     }
-    match run(url, source.clone(), Mode::StripOnly) {
-        Err(Failure::Unsupported) => match run(url, source, Mode::Transform) {
-            Ok(output) => Ok(output),
-            Err(Failure::Unsupported) => Err(invalid(url, "unsupported syntax")),
-            Err(Failure::Invalid(text)) => Err(invalid(url, &text)),
-        },
-        Err(Failure::Invalid(text)) => Err(invalid(url, &text)),
-        Ok(output) => Ok(output),
-    }
+    // `operate` consumes the source and never hands it back, so the fallback needs a copy.
+    let output = match run(url, source.clone(), Mode::StripOnly) {
+        Err(Failure::Unsupported) => run(url, source, Mode::Transform),
+        stripped => stripped,
+    };
+    output.map_err(|failure| match failure {
+        Failure::Invalid(text) => invalid(url, &text),
+        Failure::Unsupported => invalid(url, "unsupported syntax"),
+    })
 }
 
 enum Failure {
