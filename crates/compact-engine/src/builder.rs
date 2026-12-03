@@ -52,6 +52,8 @@ impl RuntimeBuilder {
     }
 
     /// Required. An absolute path to a directory: the engine never reads the host cwd.
+    /// Relative main paths, bare imports from built-in modules and `import()` from scripts
+    /// resolve from it.
     pub fn project_root(mut self, dir: impl Into<PathBuf>) -> Self {
         self.project_root = Some(dir.into());
         self
@@ -83,7 +85,8 @@ impl RuntimeBuilder {
         self
     }
 
-    /// `process.cwd()`, an absolute path. Defaults to the project root.
+    /// `process.cwd()`, an absolute path, and the base of relative `node:fs` paths.
+    /// Defaults to the project root.
     pub fn cwd(mut self, dir: impl Into<PathBuf>) -> Self {
         self.cwd = Some(dir.into());
         self
@@ -119,18 +122,26 @@ impl RuntimeBuilder {
     }
 
     /// Consulted on every import, dynamic import and `require`, after the engine's own
-    /// resolution. Replaces an earlier hook.
+    /// resolution. Not consulted for the main module or [`Runtime::import`]. Replaces an
+    /// earlier hook.
     pub fn module_hook(mut self, hook: impl ModuleHook) -> Self {
         self.hook = Some(Box::new(hook));
         self
     }
 
-    /// Adds a consumer extension, for its ops.
+    /// Adds a consumer extension, for its ops. `#[op2]` and `extension!` expand to
+    /// `::deno_core` paths, so the consumer depends on `deno_core` directly, at the exact
+    /// version this crate re-exports.
     ///
-    /// JS reaches the ops only through the extension's own `js` files: they run before the
-    /// engine removes `Deno` from the global scope, so they can capture `Deno.core.ops`.
-    /// A panic inside an op aborts the process, every runtime with it: ops must return
-    /// errors instead.
+    /// JS reaches the ops only through the extension's own `js` files. They run before the
+    /// engine's bootstrap, so they can capture `Deno.core.ops`, and `Buffer`, `process`
+    /// and the timers do not exist yet.
+    ///
+    /// Two op mistakes abort the process, every runtime with it:
+    /// - a panic: return an error instead;
+    /// - blocking on the thread's tokio runtime (`Handle::block_on`) while the engine
+    ///   drives it, as it does inside `run_main_*`, `import`, `call` and
+    ///   `run_event_loop`: write an async op instead.
     pub fn extension(mut self, extension: Extension) -> Self {
         self.extensions.push(extension);
         self
@@ -192,8 +203,8 @@ impl RuntimeBuilder {
 /// shared with the consumer's ops.
 ///
 /// Its result is used as is: never resolved again and never passed to the hook again.
-/// A panic inside it becomes a JS error with `code` `ERR_ENGINE_CALLBACK_PANIC` in the
-/// importing JS.
+/// A panic inside it fails the import with a JS error whose `code` is
+/// `ERR_ENGINE_CALLBACK_PANIC`, or `ERR_MODULE_NOT_FOUND` for a dynamic import.
 pub trait ModuleHook: 'static {
     /// `None` keeps the engine's result, including its error.
     fn substitute(&self, request: &Request<'_>) -> Option<Substitution>;
@@ -202,10 +213,13 @@ pub trait ModuleHook: 'static {
 /// One import as the hook sees it.
 #[derive(Debug)]
 pub struct Request<'a> {
+    /// The specifier as written in the import or `require`.
     pub specifier: &'a str,
+    /// The URL of the importing module.
     pub referrer: &'a Url,
     /// `None` when Node rules found nothing.
     pub resolved: Option<&'a Url>,
+    /// How the request was made.
     pub kind: ImportKind,
 }
 
@@ -213,8 +227,11 @@ pub struct Request<'a> {
 /// are reported as `Dynamic`: `deno_core` does not tell them apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportKind {
+    /// An `import` declaration.
     Static,
+    /// An `import()` expression.
     Dynamic,
+    /// A `require` call in a CommonJS module.
     Require,
 }
 
@@ -243,12 +260,18 @@ pub enum Console {
 /// Receives console output on the JS thread. Writing to the console from inside `write`
 /// fails with a JS error.
 pub trait ConsoleSink: 'static {
+    /// One `console.*` call, its trailing newline included, or one
+    /// `process.stdout.write` or `process.stderr.write` chunk as given.
     fn write(&mut self, stream: Stream, text: &str);
 }
 
+/// The stream a console write targets: `log`, `info`, `debug` and `process.stdout` go to
+/// `Stdout`; `warn`, `error`, `trace`, `process.stderr` and process warnings to `Stderr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stream {
+    /// Standard output.
     Stdout,
+    /// Standard error.
     Stderr,
 }
 

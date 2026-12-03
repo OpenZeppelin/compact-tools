@@ -17,25 +17,50 @@ pub enum EngineError {
     /// The thread that initialised V8 is gone or never started.
     #[error("the V8 platform thread has stopped")]
     PlatformStopped,
+    /// The OS refused a new JS thread.
     #[error("cannot start a JS thread")]
     Spawn(#[source] io::Error),
-    /// `message` is the panic payload when it is a string.
+    /// The [`spawn`](crate::spawn) closure panicked. The next `spawn` still works.
     #[error("the JS thread panicked: {message}")]
-    Panicked { message: String },
-    /// `path` is empty when no project root was set.
+    Panicked {
+        /// The panic payload when it is a string.
+        message: String,
+    },
+    /// The project root or the cwd is not an absolute path to a directory.
     #[error("{}", root_message(path))]
-    ProjectRoot { path: PathBuf },
+    ProjectRoot {
+        /// Empty when no project root was set.
+        path: PathBuf,
+    },
+    /// V8 refused to create the runtime.
     #[error("cannot create the V8 runtime")]
     Create(#[source] CoreError),
-    /// Boxed: a script error is large, and every engine result carries this enum.
+    /// A JS exception, or a module that failed to load. Boxed: a script error is large,
+    /// and every engine result carries this enum.
     #[error(transparent)]
     Script(Box<ScriptError>),
+    /// [`Runtime::call`](crate::Runtime::call) named an export the module lacks.
     #[error("{module} has no export named {export}")]
-    NoSuchExport { module: Url, export: String },
+    NoSuchExport {
+        /// The module's URL.
+        module: Url,
+        /// The export name as given.
+        export: String,
+    },
+    /// [`Runtime::call`](crate::Runtime::call) named an export that is not a function.
     #[error("export {export} of {module} is not a function")]
-    NotCallable { module: Url, export: String },
+    NotCallable {
+        /// The module's URL.
+        module: Url,
+        /// The export name as given.
+        export: String,
+    },
+    /// A value could not cross between Rust and JS.
     #[error("cannot convert a JS value: {reason}")]
-    Convert { reason: String },
+    Convert {
+        /// V8's or `serde`'s message.
+        reason: String,
+    },
     /// The event loop went idle while the awaited promise was still pending: nothing left
     /// could settle it.
     #[error("the promise never settled: the event loop went idle first")]
@@ -69,16 +94,20 @@ fn root_message(path: &Path) -> String {
 #[derive(Debug, Error)]
 #[error("{kind}: {}", self.headline())]
 pub struct ScriptError {
+    /// Whether loading failed or JS threw after loading.
     pub kind: ScriptErrorKind,
     /// The error class, such as `TypeError`. `None` when the thrown value is not an error.
     pub name: Option<String>,
+    /// The error's message, or the thrown value as text when it is not an error.
     pub message: String,
     /// The `code` an engine error carries, such as `ERR_MODULE_NOT_FOUND`. A `code` that
     /// user code assigned to an error is not carried.
     pub code: Option<String>,
     /// V8's stack text, frames already mapped.
     pub stack: Option<String>,
+    /// The stack frames, innermost first.
     pub frames: Vec<Frame>,
+    /// The error's `cause`, mapped the same way. A cause chain that loops ends early.
     #[source]
     pub cause: Option<Box<ScriptError>>,
 }
@@ -159,12 +188,16 @@ impl fmt::Display for ScriptErrorKind {
     }
 }
 
-/// One stack frame. Line and column are 1-based.
+/// One stack frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
+    /// The file's URL, after any source map: a `file:` URL for a file on disk.
     pub url: Option<String>,
+    /// 1-based line.
     pub line: Option<u32>,
+    /// 1-based column.
     pub column: Option<u32>,
+    /// The function name, when V8 has one.
     pub function: Option<String>,
 }
 

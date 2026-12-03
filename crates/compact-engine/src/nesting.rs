@@ -3,8 +3,9 @@
 //! swc recurses once per nesting level and a Rust stack overflow aborts the process, so a
 //! source nested past [`LIMIT`] is refused before parsing. Brackets inside strings and
 //! comments count too: the guard reads raw bytes. It does not cover a long flat operator
-//! chain (`1 + 1 + ...`), which also recurses in swc: about 300,000 terms overflow an
-//! 8 MiB stack and 1,000,000 a 64 MiB one, while V8 itself runs such a file.
+//! chain (`1 + 1 + ...`), which also recurses in swc: in an unoptimised build, 100,000
+//! terms load and 300,000 overflow the 64 MiB JS thread stack, while V8 itself runs
+//! 1,000,000 terms of plain JavaScript.
 
 /// Above the deepest real package source found (about 1,500) and below where swc
 /// overflows the 64 MiB JS thread stack in an unoptimised build (between 3,000 and

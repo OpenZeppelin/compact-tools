@@ -12,4 +12,5 @@ no Node reference to bless.
 | `node_modules/mapped/` | external, `Gen.compact` present | `node_modules/mapped/gen.js:2:9` |
 | `inline/` | `data:` URL naming `../with/Gen.compact` | `with/Gen.compact:10:5`, even when off |
 
-`Gen.compact` is not Compact source: only its line count matters.
+`Gen.compact` is not Compact source: only its line count matters. Each `package.json`
+sets `"type": "module"`, so every `gen.js` loads as an ES module.
