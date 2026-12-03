@@ -180,7 +180,7 @@ impl DocComment {
         let mut prose: Vec<Prose> = Vec::new();
         let mut open: Option<Open> = None;
 
-        for (line_offset, line) in inner.lines().enumerate() {
+        for (line_offset, line, start) in logical_lines(inner) {
             let content = strip_gutter(line).trim();
 
             if content.is_empty() {
@@ -193,7 +193,7 @@ impl DocComment {
                     tag,
                     value: value.to_owned(),
                     line_offset,
-                    column_offset: line.find('@').unwrap_or(0),
+                    column_offset: start + line.find('@').unwrap_or(0),
                 });
                 open = Some(Open::Tag(tags.len() - 1));
                 continue;
@@ -208,7 +208,7 @@ impl DocComment {
                     prose.push(Prose {
                         text: String::new(),
                         line_offset,
-                        column_offset: line.len() - strip_gutter(line).trim_start().len(),
+                        column_offset: start + line.len() - strip_gutter(line).trim_start().len(),
                     });
                     open = Some(Open::Prose(index));
                     &mut prose[index].text
@@ -251,6 +251,20 @@ impl DocComment {
     pub fn value(&self, tag: &Tag) -> Option<&str> {
         self.first(tag).map(|occurrence| occurrence.value.as_str())
     }
+}
+
+/// The lines of a doc comment body, each with the index of its `\n`-delimited row and its
+/// byte offset in that row. `\r\n`, `\r` and `\n` all end a line; positions stay in rows,
+/// the line model of tree-sitter and of every edit.
+fn logical_lines(inner: &str) -> impl Iterator<Item = (usize, &str, usize)> {
+    inner.split('\n').enumerate().flat_map(|(row, text)| {
+        let text = text.strip_suffix('\r').unwrap_or(text);
+        text.split('\r').scan(0, move |start, line| {
+            let at = *start;
+            *start += line.len() + '\r'.len_utf8();
+            Some((row, line, at))
+        })
+    })
 }
 
 /// Removes the leading whitespace, one `*`, and one following space from a comment line.
@@ -432,6 +446,33 @@ mod tests {
             ]
         );
         assert_eq!(doc.value(&Tag::new("@notice")), Some("first"));
+    }
+
+    #[test]
+    fn every_line_ending_ends_a_doc_line_and_positions_stay_in_rows() {
+        for ending in ["\n", "\r\n", "\r"] {
+            let doc =
+                DocComment::parse(&format!("/**\n * @description A.{ending} * @return x\n */"));
+            let tags: Vec<(&str, &str)> = doc
+                .tags()
+                .iter()
+                .map(|occurrence| (occurrence.tag.as_str(), occurrence.value.as_str()))
+                .collect();
+            assert_eq!(
+                tags,
+                [("@description", "A."), ("@return", "x")],
+                "{ending:?}"
+            );
+        }
+
+        let doc = DocComment::parse("/**\n * @description A.\r * @return x\n */");
+        let returns = doc
+            .first(&Tag::new("@return"))
+            .expect("the tag after `\\r`");
+        assert_eq!(
+            (returns.line_offset, returns.column_offset),
+            (1, " * @description A.\r * ".len())
+        );
     }
 
     #[test]

@@ -49,11 +49,13 @@ Gaps.compact:17:3 lint/missing-constraints  FIXABLE  ━━━━━━━━━
 
   i Add a doc comment holding @constraints k=?, rows=?, or run compact-lint fix.
 
-  i Unsafe fix: Insert @constraints k=?, rows=?
+  i Unsafe fix: Insert a doc skeleton for circuit `run`
 
       17 │ + ··/**
-      18 │ + ···*·@constraints·k=?,·rows=?
-      19 │ + ···*/
+      18 │ + ···*·@description·TODO
+      19 │ + ···*
+      20 │ + ···*·@constraints·k=?,·rows=?
+      21 │ + ···*/
 
 Gaps.compact:17:3 lint/missing-doc  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 

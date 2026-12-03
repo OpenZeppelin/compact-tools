@@ -65,7 +65,84 @@ jobs:
 
       - name: Check the generated parser is up to date
         working-directory: crates/compact-tree-sitter
-        run: npx -y tree-sitter-cli@0.25.8 generate
+        run: npx -y tree-sitter-cli@0.26.13 generate
 
       - name: Fail if regeneration changed the parser
         run: git diff --exit-code -- crates/compact-tree-sitter/src
+
+  # The `rust` job has no Compact toolchain, so these suites self-skip there.
+  lsp-toolchains:
+    name: Language server on Compact ${{ matrix.toolchain }}
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["0.31.1", "0.34.0", "0.35.0", "0.36.1"]
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+        with:
+          egress-policy: audit
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: |
+          rustup toolchain install 1.96 --profile minimal --component rustfmt --component clippy
+          rustup show active-toolchain
+
+      - name: Setup Compact Compiler
+        uses: midnightntwrk/setup-compact-action@4130145456ad3f45934788dd4a65647eb283e658 # loose commit/not released
+        with:
+          compact-version: ${{ matrix.toolchain }}
+
+      # Discovery would otherwise follow the active toolchain. Pinning both paths,
+      # plus COMPACT_LSP_EXPECT_COMPILER below, makes a wrong install fail the leg.
+      - name: Point discovery at the installed toolchain
+        env:
+          TOOLCHAIN: ${{ matrix.toolchain }}
+        run: |
+          root="${COMPACT_DIRECTORY:-$HOME/.compact}/versions/$TOOLCHAIN"
+          shopt -s nullglob
+          targets=("$root"/*/)
+          if [ "${#targets[@]}" -ne 1 ]; then
+            echo "::error::expected one target directory under $root"
+            ls -la "$root" || true
+            exit 1
+          fi
+          dir="${targets[0]%/}"
+          for bin in compactc.bin format-compact; do
+            if [ ! -x "$dir/$bin" ]; then
+              echo "::error::$dir/$bin is missing"
+              ls -la "$dir"
+              exit 1
+            fi
+          done
+          "$dir/compactc.bin" --version
+          {
+            echo "COMPACT_COMPILER=$dir/compactc.bin"
+            echo "COMPACT_FORMATTER=$dir/format-compact"
+          } >> "$GITHUB_ENV"
+
+      - name: Run the compiler-backed suites
+        env:
+          COMPACT_LSP_REQUIRE_COMPILER: "1"
+          COMPACT_LSP_REQUIRE_FORMATTER: "1"
+          COMPACT_LSP_EXPECT_COMPILER: ${{ matrix.toolchain }}
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/lsp-tests.log"
+          cargo test -p compact-analyzer -p compact-lsp --no-fail-fast -- --nocapture 2>&1 | tee "$log"
+          if grep -q '^skipping' "$log"; then
+            echo "::error::a test skipped on toolchain $COMPACT_LSP_EXPECT_COMPILER"
+            grep '^skipping' "$log"
+            exit 1
+          fi

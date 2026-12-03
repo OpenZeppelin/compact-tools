@@ -1,0 +1,13 @@
+Overrun.compact:3:8 parse ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Parse error: the parser does not end a block comment at a `*/` after an even run of `*`.
+
+    1 │ pragma language_version >= 0.23.0;
+    2 │ 
+  > 3 │ /** a **/
+      │        ^^
+    4 │ export ledger first: Field;
+    5 │ /* b */
+
+  i Put a space before the `*/`; the doc rules are skipped for this file.
+

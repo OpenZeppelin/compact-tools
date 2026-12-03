@@ -19,9 +19,23 @@ path = "src/lib.rs"
 [[bin]]
 name = "compact-mock"
 path = "src/main.rs"
+required-features = ["cli"]
+
+# The tests below run the binary.
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[[test]]
+name = "diagnostics"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
 
 [dependencies]
-clap.workspace = true
+clap = { workspace = true, optional = true }
 serde.workspace = true
 globset.workspace = true
 thiserror.workspace = true

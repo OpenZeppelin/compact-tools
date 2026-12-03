@@ -192,7 +192,8 @@ Not fixed:
   it would lose the value.
 - `doc-placeholder` — the text a placeholder stands for comes from a human.
 - `constraints-placeholder` — filling `k=?` needs a real measurement.
-- `parse` — the file does not parse, so no rewrite is trustworthy.
+- `parse` — the file holds a syntax defect outside a circuit or constructor body, so no
+  rewrite is trustworthy.
 - `format` — that is `compact format`'s job.
 - A forbidden tag with no `tags.rename` entry stays a `check` finding.
 
@@ -229,8 +230,8 @@ compact-lint fill-constraints [PATHS]... [--config <file>] [--dry-run] [--no-com
 
 Scope is the annotations that already exist: every exported non-pure circuit whose doc
 comment carries `constraints.tag`, whatever its value. A circuit with no annotation is
-`fix`'s job and is left alone here. A file holding a parse defect is skipped, so `check`
-stays the place a syntax error is reported.
+`fix`'s job and is left alone here. A file holding a syntax defect outside a circuit or
+constructor body is skipped, so `check` stays the place a syntax error is reported.
 
 A note after the value, such as `(zkir-v3)`, stays while the measurement matches and is
 dropped when the value changes.
@@ -339,7 +340,7 @@ written.
 | `constraints-placeholder` | The constraints value still holds a `?`. |
 | `constraints-unmeasured` | `fill-constraints` only: the source compiled but measured no circuit of that name. |
 | `constraints-unmeasurable` | `fill-constraints` only: no measurement source resolves for the file. |
-| `parse` | The file holds a syntax defect; the first one is reported and the doc rules are skipped for that file. |
+| `parse` | The file holds a syntax defect outside a circuit or constructor body; the first one is reported and the doc rules are skipped for that file. |
 | `format` | `compact format --check` reported the file. |
 | `mock-coverage` | `compact.toml` has a `[mock]` table, and a module under its `src` has no generated mock, or an exported circuit is exposed by none of its mocks, or the table fails to load. |
 

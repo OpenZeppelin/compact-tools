@@ -56,15 +56,25 @@ similar = "2.7"
 # The stripper deno_ast 0.53.3 pins internally: bump both together, or two swc stacks build.
 swc_ts_fast_strip = "=36.0.0"
 thiserror = "2.0"
-# deno_core needs a tokio context; the engine runs one current-thread runtime per JS thread.
-tokio = { version = "1.54", features = ["rt", "time"] }
 toml = "1.1"
 tree-sitter = "0.25"
-compact-tree-sitter = { version = "0.1.0", path = "crates/compact-tree-sitter" }
-compact-mock = { version = "0.1.0", path = "crates/compact-mock" }
+compact-tree-sitter = { version = "0.2.0", path = "crates/compact-tree-sitter" }
+compact-mock = { version = "0.1.0", path = "crates/compact-mock", default-features = false }
+compact-lint = { version = "0.2.0", path = "crates/compact-lint", default-features = false }
 compact-toolchain = { version = "0.1.0", path = "crates/compact-toolchain" }
 tree-sitter-language = "0.1"
 tempfile = "3.27"
 walkdir = "2.5"
+dashmap = "6"
+lsp-types = { package = "ls-types", version = "0.0.6" }
+regex = "1"
+ropey = { version = "1.6", default-features = false, features = ["cr_lines", "simd"] }
+# Also the context deno_core needs: the engine runs one current-thread runtime per JS thread.
+tokio = { version = "1.47", features = ["full", "process"] }
+tower-lsp = { package = "tower-lsp-server", version = "0.23" }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 assert_cmd = "2.2"
+insta = { version = "1", features = ["json"] }
+proptest = "1"

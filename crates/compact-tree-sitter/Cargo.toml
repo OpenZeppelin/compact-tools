@@ -1,12 +1,13 @@
 [package]
 name = "compact-tree-sitter"
-version = "0.1.0"
-description = "Declaration-level Compact grammar for tree-sitter"
+version = "0.2.0"
+description = "Compact grammar for tree-sitter, vendored from tree-sitter-compact"
 build = "bindings/rust/build.rs"
 edition.workspace = true
-license.workspace = true
+license = "Apache-2.0"
 repository.workspace = true
 rust-version.workspace = true
+publish = false
 
 include = [
   "bindings/rust/*",
@@ -15,8 +16,13 @@ include = [
   "src/*",
   "tree-sitter.json",
   "LICENSE*",
+  "NOTICE",
   "README.md",
 ]
+
+[package.metadata.compact]
+language = ">=0.23.0 <=0.28.0"
+toolchain = ">=0.31.1 <=0.36.1"
 
 [lints]
 workspace = true

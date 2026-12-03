@@ -9,15 +9,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod buffer;
 pub mod check;
 pub mod config;
 pub mod diagnostic;
 pub mod discover;
 pub mod doc;
 pub mod edit;
+#[cfg(feature = "cli")]
 pub mod fill;
 pub mod fix;
 pub mod format;
+#[cfg(feature = "cli")]
 pub mod measure;
 pub mod mock_coverage;
 pub mod model;

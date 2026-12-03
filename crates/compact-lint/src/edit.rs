@@ -209,6 +209,20 @@ pub fn newline_of(source: &str) -> &'static str {
 /// Rewrites `source` with every edit, merging the edits that share a doc comment.
 #[must_use]
 pub fn apply(source: &str, edits: &[Edit], newline: &str) -> String {
+    let mut out = source.to_owned();
+    for (range, text) in replacements(source, edits, newline).into_iter().rev() {
+        if range.end <= out.len() {
+            out.replace_range(range, &text);
+        }
+    }
+    out
+}
+
+/// The byte replacements [`apply`] splices into `source`, in ascending order. Edits that
+/// share a doc comment merge into one replacement; inserts at one offset keep the order
+/// `apply` gives their text.
+#[must_use]
+pub fn replacements(source: &str, edits: &[Edit], newline: &str) -> Vec<(Range<usize>, String)> {
     let mut replacements: Vec<(Range<usize>, String)> = Vec::new();
     let mut docs: Vec<(Range<usize>, usize, Vec<&DocOp>)> = Vec::new();
 
@@ -231,15 +245,11 @@ pub fn apply(source: &str, edits: &[Edit], newline: &str) -> String {
         replacements.push((range, render_doc(original, indent, newline, &ops)));
     }
 
+    // Splicing runs from the highest offset down, so a later insert at a shared offset
+    // lands first; reversing the stable descending sort keeps that order ascending.
     replacements.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
-
-    let mut out = source.to_owned();
-    for (range, text) in replacements {
-        if range.end <= out.len() {
-            out.replace_range(range, &text);
-        }
-    }
-    out
+    replacements.reverse();
+    replacements
 }
 
 /// Applies every op to one doc comment and renders it back with `newline`.
@@ -254,13 +264,15 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
     let gutter = format!("{margin} * ");
 
     // Insertions and reorders work on the body only, so text on the `/**` or `*/` line
-    // moves first.
-    let restructures = ops.iter().any(|op| {
-        matches!(
-            op,
-            DocOp::InsertTag { .. } | DocOp::InsertConstraints(_) | DocOp::ReorderBlocks { .. }
-        )
-    });
+    // moves first. They split lines at `\n` alone, so a doc holding a lone `\r` keeps its
+    // layout and gets only the in-place ops.
+    let restructures = !has_lone_carriage_return(doc)
+        && ops.iter().any(|op| {
+            matches!(
+                op,
+                DocOp::InsertTag { .. } | DocOp::InsertConstraints(_) | DocOp::ReorderBlocks { .. }
+            )
+        });
     let shift = if restructures {
         isolate_delimiters(&mut lines, &margin, &gutter)
     } else {
@@ -273,27 +285,35 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
         match op {
             DocOp::RenameTag { line, from, to } => {
                 if let Some(target) = lines.get_mut(line + shift)
-                    && let Some(renamed) = rename_tag(target, from, to)
+                    && let Some(renamed) =
+                        in_doc_line(target, from, |doc_line| rename_tag(doc_line, from, to))
                 {
                     *target = renamed;
                 }
             }
             DocOp::SetModuleName { line, name } => {
                 if let Some(target) = lines.get_mut(line + shift)
-                    && let Some(renamed) = set_module_name(target, name)
+                    && let Some(renamed) = in_doc_line(target, "@module", |doc_line| {
+                        set_module_name(doc_line, name)
+                    })
                 {
                     *target = renamed;
                 }
             }
             DocOp::SetTagValue { line, tag, value } => {
                 if let Some(target) = lines.get_mut(line + shift)
-                    && let Some(rewritten) = set_tag_value(target, tag, value)
+                    && let Some(rewritten) =
+                        in_doc_line(target, tag, |doc_line| set_tag_value(doc_line, tag, value))
                 {
                     *target = rewritten;
                 }
             }
             _ => {}
         }
+    }
+
+    if !restructures {
+        return lines.join(newline);
     }
 
     for op in ops {
@@ -322,6 +342,32 @@ fn render_doc(doc: &str, indent: usize, newline: &str, ops: &[&DocOp]) -> String
     }
 
     lines.join(newline)
+}
+
+/// Whether `text` holds a `\r` that does not start a `\r\n`.
+fn has_lone_carriage_return(text: &str) -> bool {
+    text.match_indices('\r')
+        .any(|(index, _)| text.as_bytes().get(index + 1) != Some(&b'\n'))
+}
+
+/// `rewrite` applied to the doc line of `row` that `tag` opens, where a lone `\r` splits
+/// the row into several doc lines; to the whole row when none or only one does.
+fn in_doc_line(row: &str, tag: &str, rewrite: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let mut doc_lines: Vec<&str> = row.split('\r').collect();
+    let opened = doc_lines.iter().position(|doc_line| {
+        let text = doc_line.trim_start();
+        content(text.strip_prefix("/**").unwrap_or(text))
+            .strip_prefix(tag)
+            .is_some_and(|rest| {
+                !rest.starts_with(|character: char| character.is_ascii_alphabetic())
+            })
+    });
+    let Some(index) = opened.filter(|_| doc_lines.len() > 1) else {
+        return rewrite(row);
+    };
+    let rewritten = rewrite(doc_lines[index])?;
+    doc_lines[index] = &rewritten;
+    Some(doc_lines.join("\r"))
 }
 
 /// Moves text sharing a line with `/**` or `*/` onto a body line of its own. Returns how
@@ -565,20 +611,22 @@ fn rename_tag(line: &str, from: &str, to: &str) -> Option<String> {
     None
 }
 
-/// Replaces everything after the tag, keeping a one-line comment's closing delimiter.
+/// Replaces everything after the tag up to a lone `\r`, which ends the doc line inside
+/// this row, keeping a one-line comment's closing delimiter.
 fn set_tag_value(line: &str, tag: &str, value: &str) -> Option<String> {
     let start = line.find(tag)?;
     let rest = line.get(start + tag.len()..)?;
     if rest.starts_with(|character: char| character.is_ascii_alphabetic()) {
         return None;
     }
+    let (rest, tail) = rest.split_at(rest.find('\r').unwrap_or(rest.len()));
 
-    let closer = if rest.trim_end().ends_with("*/") {
+    let closer = if tail.is_empty() && rest.trim_end().ends_with("*/") {
         " */"
     } else {
         ""
     };
-    Some(format!("{}{tag} {value}{closer}", &line[..start]))
+    Some(format!("{}{tag} {value}{closer}{tail}", &line[..start]))
 }
 
 /// Replaces the first word after `@module`, keeping whatever follows it. A `*/` closing
@@ -1124,6 +1172,73 @@ mod tests {
         assert_eq!(
             set_tag_value(" * @constraintsX k=1", "@constraints", "k=3"),
             None
+        );
+    }
+
+    #[test]
+    fn a_value_rewrite_keeps_the_doc_lines_after_a_lone_carriage_return() {
+        assert_eq!(
+            set_tag_value(
+                " * @constraints k=?, rows=?\r * @dev Kept. */",
+                "@constraints",
+                "k=3, rows=4"
+            ),
+            Some(" * @constraints k=3, rows=4\r * @dev Kept. */".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_in_place_edit_rewrites_the_doc_line_its_tag_opens_after_a_lone_carriage_return() {
+        let value = DocOp::SetTagValue {
+            line: 1,
+            tag: "@constraints".to_owned(),
+            value: "k=3, rows=4".to_owned(),
+        };
+        let rename = DocOp::RenameTag {
+            line: 1,
+            from: "@return".to_owned(),
+            to: "@returns".to_owned(),
+        };
+        let module = DocOp::SetModuleName {
+            line: 1,
+            name: "New".to_owned(),
+        };
+
+        assert_eq!(
+            rendered(
+                "/**\n * @description Run fill to set @constraints.\r * @constraints k=?, rows=?\n */",
+                0,
+                &[value]
+            ),
+            "/**\n * @description Run fill to set @constraints.\r * @constraints k=3, rows=4\n */"
+        );
+        assert_eq!(
+            rendered("/**\n * @dev See @return.\r * @return x\n */", 0, &[rename]),
+            "/**\n * @dev See @return.\r * @returns x\n */"
+        );
+        assert_eq!(
+            rendered(
+                "/**\n * @dev See @module Old.\r * @module Old\n */",
+                0,
+                &[module]
+            ),
+            "/**\n * @dev See @module Old.\r * @module New\n */"
+        );
+    }
+
+    #[test]
+    fn a_doc_holding_a_lone_carriage_return_is_not_restructured() {
+        let doc = "/**\r * @description Bumps.\r * @return x\r */";
+        let rename = DocOp::RenameTag {
+            line: 0,
+            from: "@return".to_owned(),
+            to: "@returns".to_owned(),
+        };
+
+        assert_eq!(rendered(doc, 0, &[tag("@notice TODO", &[])]), doc);
+        assert_eq!(
+            rendered(doc, 0, &[tag("@notice TODO", &[]), rename]),
+            "/**\r * @description Bumps.\r * @returns x\r */"
         );
     }
 

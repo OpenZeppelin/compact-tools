@@ -1,0 +1,468 @@
+# Built-in type method registry for Compact.
+#
+# This file defines all methods available on Compact's built-in ledger and
+# runtime types. It is embedded at compile time (include_str!) and parsed
+# once on first access.
+#
+# To add a new method, append a [[types.methods]] entry under the
+# appropriate [[types]] block. Order matters — methods appear in
+# completion lists in the order listed here.
+
+# ── Counter ──────────────────────────────────────────────────────────
+
+[[types]]
+name = "Counter"
+description = "Simple incrementing/decrementing counter for ledger state."
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "increment"
+signature = "increment(amount: Uint<16>)"
+snippet = "increment(${1:amount})"
+doc = "Increment the counter by the given amount."
+
+[[types.methods]]
+name = "decrement"
+signature = "decrement(amount: Uint<16>)"
+snippet = "decrement(${1:amount})"
+doc = "Decrement the counter by the given amount."
+
+[[types.methods]]
+name = "read"
+signature = "read(): Uint<64>"
+snippet = "read()"
+doc = "Retrieve the current counter value."
+
+[[types.methods]]
+name = "lessThan"
+signature = "lessThan(threshold: Uint<64>): Boolean"
+snippet = "lessThan(${1:threshold})"
+doc = "Check if the counter is less than a threshold."
+
+[[types.methods]]
+name = "resetToDefault"
+signature = "resetToDefault()"
+snippet = "resetToDefault()"
+doc = "Reset the counter to zero."
+
+# ── Cell ─────────────────────────────────────────────────────────────
+
+[[types]]
+name = "Cell"
+description = "Mutable single-value container for ledger state."
+type_params = "<T>"
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "read"
+signature = "read(): T"
+snippet = "read()"
+doc = "Retrieve the current value of the cell."
+
+[[types.methods]]
+name = "write"
+signature = "write(value: T)"
+snippet = "write(${1:value})"
+doc = "Overwrite the cell contents."
+
+[[types.methods]]
+name = "writeCoin"
+signature = "writeCoin(coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>)"
+snippet = "writeCoin(${1:coin}, ${2:recipient})"
+doc = "Write a coin value to the cell, transferring the coin to the recipient."
+
+[[types.methods]]
+name = "resetToDefault"
+signature = "resetToDefault()"
+snippet = "resetToDefault()"
+doc = "Reset to the type's default value."
+
+# ── Map ──────────────────────────────────────────────────────────────
+
+[[types]]
+name = "Map"
+description = "Key-value mapping for ledger state."
+type_params = "<K, V>"
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "insert"
+signature = "insert(key: K, value: V)"
+snippet = "insert(${1:key}, ${2:value})"
+doc = "Insert or update a key-value pair."
+
+[[types.methods]]
+name = "insertDefault"
+signature = "insertDefault(key: K)"
+snippet = "insertDefault(${1:key})"
+doc = "Insert a key with the value type's default value."
+
+[[types.methods]]
+name = "insertCoin"
+signature = "insertCoin(key: K, coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>)"
+snippet = "insertCoin(${1:key}, ${2:coin}, ${3:recipient})"
+doc = "Insert a key with a coin value, transferring the coin to the recipient."
+
+[[types.methods]]
+name = "remove"
+signature = "remove(key: K)"
+snippet = "remove(${1:key})"
+doc = "Remove a key-value pair."
+
+[[types.methods]]
+name = "lookup"
+signature = "lookup(key: K): V"
+snippet = "lookup(${1:key})"
+doc = "Look up the value for a given key."
+
+[[types.methods]]
+name = "member"
+signature = "member(key: K): Boolean"
+snippet = "member(${1:key})"
+doc = "Check if a key exists in the map."
+
+[[types.methods]]
+name = "isEmpty"
+signature = "isEmpty(): Boolean"
+snippet = "isEmpty()"
+doc = "Check if the map is empty."
+
+[[types.methods]]
+name = "size"
+signature = "size(): Uint<64>"
+snippet = "size()"
+doc = "Get the number of entries in the map."
+
+[[types.methods]]
+name = "resetToDefault"
+signature = "resetToDefault()"
+snippet = "resetToDefault()"
+doc = "Clear the map to empty."
+
+# ── Set ──────────────────────────────────────────────────────────────
+
+[[types]]
+name = "Set"
+description = "Unordered collection of unique elements for ledger state."
+type_params = "<T>"
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "insert"
+signature = "insert(elem: T)"
+snippet = "insert(${1:elem})"
+doc = "Add an element to the set."
+
+[[types.methods]]
+name = "insertCoin"
+signature = "insertCoin(coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>)"
+snippet = "insertCoin(${1:coin}, ${2:recipient})"
+doc = "Insert a coin value into the set, transferring the coin to the recipient."
+
+[[types.methods]]
+name = "remove"
+signature = "remove(elem: T)"
+snippet = "remove(${1:elem})"
+doc = "Remove an element from the set."
+
+[[types.methods]]
+name = "member"
+signature = "member(elem: T): Boolean"
+snippet = "member(${1:elem})"
+doc = "Check if an element is in the set."
+
+[[types.methods]]
+name = "isEmpty"
+signature = "isEmpty(): Boolean"
+snippet = "isEmpty()"
+doc = "Check if the set is empty."
+
+[[types.methods]]
+name = "size"
+signature = "size(): Uint<64>"
+snippet = "size()"
+doc = "Get the number of elements in the set."
+
+[[types.methods]]
+name = "resetToDefault"
+signature = "resetToDefault()"
+snippet = "resetToDefault()"
+doc = "Clear the set to empty."
+
+# ── List ─────────────────────────────────────────────────────────────
+
+[[types]]
+name = "List"
+description = "Ordered list of elements for ledger state."
+type_params = "<T>"
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "pushFront"
+signature = "pushFront(value: T)"
+snippet = "pushFront(${1:value})"
+doc = "Prepend an element to the front of the list."
+
+[[types.methods]]
+name = "pushFrontCoin"
+signature = "pushFrontCoin(coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>)"
+snippet = "pushFrontCoin(${1:coin}, ${2:recipient})"
+doc = "Prepend a coin value to the front of the list, transferring the coin to the recipient."
+
+[[types.methods]]
+name = "popFront"
+signature = "popFront()"
+snippet = "popFront()"
+doc = "Remove the first element from the list."
+
+[[types.methods]]
+name = "head"
+signature = "head(): Maybe<T>"
+snippet = "head()"
+doc = "Retrieve the first element, or nothing if the list is empty."
+
+[[types.methods]]
+name = "length"
+signature = "length(): Uint<64>"
+snippet = "length()"
+doc = "Get the number of elements in the list."
+
+[[types.methods]]
+name = "isEmpty"
+signature = "isEmpty(): Boolean"
+snippet = "isEmpty()"
+doc = "Check if the list is empty."
+
+[[types.methods]]
+name = "resetToDefault"
+signature = "resetToDefault()"
+snippet = "resetToDefault()"
+doc = "Clear the list to empty."
+
+# ── MerkleTree ───────────────────────────────────────────────────────
+
+[[types]]
+name = "MerkleTree"
+description = "Append-only Merkle tree for ledger state with membership proofs."
+type_params = "<n, T>"
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "insert"
+signature = "insert(item: T)"
+snippet = "insert(${1:item})"
+doc = "Insert a leaf at the first free index."
+
+[[types.methods]]
+name = "insertIndex"
+signature = "insertIndex(item: T, index: Uint<64>)"
+snippet = "insertIndex(${1:item}, ${2:index})"
+doc = "Insert a leaf at a specific index."
+
+[[types.methods]]
+name = "insertHash"
+signature = "insertHash(hash: Bytes<32>)"
+snippet = "insertHash(${1:hash})"
+doc = "Insert a hash digest at the first free index."
+
+[[types.methods]]
+name = "insertHashIndex"
+signature = "insertHashIndex(hash: Bytes<32>, index: Uint<64>)"
+snippet = "insertHashIndex(${1:hash}, ${2:index})"
+doc = "Insert a hash digest at a specific index."
+
+[[types.methods]]
+name = "insertIndexDefault"
+signature = "insertIndexDefault(index: Uint<64>)"
+snippet = "insertIndexDefault(${1:index})"
+doc = "Insert default value at index (emulates removal)."
+
+[[types.methods]]
+name = "checkRoot"
+signature = "checkRoot(rt: MerkleTreeDigest): Boolean"
+snippet = "checkRoot(${1:rt})"
+doc = "Validate a root against the current Merkle root."
+
+[[types.methods]]
+name = "isFull"
+signature = "isFull(): Boolean"
+snippet = "isFull()"
+doc = "Check if the tree is at capacity."
+
+[[types.methods]]
+name = "resetToDefault"
+signature = "resetToDefault()"
+snippet = "resetToDefault()"
+doc = "Clear the tree to empty."
+
+# ── HistoricMerkleTree ───────────────────────────────────────────────
+
+[[types]]
+name = "HistoricMerkleTree"
+description = "Merkle tree with historical root tracking for ledger state."
+type_params = "<n, T>"
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "insert"
+signature = "insert(item: T)"
+snippet = "insert(${1:item})"
+doc = "Insert a leaf at the first free index."
+
+[[types.methods]]
+name = "insertIndex"
+signature = "insertIndex(item: T, index: Uint<64>)"
+snippet = "insertIndex(${1:item}, ${2:index})"
+doc = "Insert a leaf at a specific index."
+
+[[types.methods]]
+name = "insertHash"
+signature = "insertHash(hash: Bytes<32>)"
+snippet = "insertHash(${1:hash})"
+doc = "Insert a hash digest at the first free index."
+
+[[types.methods]]
+name = "insertHashIndex"
+signature = "insertHashIndex(hash: Bytes<32>, index: Uint<64>)"
+snippet = "insertHashIndex(${1:hash}, ${2:index})"
+doc = "Insert a hash digest at a specific index."
+
+[[types.methods]]
+name = "insertIndexDefault"
+signature = "insertIndexDefault(index: Uint<64>)"
+snippet = "insertIndexDefault(${1:index})"
+doc = "Insert default value at index (emulates removal)."
+
+[[types.methods]]
+name = "checkRoot"
+signature = "checkRoot(rt: MerkleTreeDigest): Boolean"
+snippet = "checkRoot(${1:rt})"
+doc = "Validate a root against any historical Merkle root."
+
+[[types.methods]]
+name = "isFull"
+signature = "isFull(): Boolean"
+snippet = "isFull()"
+doc = "Check if the tree is at capacity."
+
+[[types.methods]]
+name = "resetToDefault"
+signature = "resetToDefault()"
+snippet = "resetToDefault()"
+doc = "Clear the tree to empty."
+
+[[types.methods]]
+name = "resetHistory"
+signature = "resetHistory()"
+snippet = "resetHistory()"
+doc = "Clear history, preserving only the current root."
+
+# ── Kernel ───────────────────────────────────────────────────────────
+
+[[types]]
+name = "Kernel"
+description = "Built-in runtime operations available in all contracts."
+doc_url = "https://docs.midnight.network/develop/reference/compact/ledger-adt"
+
+[[types.methods]]
+name = "self"
+signature = "self(): ContractAddress"
+snippet = "self()"
+doc = "Return the current contract's address."
+
+[[types.methods]]
+name = "caller"
+min_language_version = "0.26.105"
+signature = "caller(): Maybe<PublicAddress>"
+snippet = "caller()"
+doc = "Return the caller of this circuit invocation as Maybe<PublicAddress>: left(contract), right(user), or none when unknown. Requires language 0.26.105+."
+
+[[types.methods]]
+name = "balance"
+signature = "balance(token_type: Either<Bytes<32>, Bytes<32>>): Uint<128>"
+snippet = "balance(${1:token_type})"
+doc = "Return the contract's balance of the given unshielded token type (fixed at start of execution)."
+
+[[types.methods]]
+name = "balanceGreaterThan"
+signature = "balanceGreaterThan(token_type: Either<Bytes<32>, Bytes<32>>, amount: Uint<128>): Boolean"
+snippet = "balanceGreaterThan(${1:token_type}, ${2:amount})"
+doc = "Check whether the unshielded balance of the given token type is greater than the amount."
+
+[[types.methods]]
+name = "balanceLessThan"
+signature = "balanceLessThan(token_type: Either<Bytes<32>, Bytes<32>>, amount: Uint<128>): Boolean"
+snippet = "balanceLessThan(${1:token_type}, ${2:amount})"
+doc = "Check whether the unshielded balance of the given token type is less than the amount."
+
+[[types.methods]]
+name = "mintShielded"
+signature = "mintShielded(domain_sep: Bytes<32>, amount: Uint<64>)"
+snippet = "mintShielded(${1:domain_sep}, ${2:amount})"
+doc = "Create shielded coins with a contract-derived token type."
+
+[[types.methods]]
+name = "mintUnshielded"
+signature = "mintUnshielded(domain_sep: Bytes<32>, amount: Uint<64>)"
+snippet = "mintUnshielded(${1:domain_sep}, ${2:amount})"
+doc = "Create unshielded coins with a contract-derived token type."
+
+[[types.methods]]
+name = "blockTimeGreaterThan"
+signature = "blockTimeGreaterThan(time: Uint<64>): Boolean"
+snippet = "blockTimeGreaterThan(${1:time})"
+doc = "Check if the current block time exceeds a given timestamp."
+
+[[types.methods]]
+name = "blockTimeLessThan"
+signature = "blockTimeLessThan(time: Uint<64>): Boolean"
+snippet = "blockTimeLessThan(${1:time})"
+doc = "Check if the current block time is before a given timestamp."
+
+[[types.methods]]
+name = "checkpoint"
+signature = "checkpoint()"
+snippet = "checkpoint()"
+doc = "Mark execution as an atomic unit for partial rollback."
+
+[[types.methods]]
+name = "claimContractCall"
+signature = "claimContractCall(addr: Bytes<32>, entry_point: Bytes<32>, comm: Field)"
+snippet = "claimContractCall(${1:addr}, ${2:entry_point}, ${3:comm})"
+doc = "Require a matching contract call in the transaction."
+
+[[types.methods]]
+name = "claimZswapCoinReceive"
+signature = "claimZswapCoinReceive(note: Bytes<32>)"
+snippet = "claimZswapCoinReceive(${1:note})"
+doc = "Claim a Zswap coin receive commitment."
+
+[[types.methods]]
+name = "claimZswapCoinSpend"
+signature = "claimZswapCoinSpend(note: Bytes<32>)"
+snippet = "claimZswapCoinSpend(${1:note})"
+doc = "Claim a Zswap coin spend commitment."
+
+[[types.methods]]
+name = "claimZswapNullifier"
+signature = "claimZswapNullifier(nul: Bytes<32>)"
+snippet = "claimZswapNullifier(${1:nul})"
+doc = "Claim a Zswap nullifier."
+
+[[types.methods]]
+name = "claimUnshieldedCoinSpend"
+signature = "claimUnshieldedCoinSpend(token_type: Either<Bytes<32>, Bytes<32>>, address: Either<ContractAddress, UserAddress>, amount: Uint<128>)"
+snippet = "claimUnshieldedCoinSpend(${1:token_type}, ${2:address}, ${3:amount})"
+doc = "Claim spending of an unshielded coin in the containing transaction."
+
+[[types.methods]]
+name = "incUnshieldedInputs"
+signature = "incUnshieldedInputs(token_type: Either<Bytes<32>, Bytes<32>>, amount: Uint<128>)"
+snippet = "incUnshieldedInputs(${1:token_type}, ${2:amount})"
+doc = "Increase the recorded unshielded inputs for the given token type."
+
+[[types.methods]]
+name = "incUnshieldedOutputs"
+signature = "incUnshieldedOutputs(token_type: Either<Bytes<32>, Bytes<32>>, amount: Uint<128>)"
+snippet = "incUnshieldedOutputs(${1:token_type}, ${2:amount})"
+doc = "Increase the recorded unshielded outputs for the given token type."

@@ -1,7 +1,7 @@
-//! Declaration-level tree-sitter grammar for Compact (Midnight).
+//! Tree-sitter grammar for Compact (Midnight), vendored from `tree-sitter-compact`.
 //!
-//! Declarations are named nodes with a `name` field; circuit and constructor
-//! bodies, parameter lists and statements stay opaque brace-balanced runs.
+//! The parser in `src/` is upstream's, unmodified. This crate adds the Rust bindings,
+//! the [`kinds`] constants consumers match on, and doc-comment recognition.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -22,13 +22,620 @@ pub const NODE_TYPES: &str = include_str!("../../src/node-types.json");
 /// The highlight query shipped with the grammar.
 pub const HIGHLIGHTS_QUERY: &str = include_str!("../../queries/highlights.scm");
 
+/// Node kinds and field names of the grammar, so an upstream rename touches one file.
+pub mod kinds {
+    pub const SOURCE_FILE: &str = "source_file";
+    pub const PRAGMA: &str = "pragma";
+    pub const INCLUDE: &str = "incld";
+    pub const IMPORT: &str = "idecl";
+    pub const IMPORT_NAME: &str = "import_name";
+    pub const IMPORT_SELECTION: &str = "import_selection";
+    pub const IMPORT_ELEMENT: &str = "import_element";
+    pub const IMPORT_PREFIX: &str = "prefix";
+    /// A quoted path in `import` or `include`.
+    pub const FILE: &str = "file";
+    pub const EXPORT_LIST: &str = "xdecl";
+    pub const MODULE: &str = "mdefn";
+    pub const CIRCUIT: &str = "cdefn";
+    pub const WITNESS: &str = "wdecl";
+    pub const LEDGER: &str = "ldecl";
+    pub const CONSTRUCTOR: &str = "lconstructor";
+    pub const STRUCT: &str = "struct";
+    pub const ENUM: &str = "enumdef";
+    /// `contract Name { circuit …; }`.
+    pub const CONTRACT: &str = "ecdecl";
+    pub const CONTRACT_CIRCUIT: &str = "ecdecl_circuit";
+    pub const TYPE_ALIAS: &str = "type_alias_declaration";
+    pub const GENERIC_PARAMS: &str = "gparams";
+    pub const GENERIC_PARAM: &str = "generic_param";
+    pub const TYPE_VARIABLE: &str = "tvar_name";
+    pub const GENERIC_ARGS: &str = "gargs";
+    /// A circuit or constructor body; where recovery keeps the block, a body defect
+    /// sits below it.
+    pub const BLOCK: &str = "block";
+    /// Line and block comments, doc comments included; see [`is_doc_comment_text`].
+    pub const COMMENT: &str = "comment";
+    pub const EXPORT: &str = "export";
+    pub const PURE: &str = "pure";
+    pub const SEALED: &str = "sealed";
+    pub const ID: &str = "id";
+
+    /// Field names.
+    pub mod field {
+        pub const ID: &str = "id";
+        pub const NAME: &str = "name";
+        pub const TYPE: &str = "type";
+        pub const BODY: &str = "body";
+        pub const MODULE_ELEMENT: &str = "module_element";
+        pub const SELECTION: &str = "selection";
+        pub const ELEMENT: &str = "element";
+        pub const ALIAS: &str = "alias";
+        pub const PREFIX: &str = "prefix";
+        pub const GENERIC_ARGS: &str = "gargs";
+        pub const GENERIC_PARAMS: &str = "gparams";
+        pub const GENERIC_PARAM: &str = "gparam";
+        pub const CONTRACT_CIRCUIT: &str = "contract_circuit";
+    }
+
+    /// The field holding a declaration's name: `id` for circuits and witnesses, `name`
+    /// for the other named declarations. `None` for a kind without one.
+    #[must_use]
+    pub fn name_field(kind: &str) -> Option<&'static str> {
+        match kind {
+            CIRCUIT | WITNESS => Some(field::ID),
+            LEDGER | STRUCT | ENUM | CONTRACT | TYPE_ALIAS | MODULE => Some(field::NAME),
+            _ => None,
+        }
+    }
+
+    /// Whether a `comment` node's text is a doc comment: `/**` opening a block comment
+    /// of at least one more character, so `/**/` stays an empty block comment.
+    #[must_use]
+    pub fn is_doc_comment_text(comment: &str) -> bool {
+        comment.len() > "/**/".len() && comment.starts_with("/**") && comment.ends_with("*/")
+    }
+
+    /// A block comment whose first `*/` ends it for compactc but not for the grammar.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct UnsupportedCloser {
+        /// Byte offset of the comment's `/*`.
+        pub opener: usize,
+        /// Byte offset of its first `*/`.
+        pub closer: usize,
+    }
+
+    /// The first block comment in `source` whose first `*/` the grammar skips: the run of
+    /// `*` before that `/`, after the opener, is even (`**/`, `/***/`). The grammar's
+    /// comment then runs on to a later `*/`, swallowing the code between, or is an `ERROR`
+    /// when no later closer ends it.
+    ///
+    /// A lexical scan, not a tree walk, so it finds the closer in both cases. It skips
+    /// string literals and line comments the way the grammar lexes them.
+    // TODO: remove once the vendored grammar ends a block comment at its first `*/`.
+    #[must_use]
+    pub fn first_unsupported_closer(source: &str) -> Option<UnsupportedCloser> {
+        let bytes = source.as_bytes();
+        let mut at = 0;
+        while at < bytes.len() {
+            match bytes[at] {
+                b'"' | b'\'' => at = string_end(bytes, at)?,
+                b'/' if bytes.get(at + 1) == Some(&b'/') => {
+                    at = bytes[at..]
+                        .iter()
+                        .position(|&byte| byte == b'\n')
+                        .map_or(bytes.len(), |newline| at + newline);
+                }
+                b'/' if bytes.get(at + 1) == Some(&b'*') => {
+                    let body = at + "/*".len();
+                    let closer = body + source[body..].find("*/")?;
+                    let stars = bytes[body..=closer]
+                        .iter()
+                        .rev()
+                        .take_while(|&&byte| byte == b'*')
+                        .count();
+                    if stars % 2 == 0 {
+                        return Some(UnsupportedCloser { opener: at, closer });
+                    }
+                    at = closer + "*/".len();
+                }
+                _ => at += 1,
+            }
+        }
+        None
+    }
+
+    /// The byte after the quote closing the string literal opened at `start`; `None` when
+    /// the literal is unterminated.
+    fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
+        let quote = bytes[start];
+        let mut at = start + 1;
+        while at < bytes.len() {
+            match bytes[at] {
+                b'\\' => at += 2,
+                byte if byte == quote => return Some(at + 1),
+                _ => at += 1,
+            }
+        }
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn language_loads_into_a_parser() {
-        let mut parser = tree_sitter::Parser::new();
+    use tree_sitter::{Language, Node, Parser};
+
+    use super::kinds::{self, first_unsupported_closer, is_doc_comment_text};
+
+    fn parser() -> Parser {
+        let mut parser = Parser::new();
         parser
             .set_language(&super::LANGUAGE.into())
             .expect("the generated parser matches the tree-sitter ABI this crate builds against");
+        parser
+    }
+
+    /// Every comment node in document order, with whether it reads as a doc comment.
+    fn comments(source: &str) -> Vec<(String, bool)> {
+        fn walk(node: Node<'_>, source: &str, out: &mut Vec<(String, bool)>) {
+            if node.kind() == kinds::COMMENT {
+                let text = &source[node.byte_range()];
+                out.push((text.to_owned(), is_doc_comment_text(text)));
+            }
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                walk(child, source, out);
+            }
+        }
+        let tree = parser().parse(source, None).expect("a parse tree");
+        assert!(!tree.root_node().has_error(), "{source:?} parses clean");
+        let mut out = Vec::new();
+        walk(tree.root_node(), source, &mut out);
+        out
+    }
+
+    /// The node kind right after the first comment, as its next named sibling.
+    fn documented_kind(source: &str) -> String {
+        fn first_comment(node: Node<'_>) -> Option<Node<'_>> {
+            if node.kind() == kinds::COMMENT {
+                return Some(node);
+            }
+            let mut cursor = node.walk();
+            node.children(&mut cursor).find_map(first_comment)
+        }
+        let tree = parser().parse(source, None).expect("a parse tree");
+        let comment = first_comment(tree.root_node()).expect("a comment");
+        comment
+            .next_named_sibling()
+            .expect("a declaration follows the comment")
+            .kind()
+            .to_owned()
+    }
+
+    #[test]
+    fn language_loads_into_a_parser() {
+        parser();
+    }
+
+    /// The `pub const NAME: &str = "value";` items of `kinds` (`in_field` false) or of
+    /// `kinds::field`, read from this file so a new constant is checked without a list.
+    fn declared_constants(in_field: bool) -> Vec<(String, String)> {
+        let source = include_str!("lib.rs");
+        let kinds_start = source.find("pub mod kinds {").expect("mod kinds");
+        let field_start = source.find("pub mod field {").expect("mod field");
+        let field_end = field_start
+            + source[field_start..]
+                .find("\n    }\n")
+                .expect("end of mod field");
+        let kinds_end = source
+            .find("\n#[cfg(test)]")
+            .expect("the test module follows kinds");
+        let region = if in_field {
+            source[field_start..field_end].to_owned()
+        } else {
+            format!(
+                "{}{}",
+                &source[kinds_start..field_start],
+                &source[field_end..kinds_end]
+            )
+        };
+
+        let declarations: Vec<&str> = region
+            .lines()
+            .filter(|line| line.trim_start().starts_with("pub const "))
+            .collect();
+        let constants: Vec<(String, String)> = declarations
+            .iter()
+            .filter_map(|line| {
+                let rest = line.trim_start().strip_prefix("pub const ")?;
+                let (name, value) = rest.split_once(": &str = \"")?;
+                let value = value.strip_suffix("\";")?;
+                Some((name.to_owned(), value.to_owned()))
+            })
+            .collect();
+        assert_eq!(
+            constants.len(),
+            declarations.len(),
+            "every constant is a one-line `&str`: {declarations:#?}"
+        );
+        constants
+    }
+
+    /// A JSON value, enough to read `node-types.json` without a JSON dependency.
+    enum Json {
+        /// `true`, `false`, `null` or a number, as written.
+        Scalar(String),
+        Text(String),
+        List(Vec<Json>),
+        Object(Vec<(String, Json)>),
+    }
+
+    impl Json {
+        fn get(&self, key: &str) -> Option<&Json> {
+            match self {
+                Self::Object(entries) => entries
+                    .iter()
+                    .find_map(|(name, value)| (name == key).then_some(value)),
+                _ => None,
+            }
+        }
+    }
+
+    struct JsonReader<'a> {
+        bytes: &'a [u8],
+        at: usize,
+    }
+
+    impl JsonReader<'_> {
+        fn skip_space(&mut self) {
+            while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
+                self.at += 1;
+            }
+        }
+
+        fn expect(&mut self, byte: u8) {
+            self.skip_space();
+            assert_eq!(self.bytes.get(self.at), Some(&byte), "at byte {}", self.at);
+            self.at += 1;
+        }
+
+        fn text(&mut self) -> String {
+            self.expect(b'"');
+            let mut out = Vec::new();
+            loop {
+                let byte = self.bytes[self.at];
+                self.at += 1;
+                match byte {
+                    b'"' => break,
+                    b'\\' => {
+                        out.push(self.bytes[self.at]);
+                        self.at += 1;
+                    }
+                    _ => out.push(byte),
+                }
+            }
+            String::from_utf8(out).expect("node-types.json is UTF-8")
+        }
+
+        fn value(&mut self) -> Json {
+            self.skip_space();
+            match self.bytes[self.at] {
+                b'"' => Json::Text(self.text()),
+                b'[' => {
+                    self.at += 1;
+                    let mut items = Vec::new();
+                    loop {
+                        self.skip_space();
+                        if self.bytes[self.at] == b']' {
+                            self.at += 1;
+                            break;
+                        }
+                        items.push(self.value());
+                        self.skip_space();
+                        if self.bytes[self.at] == b',' {
+                            self.at += 1;
+                        }
+                    }
+                    Json::List(items)
+                }
+                b'{' => {
+                    self.at += 1;
+                    let mut entries = Vec::new();
+                    loop {
+                        self.skip_space();
+                        if self.bytes[self.at] == b'}' {
+                            self.at += 1;
+                            break;
+                        }
+                        let key = self.text();
+                        self.expect(b':');
+                        entries.push((key, self.value()));
+                        self.skip_space();
+                        if self.bytes[self.at] == b',' {
+                            self.at += 1;
+                        }
+                    }
+                    Json::Object(entries)
+                }
+                _ => {
+                    let start = self.at;
+                    while self
+                        .bytes
+                        .get(self.at)
+                        .is_some_and(|byte| byte.is_ascii_alphanumeric() || b".-+".contains(byte))
+                    {
+                        self.at += 1;
+                    }
+                    Json::Scalar(String::from_utf8_lossy(&self.bytes[start..self.at]).into_owned())
+                }
+            }
+        }
+    }
+
+    /// The named node types and the field names `node-types.json` lists at top level.
+    fn node_types() -> (Vec<String>, Vec<String>) {
+        let mut reader = JsonReader {
+            bytes: super::NODE_TYPES.as_bytes(),
+            at: 0,
+        };
+        let Json::List(entries) = reader.value() else {
+            panic!("node-types.json is a list");
+        };
+        reader.skip_space();
+        assert_eq!(
+            reader.at,
+            reader.bytes.len(),
+            "node-types.json read to its end"
+        );
+
+        let mut named = Vec::new();
+        let mut fields = Vec::new();
+        for entry in &entries {
+            let Some(Json::Text(kind)) = entry.get("type") else {
+                panic!("every entry has a type");
+            };
+            if matches!(entry.get("named"), Some(Json::Scalar(flag)) if flag == "true") {
+                named.push(kind.clone());
+            }
+            if let Some(Json::Object(entry_fields)) = entry.get("fields") {
+                fields.extend(entry_fields.iter().map(|(name, _)| name.clone()));
+            }
+        }
+        named.sort();
+        named.dedup();
+        fields.sort();
+        fields.dedup();
+        (named, fields)
+    }
+
+    #[test]
+    fn every_kind_constant_is_a_named_node_type() {
+        let (named, _) = node_types();
+        let language: Language = super::LANGUAGE.into();
+        let constants = declared_constants(false);
+        assert!(constants.len() >= 30, "{constants:?}");
+
+        for (name, kind) in constants {
+            assert!(
+                named.contains(&kind),
+                "kinds::{name} = {kind:?} is not a named type in node-types.json"
+            );
+            assert_ne!(language.id_for_node_kind(&kind, true), 0, "kinds::{name}");
+        }
+    }
+
+    #[test]
+    fn every_field_constant_is_a_field_of_some_node_type() {
+        let (_, fields) = node_types();
+        let language: Language = super::LANGUAGE.into();
+        let constants = declared_constants(true);
+        assert!(constants.len() >= 13, "{constants:?}");
+
+        for (name, value) in constants {
+            assert!(
+                fields.contains(&value),
+                "field::{name} = {value:?} is not a field in node-types.json"
+            );
+            assert!(
+                language.field_id_for_name(&value).is_some(),
+                "field::{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn node_types_fields_equal_the_language_fields() {
+        let (_, fields) = node_types();
+        let language: Language = super::LANGUAGE.into();
+        let field_count = u16::try_from(language.field_count()).expect("fewer than 2^16 fields");
+        let mut from_language: Vec<String> = (1..=field_count)
+            .filter_map(|id| language.field_name_for_id(id))
+            .map(str::to_owned)
+            .collect();
+        from_language.sort();
+
+        assert_eq!(fields, from_language);
+    }
+
+    #[test]
+    fn name_field_reads_each_declaration_name() {
+        let source = "module M { }\n\
+                      export circuit c(): [] { }\n\
+                      witness w(): Field;\n\
+                      ledger l: Field;\n\
+                      struct S { x: Field }\n\
+                      enum E { a }\n\
+                      contract C { circuit f(): []; }\n\
+                      type T = Field;\n";
+        let tree = parser().parse(source, None).expect("a parse tree");
+        let root = tree.root_node();
+        assert!(!root.has_error());
+
+        let mut cursor = root.walk();
+        let names: Vec<&str> = root
+            .named_children(&mut cursor)
+            .map(|declaration| {
+                let field = kinds::name_field(declaration.kind()).expect("a named kind");
+                let name = declaration.child_by_field_name(field).expect("a name");
+                &source[name.byte_range()]
+            })
+            .collect();
+        assert_eq!(names, ["M", "c", "w", "l", "S", "E", "C", "T"]);
+        assert_eq!(kinds::name_field(kinds::CONSTRUCTOR), None);
+    }
+
+    #[test]
+    fn a_doc_comment_before_a_circuit_is_recognised() {
+        let source = "/** Adds. */\nexport pure circuit add(a: Field): Field { return a; }\n";
+        assert_eq!(comments(source), [("/** Adds. */".to_owned(), true)]);
+        assert_eq!(documented_kind(source), kinds::CIRCUIT);
+    }
+
+    #[test]
+    fn a_doc_comment_before_a_ledger_is_recognised() {
+        let source = "/**\n * Count.\n */\nexport ledger count: Counter;\n";
+        assert_eq!(comments(source), [("/**\n * Count.\n */".to_owned(), true)]);
+        assert_eq!(documented_kind(source), kinds::LEDGER);
+    }
+
+    #[test]
+    fn a_doc_comment_inside_a_module_is_recognised() {
+        let source = "module M {\n  /** Inner. */\n  export ledger y: Field;\n}\n";
+        assert_eq!(comments(source), [("/** Inner. */".to_owned(), true)]);
+        assert_eq!(documented_kind(source), kinds::LEDGER);
+    }
+
+    #[test]
+    fn an_empty_block_comment_is_not_a_doc_comment() {
+        assert_eq!(comments("/**/\n"), [("/**/".to_owned(), false)]);
+    }
+
+    #[test]
+    fn an_empty_block_comment_and_a_block_comment_stay_two_comments() {
+        assert_eq!(
+            comments("/**/ /* a */\n"),
+            [("/**/".to_owned(), false), ("/* a */".to_owned(), false)]
+        );
+    }
+
+    #[test]
+    fn line_and_block_comments_are_not_doc_comments() {
+        assert_eq!(
+            comments("// line\n/* x */\n"),
+            [("// line".to_owned(), false), ("/* x */".to_owned(), false)]
+        );
+    }
+
+    #[test]
+    fn a_doc_comment_text_needs_a_body_after_the_opener() {
+        assert!(is_doc_comment_text("/** x */"));
+        assert!(is_doc_comment_text("/***/"));
+        assert!(!is_doc_comment_text("/**/"));
+        assert!(!is_doc_comment_text("/* x */"));
+        assert!(!is_doc_comment_text("/// x"));
+    }
+
+    // Upstream's block-comment token consumes `*` in pairs, so a `**/` closer does not
+    // end the comment: it runs on to the next `*/`, or is an `ERROR` without one.
+    // compactc accepts both inputs below.
+    #[test]
+    fn a_star_run_closer_runs_on_to_the_next_closer() {
+        let source = "/** a **/\nledger a: Field;\n/* b */\nledger b: Field;\n";
+        assert_eq!(
+            comments(source),
+            [("/** a **/\nledger a: Field;\n/* b */".to_owned(), true)]
+        );
+
+        let tree = parser()
+            .parse("/***/\nledger a: Field;\n", None)
+            .expect("a parse tree");
+        assert!(tree.root_node().has_error());
+    }
+
+    fn closer(source: &str) -> Option<(usize, usize)> {
+        first_unsupported_closer(source).map(|found| (found.opener, found.closer))
+    }
+
+    #[test]
+    fn an_even_star_run_before_the_first_closer_is_unsupported() {
+        assert_eq!(closer("/** a **/ x /* b */"), Some((0, 7)));
+        assert_eq!(closer("x;\n/***/\n"), Some((3, 6)));
+        assert_eq!(closer("/*****/"), Some((0, 5)));
+    }
+
+    #[test]
+    fn an_odd_star_run_before_the_first_closer_is_supported() {
+        assert_eq!(closer("/**/"), None);
+        assert_eq!(closer("/* a */"), None);
+        assert_eq!(closer("/****/"), None);
+        assert_eq!(closer("/** a ***/"), None);
+        assert_eq!(closer("/*** a ***/"), None);
+        assert_eq!(closer("/** a\n * b\n */"), None);
+    }
+
+    #[test]
+    fn the_opener_star_does_not_start_a_closer() {
+        assert_eq!(closer("/*/ x */"), None);
+    }
+
+    #[test]
+    fn an_unsupported_closer_without_a_later_closer_is_found() {
+        let source = "/* section **/\nexport ledger a: Field;\n";
+        assert!(comment_texts(source).0.is_empty(), "no comment node");
+        assert_eq!(closer(source), Some((0, 12)));
+    }
+
+    #[test]
+    fn a_closer_inside_a_string_or_a_line_comment_is_skipped() {
+        assert_eq!(closer("assert(x, \"**/\");\n"), None);
+        assert_eq!(closer("assert(x, '/** a **/');\n"), None);
+        assert_eq!(closer("assert(x, \"\\\" /** a **/\");\n"), None);
+        assert_eq!(closer("// **/\n// /** a **/\nledger a: Field;\n"), None);
+        assert_eq!(closer("// x\n/** a **/ */"), Some((5, 12)));
+    }
+
+    #[test]
+    fn a_scan_after_a_supported_comment_finds_the_next_one() {
+        assert_eq!(closer("/* \"a */ \"b\" /* c **/ */"), Some((13, 19)));
+    }
+
+    /// Every comment node's text, defects allowed.
+    fn comment_texts(source: &str) -> (Vec<String>, bool) {
+        fn walk(node: Node<'_>, source: &str, out: &mut Vec<String>) {
+            if node.kind() == kinds::COMMENT {
+                out.push(source[node.byte_range()].to_owned());
+            }
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                walk(child, source, out);
+            }
+        }
+        let tree = parser().parse(source, None).expect("a parse tree");
+        let mut out = Vec::new();
+        walk(tree.root_node(), source, &mut out);
+        (out, tree.root_node().has_error())
+    }
+
+    #[test]
+    fn block_comments_do_not_nest() {
+        assert_eq!(closer("/* a /* b */"), None);
+
+        let (comments, has_error) = comment_texts("/* a /* b */ c */\nledger x: Field;\n");
+        assert_eq!(comments, ["/* a /* b */"]);
+        assert!(has_error, "` c */` after the comment is a defect");
+    }
+
+    #[test]
+    fn a_closer_inside_quotes_ends_a_doc_comment() {
+        let (comments, has_error) = comment_texts("/** \"x */\" */\nledger a: Field;\n");
+
+        assert_eq!(comments, ["/** \"x */"]);
+        assert_eq!(closer(&comments[0]), None);
+        assert!(has_error, "`\" */` after the comment is a defect");
+    }
+
+    #[test]
+    fn a_line_comment_has_no_unsupported_closer() {
+        assert_eq!(closer("// a */ b"), None);
+        assert_eq!(closer("// line"), None);
     }
 }

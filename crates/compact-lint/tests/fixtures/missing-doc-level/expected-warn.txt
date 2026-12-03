@@ -27,7 +27,7 @@ Undocumented.compact:4:1 lint/missing-constraints  FIXABLE  ━━━━━━�
 
   i Add a doc comment holding @constraints k=?, rows=?, or run compact-lint fix.
 
-  i Unsafe fix: Insert @constraints k=?, rows=?
+  i Unsafe fix: Insert a doc skeleton for circuit `deposit`
 
       4 │ + /**
       5 │ + ·*·@constraints·k=?,·rows=?

@@ -17,23 +17,47 @@ path = "src/lib.rs"
 [[bin]]
 name = "compact-lint"
 path = "src/main.rs"
+required-features = ["cli"]
+
+# The tests below run the binary.
+[[test]]
+name = "check"
+required-features = ["cli"]
+
+[[test]]
+name = "fill"
+required-features = ["cli"]
+
+[[test]]
+name = "fix"
+required-features = ["cli"]
+
+[[test]]
+name = "mock_coverage"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+# The binary and `fill-constraints`, which compiles contracts under a pty.
+cli = ["dep:anyhow", "dep:clap", "dep:compact-toolchain", "dep:serde_json", "dep:tempfile"]
 
 [dependencies]
 anstyle.workspace = true
-anyhow.workspace = true
-clap.workspace = true
+anyhow = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
 globset.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, optional = true }
 similar.workspace = true
-tempfile.workspace = true
+tempfile = { workspace = true, optional = true }
 thiserror.workspace = true
 toml.workspace = true
 tree-sitter.workspace = true
 compact-tree-sitter.workspace = true
 compact-mock.workspace = true
-compact-toolchain.workspace = true
+compact-toolchain = { workspace = true, optional = true }
 walkdir.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,6 @@
+pragma language_version >= 0.23.0;
+
+/** a **/
+export ledger lintOverrunFirst: Field;
+/* b */
+export ledger lintOverrunSecond: Field;

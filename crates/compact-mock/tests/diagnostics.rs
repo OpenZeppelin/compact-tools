@@ -390,7 +390,7 @@ const ROWS: &[Row] = &[
     row(
         "diagnostics",
         &["generate", "--config", "broken.toml"],
-        "src/bad/Broken.compact:7:10: parse error",
+        "src/bad/Broken.compact:7:3: parse error",
     ),
     row(
         "rules",

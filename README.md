@@ -27,6 +27,8 @@ Tools for compiling, building, testing, and deploying Compact smart contracts. T
 - [`packages/simulator`](./packages/simulator) — TypeScript simulator to run and test Compact contracts locally
 - [`crates/compact-build`](./crates/compact-build) — Rust port of the `compact-compiler` and `compact-builder` bins, installed from a checkout with `cargo install`
 - [`crates/compact-toolchain`](./crates/compact-toolchain) — compiler-spawning code shared by the Rust crates, not published
+- [`crates/compact-lsp`](./crates/compact-lsp) — language server for Compact sources, with `compact-lint` diagnostics and fixes. Built from source only
+- [`crates/compact-analyzer`](./crates/compact-analyzer) — analysis library behind `compact-lsp`: compiler diagnostics, formatter, tree-sitter queries
 
 See each package's README for usage, options, and examples.
 
@@ -128,4 +130,5 @@ Before opening a PR, please read `CODE_OF_CONDUCT.md`. Use the root scripts to b
 
 ## License
 
-MIT
+MIT, except `crates/compact-tree-sitter` (Apache-2.0) and `crates/compact-analyzer` and
+`crates/compact-lsp` (`MIT AND Apache-2.0`). Each of those crates ships its license texts.
