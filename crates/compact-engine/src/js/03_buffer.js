@@ -135,11 +135,7 @@
 
   const checkBytes = (value, name) => {
     if (!(value instanceof Uint8Array)) {
-      throw invalidArgType(
-        name,
-        'an instance of Buffer or Uint8Array',
-        value,
-      );
+      throw invalidArgType(name, 'an instance of Buffer or Uint8Array', value);
     }
   };
 
@@ -148,26 +144,23 @@
       throw invalidArgType('size', 'of type number', size);
     }
     if (!(size >= 0 && size <= Number.MAX_SAFE_INTEGER)) {
-      throw outOfRange(
-        'size',
-        `>= 0 && <= ${Number.MAX_SAFE_INTEGER}`,
-        size,
-      );
+      throw outOfRange('size', `>= 0 && <= ${Number.MAX_SAFE_INTEGER}`, size);
     }
   };
 
-  const invalidValue = (value) =>
-    codedError(
+  const invalidValue = (value) => {
+    let received = internal.inspect(value);
+    if (typeof value === 'string') {
+      received = `'${value}'`;
+    } else if (value instanceof Buffer) {
+      received = `<Buffer ${decode(value, 'hex').replace(/(..)(?!$)/g, '$1 ')}>`;
+    }
+    return codedError(
       TypeError,
       'ERR_INVALID_ARG_VALUE',
-      `The argument 'value' is invalid. Received ${
-        typeof value === 'string'
-          ? `'${value}'`
-          : value instanceof Buffer
-            ? `<Buffer ${decode(value, 'hex').replace(/(..)(?!$)/g, '$1 ')}>`
-            : internal.inspect(value)
-      }`,
+      `The argument 'value' is invalid. Received ${received}`,
     );
+  };
 
   /** Node's start index for a search of `needle` bytes from `offset`; -1 for none. */
   const searchStart = (length, offset, needle, forward) => {
@@ -203,9 +196,7 @@
       name = offset;
       offset = undefined;
     }
-    offset = Math.trunc(
-      Math.min(Math.max(+offset, -0x80000000), 0x7fffffff),
-    );
+    offset = Math.trunc(Math.min(Math.max(+offset, -0x80000000), 0x7fffffff));
     const haystack = plainBytes(buffer);
     if (Number.isNaN(offset)) {
       offset = forward ? 0 : haystack.length;
@@ -363,9 +354,9 @@
       if (!Array.isArray(list)) {
         throw invalidArgType('list', 'an instance of Array', list);
       }
-      list.forEach((item, index) => {
+      for (const [index, item] of list.entries()) {
         checkBytes(item, `list[${index}]`);
-      });
+      }
       const total =
         totalLength ?? list.reduce((sum, item) => sum + item.length, 0);
       const out = new Buffer(total);

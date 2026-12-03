@@ -459,7 +459,9 @@
       }
       const isDirectory = (target) => {
         try {
-          return ops.op_engine_fs_stat(absolute(target), true).kind === 'directory';
+          return (
+            ops.op_engine_fs_stat(absolute(target), true).kind === 'directory'
+          );
         } catch {
           return false;
         }

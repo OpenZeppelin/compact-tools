@@ -489,11 +489,13 @@ row('timers.notAFunction', thrown(() => setTimeout('code', 0))[1]);
     immediate.ref() === immediate,
     immediate.hasRef(),
   ]);
+  const closed = timeout.close() === timeout;
+  clearImmediate(immediate);
   row('timers.cleared', [
-    timeout.close() === timeout,
+    closed,
     timeout.hasRef(),
     timeout.refresh() === timeout,
-    (clearImmediate(immediate), immediate.hasRef()),
+    immediate.hasRef(),
     immediate.ref() === immediate,
     immediate.hasRef(),
   ]);
@@ -627,33 +629,30 @@ row('buffer.fillValues', [
   const source = Uint8Array.from([
     0x61, 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80, 0x62,
   ]);
+  const fresh = (parts) => chunks(new TextDecoder(), parts);
+  const of = (...items) => Uint8Array.of(...items);
   const splits = [];
   for (let cut = 0; cut <= source.length; cut += 1) {
-    splits.push(
-      chunks(new TextDecoder(), [source.subarray(0, cut), source.subarray(cut)]),
-    );
+    splits.push(fresh([source.subarray(0, cut), source.subarray(cut)]));
   }
   row('textDecoder.streamSplits', splits);
   row('textDecoder.streamBytes', [
-    chunks(new TextDecoder(), Array.from(source, (byte) => Uint8Array.of(byte))),
-    chunks(new TextDecoder(), [Uint8Array.of(0xef, 0xbb), Uint8Array.of(0xbf, 0x61)]),
+    fresh(Array.from(source, (byte) => of(byte))),
+    fresh([of(0xef, 0xbb), of(0xbf, 0x61)]),
     chunks(new TextDecoder('utf-8', { ignoreBOM: true }), [
-      Uint8Array.of(0xef),
-      Uint8Array.of(0xbb, 0xbf, 0x61),
+      of(0xef),
+      of(0xbb, 0xbf, 0x61),
     ]),
-    chunks(new TextDecoder(), [Uint8Array.of(0x61, 0xef, 0xbb, 0xbf, 0x62)]),
-    chunks(new TextDecoder(), [Uint8Array.of(0xe2, 0x82), Uint8Array.of(0x61)]),
-    chunks(new TextDecoder(), [Uint8Array.of(0xe2, 0x28), Uint8Array.of(0xa1)]),
-    chunks(new TextDecoder(), [Uint8Array.of(0xf0, 0x9f), new Uint8Array(0)]),
-    chunks(new TextDecoder(), [Uint8Array.of(0xed, 0xa0), Uint8Array.of(0x80)]),
-    chunks(new TextDecoder(), [Uint8Array.of(0xf4, 0x90), Uint8Array.of(0x80, 0x80)]),
+    fresh([of(0x61, 0xef, 0xbb, 0xbf, 0x62)]),
+    fresh([of(0xe2, 0x82), of(0x61)]),
+    fresh([of(0xe2, 0x28), of(0xa1)]),
+    fresh([of(0xf0, 0x9f), new Uint8Array(0)]),
+    fresh([of(0xed, 0xa0), of(0x80)]),
+    fresh([of(0xf4, 0x90), of(0x80, 0x80)]),
   ]);
   row('textDecoder.streamTwoBoms', [
-    chunks(new TextDecoder(), [
-      Uint8Array.of(0xef, 0xbb, 0xbf),
-      Uint8Array.of(0xef, 0xbb, 0xbf, 0x61),
-    ]),
-    chunks(new TextDecoder(), [Uint8Array.of(0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf)]),
+    fresh([of(0xef, 0xbb, 0xbf), of(0xef, 0xbb, 0xbf, 0x61)]),
+    fresh([of(0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf)]),
   ]);
   const decoder = new TextDecoder();
   row('textDecoder.streamFlush', [
