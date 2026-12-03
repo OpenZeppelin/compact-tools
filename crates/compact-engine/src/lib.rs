@@ -67,6 +67,12 @@
 //!     let first = builder.build();
 //! });
 //! ```
+//!
+//! Only [`spawn`] makes a builder:
+//!
+//! ```compile_fail,E0624
+//! let builder = compact_engine::RuntimeBuilder::new();
+//! ```
 
 #![forbid(unsafe_code)]
 
