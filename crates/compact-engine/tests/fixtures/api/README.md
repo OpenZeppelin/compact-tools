@@ -9,4 +9,4 @@ Modules the `tests/api.rs` tests load, with the project root set to this directo
 | `data.json` | JSON imported with and without `with { type: 'json' }` |
 | `add.wasm` | a wasm module exporting `add(i32, i32)`, imported as an ES module |
 | `bad.wasm` | bytes that are not wasm |
-| `requires.cjs` | a `require` of any specifier, for the module hook tests |
+| `requires.cjs` | a `require` of any specifier, for the module hook tests; its `require` for the seal walk |
