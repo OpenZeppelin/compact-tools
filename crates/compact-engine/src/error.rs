@@ -13,6 +13,7 @@ use thiserror::Error;
 
 /// Why an engine call failed.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum EngineError {
     /// The thread that initialised V8 is gone or never started.
     #[error("the V8 platform thread has stopped")]
@@ -105,6 +106,7 @@ fn root_message(path: &Path) -> String {
 /// An `AggregateError`'s inner errors are dropped: only the outer error is kept.
 #[derive(Debug, Error)]
 #[error("{kind}: {}", self.headline())]
+#[non_exhaustive]
 pub struct ScriptError {
     /// Whether loading failed or JS threw after loading.
     pub kind: ScriptErrorKind,
