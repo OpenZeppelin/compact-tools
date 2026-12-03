@@ -572,6 +572,24 @@ mod tests {
     }
 
     #[test]
+    fn exports_nested_past_the_parser_depth_limit_are_an_invalid_package_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let depth = 1_000;
+        let exports = format!(
+            "{}\"./x.js\"{}",
+            "{\"node\": ".repeat(depth),
+            "}".repeat(depth)
+        );
+        crate::resolve::tests::write(
+            dir.path(),
+            "package.json",
+            &format!("{{\"exports\": {exports}}}"),
+        );
+        let error = PackageCache::default().at(dir.path()).unwrap_err();
+        assert_eq!(error.code(), "ERR_INVALID_PACKAGE_CONFIG");
+    }
+
+    #[test]
     fn fields_of_the_wrong_type_are_ignored() {
         let package =
             PackageJson::parse(PathBuf::from("/p"), r#"{"main": 1, "type": ["module"]}"#).unwrap();

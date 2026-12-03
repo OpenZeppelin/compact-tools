@@ -13,4 +13,6 @@ directory. The expected values match Node 24.
 | `requires-dual.cjs`, `dual-*` | the `require` condition in `package.json` `imports` |
 | `esm.mjs`, `requires-esm.cjs` | `require` of an ES module |
 | `throws.cjs`, `shebang.cjs` | frame positions, with and without a shebang |
+| `throws-at-load.cjs` | a body that throws while it loads |
+| `addon.node` | `require` of a native addon, which the engine refuses |
 | `imports-later.cjs` | `import()`, `__filename` and `__dirname` inside a CommonJS file |

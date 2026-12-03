@@ -185,6 +185,37 @@ fn filename_and_dirname_are_plain_paths() {
     );
 }
 
+/// Node reports the same message and `throws-at-load.cjs:2:7`.
+#[test]
+fn a_commonjs_body_that_throws_at_load_fails_its_importer_with_the_cjs_frame() {
+    let error = script_error(
+        cjs(|runtime| {
+            runtime
+                .run_main_code("main", "import './throws-at-load.cjs';")
+                .map(drop)
+        })
+        .unwrap_err(),
+    );
+    assert_eq!(error.kind, ScriptErrorKind::Uncaught);
+    assert_eq!(error.headline(), "Error: cjs load boom");
+    let frame = &error.frames[0];
+    assert_eq!(
+        frame.url.as_deref(),
+        Some(fixture_url("throws-at-load.cjs").as_str())
+    );
+    assert_eq!((frame.line, frame.column), (Some(2), Some(7)));
+}
+
+#[test]
+fn require_of_a_native_addon_is_a_load_error_naming_the_file() {
+    let value = out("import { load } from '../api/requires.cjs';
+        try { load('../cjs/addon.node'); globalThis.out = 'loaded'; }
+        catch (e) { globalThis.out = { code: e.code, message: e.message }; }");
+    assert_eq!(value["code"], json!("ERR_UNKNOWN_FILE_EXTENSION"));
+    let message = value["message"].as_str().unwrap();
+    assert!(message.contains("addon.node"), "{message}");
+}
+
 #[test]
 fn a_relative_commonjs_path_is_refused() {
     let code = cjs(|runtime| {

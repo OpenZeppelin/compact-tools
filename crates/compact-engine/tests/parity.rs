@@ -7,6 +7,7 @@ mod support;
 use std::path::Path;
 
 use compact_engine::{Console, EngineError, Runtime, ScriptErrorKind};
+use serde_json::json;
 
 fn parity<T: Send + 'static>(
     f: impl FnOnce(&mut Runtime) -> Result<T, EngineError> + Send + 'static,
@@ -106,6 +107,39 @@ fn an_invalid_package_json_is_err_invalid_package_config() {
         load_error_code("badjson").as_deref(),
         Some("ERR_INVALID_PACKAGE_CONFIG")
     );
+}
+
+#[test]
+fn a_builtin_modules_bare_import_resolves_from_the_project_root() {
+    let value = support::with_fixture(
+        "parity",
+        |builder| builder.builtin_module("virtual", "export { where } from 'dep';"),
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import { where } from 'virtual'; globalThis.out = where;",
+            )?;
+            support::eval_json(runtime, "globalThis.out")
+        },
+    )
+    .unwrap();
+    assert_eq!(value, json!("hoisted"));
+}
+
+/// Node gives 65533 for the JSON file; it does not strip TypeScript under `node_modules`.
+#[test]
+fn invalid_utf8_in_json_and_typescript_decodes_to_replacement_characters() {
+    let value = parity(|runtime| {
+        runtime.run_main_code(
+            "main",
+            "import data from 'utf8bad/data.json' with { type: 'json' };
+             import { text } from 'utf8bad/strip.ts';
+             globalThis.out = [data.text.charCodeAt(1), text.charCodeAt(1)];",
+        )?;
+        support::eval_json(runtime, "globalThis.out")
+    })
+    .unwrap();
+    assert_eq!(value, json!([65533, 65533]));
 }
 
 #[test]
