@@ -115,6 +115,9 @@ Values across the boundary:
   symbol, a function, bytes (read them with `value_bytes`), nesting deeper than 128 and
   a value of more than 1,000,000 nodes (see [limits](#limits-and-failures)). A `BigInt`
   within `i64`/`u64` reads as an integer.
+- `deserialize` also refuses an object whose state is not in its own keys: a `Map`,
+  `Set`, `WeakMap`, `WeakSet`, `Date`, `RegExp`, `Error`, `Promise`, boxed primitive or
+  `SharedArrayBuffer`. A class instance reads as its own enumerable keys.
 - The trace is advisory: the recorder is reachable from JS, so a script can add entries
   and reach a shim without one.
 

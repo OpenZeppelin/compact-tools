@@ -405,7 +405,9 @@ impl Runtime {
     /// `Convert` if the value does not fit `T`, if a getter or proxy trap throws, or for
     /// what JSON cannot hold exactly: `NaN`, `Infinity`, a `BigInt` beyond `i64` and `u64`,
     /// a symbol, a function, an `ArrayBuffer` or a view on one (read those with
-    /// [`value_bytes`](Self::value_bytes)), nesting deeper than 128, or more than 1,000,000
+    /// [`value_bytes`](Self::value_bytes)), an object whose state is not in its keys (a
+    /// `Map`, `Set`, `WeakMap`, `WeakSet`, `Date`, `RegExp`, `Error`, `Promise`, boxed
+    /// primitive or `SharedArrayBuffer`; a class instance reads as its own keys), nesting deeper than 128, or more than 1,000,000
     /// nodes in all (array elements, holes included, object entries and scalars), refused
     /// before the walk when an array's length alone is over. `Terminated` after an
     /// interrupt, also one that lands inside a getter or during the walk.
