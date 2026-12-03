@@ -152,7 +152,9 @@ pub(crate) fn to_json<'s>(
 fn number_to_json(number: f64) -> Result<Value, Refused> {
     const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
     const TWO_POW_64: f64 = 18_446_744_073_709_551_616.0;
-    if number.fract() == 0.0 && (-TWO_POW_63..TWO_POW_64).contains(&number) {
+    // `-0` stays a float: as an integer it would lose its sign.
+    let negative_zero = number == 0.0 && number.is_sign_negative();
+    if number.fract() == 0.0 && !negative_zero && (-TWO_POW_63..TWO_POW_64).contains(&number) {
         // In range and integral, so the cast is exact.
         #[expect(
             clippy::cast_possible_truncation,

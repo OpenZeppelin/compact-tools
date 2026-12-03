@@ -114,7 +114,8 @@ Values across the boundary:
   `Convert`, never cast. So are `NaN`, `Infinity`, a `BigInt` beyond `i64`/`u64`, a
   symbol, a function, bytes (read them with `value_bytes`), nesting deeper than 128 and
   a value of more than 1,000,000 nodes (see [limits](#limits-and-failures)). A `BigInt`
-  within `i64`/`u64` reads as an integer.
+  within `i64`/`u64` reads as an integer. Two edges: `-0` reads as the float `-0.0`,
+  so an integer type refuses it; an `f64` target rounds an integer past 2^53.
 - `deserialize` also refuses an object whose state is not in its own keys: a `Map`,
   `Set`, `WeakMap`, `WeakSet`, `Date`, `RegExp`, `Error`, `Promise`, boxed primitive or
   `SharedArrayBuffer`. A class instance reads as its own enumerable keys.
