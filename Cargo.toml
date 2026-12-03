@@ -4,7 +4,6 @@ members = ["crates/*"]
 # Planned crates: a README only until their phase adds the manifest.
 exclude = [
     "crates/compact-deploy",
-    "crates/compact-engine",
     "crates/compact-sim",
     "crates/compact-test",
     "crates/compact-wallet",
@@ -31,8 +30,16 @@ anstyle = "1.0"
 anyhow = "1.0"
 cc = "1"
 clap = { version = "4.6", features = ["derive", "env"] }
+# cjs: CommonJS export names. typescript: the swc TS config the transform pass takes.
+deno_ast = { version = "=0.53.3", features = ["cjs", "typescript"] }
+# deno_core 0.x changes its API every release: the engine is written against this one.
+deno_core = "=0.413.0"
+# The op error type deno_core 0.413.0 is built on.
+deno_error = "=0.7.1"
+getrandom = "0.4"
 globset = "0.4"
 hex = "0.4"
+indexmap = { version = "2.14", features = ["serde"] }
 # The ledger crates are pinned exactly: the cost model is versioned with them.
 midnight-base-crypto = "=1.1.1"
 midnight-ledger-v9 = "=1.0.1"
@@ -46,7 +53,11 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
 similar = "2.7"
+# The stripper deno_ast 0.53.3 pins internally: bump both together, or two swc stacks build.
+swc_ts_fast_strip = "=36.0.0"
 thiserror = "2.0"
+# deno_core needs a tokio context; the engine runs one current-thread runtime per JS thread.
+tokio = { version = "1.54", features = ["rt", "time"] }
 toml = "1.1"
 tree-sitter = "0.25"
 compact-tree-sitter = { version = "0.1.0", path = "crates/compact-tree-sitter" }

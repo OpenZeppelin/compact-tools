@@ -1,0 +1,233 @@
+//! The engine's error types and the mapping from `deno_core`'s errors onto them.
+
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use deno_core::error::{CoreError, CoreErrorKind, JsError, JsStackFrame};
+use deno_error::JsErrorClass;
+use thiserror::Error;
+
+/// Why an engine call failed.
+#[derive(Debug, Error)]
+pub enum EngineError {
+    /// The thread that initialised V8 is gone or never started.
+    #[error("the V8 platform thread has stopped")]
+    PlatformStopped,
+    #[error("cannot start a JS thread")]
+    Spawn(#[source] io::Error),
+    /// `message` is the panic payload when it is a string.
+    #[error("the JS thread panicked: {message}")]
+    Panicked { message: String },
+    /// `path` is empty when no project root was set.
+    #[error("{}", root_message(path))]
+    ProjectRoot { path: PathBuf },
+    #[error("cannot create the V8 runtime")]
+    Create(#[source] CoreError),
+    /// Boxed: a script error is large, and every engine result carries this enum.
+    #[error(transparent)]
+    Script(Box<ScriptError>),
+    #[error("cannot convert a JS value: {reason}")]
+    Convert { reason: String },
+    /// An [`InterruptHandle`](crate::InterruptHandle) stopped this runtime. Every later
+    /// call on it returns this too.
+    #[error("the runtime was terminated")]
+    Terminated,
+    /// `deno_core` failures with no JS error behind them.
+    #[error("V8 engine failure")]
+    Core(#[source] CoreError),
+}
+
+impl From<ScriptError> for EngineError {
+    fn from(error: ScriptError) -> Self {
+        Self::Script(Box::new(error))
+    }
+}
+
+fn root_message(path: &Path) -> String {
+    if path.as_os_str().is_empty() {
+        "no project root was set".to_owned()
+    } else {
+        format!("{} is not an absolute path to a directory", path.display())
+    }
+}
+
+/// A JS exception that reached the engine, with frames mapped to source positions.
+///
+/// An `AggregateError`'s inner errors are dropped: only the outer error is kept.
+#[derive(Debug, Error)]
+#[error("{kind}: {}", self.headline())]
+pub struct ScriptError {
+    pub kind: ScriptErrorKind,
+    /// The error class, such as `TypeError`. `None` when the thrown value is not an error.
+    pub name: Option<String>,
+    pub message: String,
+    /// The `code` an engine error carries, such as `ERR_MODULE_NOT_FOUND`. A `code` that
+    /// user code assigned to an error is not carried.
+    pub code: Option<String>,
+    /// V8's stack text, frames already mapped.
+    pub stack: Option<String>,
+    pub frames: Vec<Frame>,
+    #[source]
+    pub cause: Option<Box<ScriptError>>,
+}
+
+impl ScriptError {
+    /// `Error: boom`, or the message alone when there is no class.
+    #[must_use]
+    pub fn headline(&self) -> String {
+        match &self.name {
+            Some(name) if self.message.is_empty() => name.clone(),
+            Some(name) => format!("{name}: {}", self.message),
+            None => self.message.clone(),
+        }
+    }
+
+    pub(crate) fn from_js(kind: ScriptErrorKind, error: &JsError) -> Self {
+        Self {
+            kind,
+            name: error.name.clone(),
+            message: error
+                .message
+                .clone()
+                .unwrap_or_else(|| strip_uncaught(&error.exception_message).to_owned()),
+            code: error
+                .additional_properties
+                .iter()
+                .find(|(key, _)| key == "code")
+                .map(|(_, value)| value.clone()),
+            stack: error.stack.clone(),
+            frames: error.frames.iter().map(Frame::from_js).collect(),
+            cause: error
+                .cause
+                .as_deref()
+                .map(|cause| Box::new(Self::from_js(kind, cause))),
+        }
+    }
+
+    /// A failure with no JS exception behind it, described by its JS class and properties.
+    fn from_class(kind: ScriptErrorKind, error: &impl JsErrorClass) -> Self {
+        Self {
+            kind,
+            name: Some(error.get_class().into_owned()),
+            message: error.get_message().into_owned(),
+            code: error
+                .get_additional_properties()
+                .find(|(key, _)| key == "code")
+                .map(|(_, value)| value.to_string()),
+            stack: None,
+            frames: Vec::new(),
+            cause: None,
+        }
+    }
+}
+
+/// `deno_core` prefixes the text of an exception it reports with where it was caught.
+fn strip_uncaught(text: &str) -> &str {
+    text.strip_prefix("Uncaught (in promise) ")
+        .or_else(|| text.strip_prefix("Uncaught "))
+        .unwrap_or(text)
+}
+
+/// Where a script error surfaced, assigned by call site: `deno_core` gives no other signal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScriptErrorKind {
+    /// Resolving, reading, transforming, parsing or compiling a module failed.
+    Load,
+    /// JS threw or rejected after the load step: module evaluation, a callback, a `call`,
+    /// a script, or an unhandled rejection.
+    Uncaught,
+}
+
+impl fmt::Display for ScriptErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Load => "load error",
+            Self::Uncaught => "uncaught",
+        })
+    }
+}
+
+/// One stack frame. Line and column are 1-based.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub url: Option<String>,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+    pub function: Option<String>,
+}
+
+impl Frame {
+    fn from_js(frame: &JsStackFrame) -> Self {
+        Self {
+            url: frame.file_name.clone(),
+            line: frame.line_number.and_then(|line| u32::try_from(line).ok()),
+            column: frame
+                .column_number
+                .and_then(|column| u32::try_from(column).ok()),
+            function: frame.function_name.clone(),
+        }
+    }
+}
+
+/// Maps a `deno_core` failure that surfaced at a site of the given kind. At a load site every
+/// failure is a script error; elsewhere only a JS exception is.
+pub(crate) fn from_core(kind: ScriptErrorKind, error: CoreError) -> EngineError {
+    match (&*error.0, kind) {
+        (CoreErrorKind::Js(js), _) => ScriptError::from_js(kind, js).into(),
+        (_, ScriptErrorKind::Load) => ScriptError::from_class(kind, &error).into(),
+        (_, ScriptErrorKind::Uncaught) => EngineError::Core(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script_error(name: Option<&str>, message: &str) -> ScriptError {
+        ScriptError {
+            kind: ScriptErrorKind::Uncaught,
+            name: name.map(str::to_owned),
+            message: message.to_owned(),
+            code: None,
+            stack: None,
+            frames: Vec::new(),
+            cause: None,
+        }
+    }
+
+    #[test]
+    fn display_names_the_kind_then_the_class_and_message() {
+        assert_eq!(
+            script_error(Some("Error"), "boom").to_string(),
+            "uncaught: Error: boom"
+        );
+        assert_eq!(script_error(None, "42").to_string(), "uncaught: 42");
+        let load = ScriptError {
+            kind: ScriptErrorKind::Load,
+            ..script_error(Some("TypeError"), "")
+        };
+        assert_eq!(load.to_string(), "load error: TypeError");
+    }
+
+    #[test]
+    fn the_uncaught_prefix_is_stripped_from_a_non_error_message() {
+        assert_eq!(strip_uncaught("Uncaught (in promise) 42"), "42");
+        assert_eq!(strip_uncaught("Uncaught null"), "null");
+        assert_eq!(
+            strip_uncaught("Top-level await promise never resolved"),
+            "Top-level await promise never resolved"
+        );
+    }
+
+    #[test]
+    fn an_unset_project_root_says_so() {
+        assert_eq!(
+            EngineError::ProjectRoot {
+                path: PathBuf::new()
+            }
+            .to_string(),
+            "no project root was set"
+        );
+    }
+}

@@ -1,0 +1,77 @@
+# The engine writes no file, spawns no process, opens no socket and reads no host env,
+# cwd, args or temp dir. Tests may create directories through `tempfile` only.
+# This file replaces the root clippy.toml for this crate, so it repeats the V8 lines.
+disallowed-methods = [
+  { path = "deno_core::JsRuntime::new", reason = "only the platform module creates V8 runtimes" },
+  { path = "deno_core::JsRuntime::try_new", reason = "only the platform module creates V8 runtimes" },
+  { path = "deno_core::JsRuntime::init_platform", reason = "only the platform thread initialises V8" },
+  { path = "deno_core::v8_set_flags", reason = "V8 flags are process-wide" },
+  { path = "deno_core::v8::V8::set_flags_from_string", reason = "V8 flags are process-wide" },
+  { path = "deno_core::v8::V8::set_flags_from_command_line", reason = "V8 flags are process-wide" },
+  { path = "deno_core::v8::V8::initialize", reason = "only the platform thread initialises V8" },
+  { path = "deno_core::v8::V8::initialize_platform", reason = "only the platform thread initialises V8" },
+  { path = "std::fs::write", reason = "the engine writes no file" },
+  { path = "std::fs::copy", reason = "the engine writes no file" },
+  { path = "std::fs::rename", reason = "the engine writes no file" },
+  { path = "std::fs::create_dir", reason = "the engine writes no file" },
+  { path = "std::fs::create_dir_all", reason = "the engine writes no file" },
+  { path = "std::fs::remove_file", reason = "the engine writes no file" },
+  { path = "std::fs::remove_dir", reason = "the engine writes no file" },
+  { path = "std::fs::remove_dir_all", reason = "the engine writes no file" },
+  { path = "std::fs::hard_link", reason = "the engine writes no file" },
+  { path = "std::fs::set_permissions", reason = "the engine writes no file" },
+  { path = "std::fs::File::create", reason = "the engine writes no file" },
+  { path = "std::fs::File::create_new", reason = "the engine writes no file" },
+  { path = "std::fs::File::options", reason = "the engine writes no file" },
+  { path = "std::fs::OpenOptions::new", reason = "the engine writes no file" },
+  { path = "std::os::unix::fs::symlink", reason = "the engine writes no file" },
+  { path = "tokio::fs::write", reason = "the engine writes no file" },
+  { path = "tokio::fs::copy", reason = "the engine writes no file" },
+  { path = "tokio::fs::rename", reason = "the engine writes no file" },
+  { path = "tokio::fs::create_dir", reason = "the engine writes no file" },
+  { path = "tokio::fs::create_dir_all", reason = "the engine writes no file" },
+  { path = "tokio::fs::remove_file", reason = "the engine writes no file" },
+  { path = "tokio::fs::remove_dir", reason = "the engine writes no file" },
+  { path = "tokio::fs::remove_dir_all", reason = "the engine writes no file" },
+  { path = "tokio::fs::hard_link", reason = "the engine writes no file" },
+  { path = "tokio::fs::symlink", reason = "the engine writes no file" },
+  { path = "tokio::fs::set_permissions", reason = "the engine writes no file" },
+  { path = "tokio::fs::File::create", reason = "the engine writes no file" },
+  { path = "tokio::fs::File::create_new", reason = "the engine writes no file" },
+  { path = "tokio::fs::File::options", reason = "the engine writes no file" },
+  { path = "tokio::fs::OpenOptions::new", reason = "the engine writes no file" },
+  { path = "std::process::Command::new", reason = "the engine spawns no process" },
+  { path = "std::process::exit", reason = "the process belongs to the embedder" },
+  { path = "std::env::var", reason = "JS sees only the env the builder was given" },
+  { path = "std::env::var_os", reason = "JS sees only the env the builder was given" },
+  { path = "std::env::vars", reason = "JS sees only the env the builder was given" },
+  { path = "std::env::vars_os", reason = "JS sees only the env the builder was given" },
+  { path = "std::env::args", reason = "JS sees only the argv the builder was given" },
+  { path = "std::env::args_os", reason = "JS sees only the argv the builder was given" },
+  { path = "std::env::current_dir", reason = "JS sees only the cwd the builder was given" },
+  { path = "std::env::set_current_dir", reason = "the cwd belongs to the embedder" },
+  { path = "std::env::temp_dir", reason = "os.tmpdir() comes from the builder's env" },
+  { path = "std::env::home_dir", reason = "os.homedir() comes from the builder's env" },
+]
+disallowed-types = [
+  { path = "std::net::TcpStream", reason = "the engine opens no socket" },
+  { path = "std::net::TcpListener", reason = "the engine opens no socket" },
+  { path = "std::net::UdpSocket", reason = "the engine opens no socket" },
+  { path = "tokio::net::TcpStream", reason = "the engine opens no socket" },
+  { path = "tokio::net::TcpListener", reason = "the engine opens no socket" },
+  { path = "tokio::net::UdpSocket", reason = "the engine opens no socket" },
+  { path = "tokio::process::Command", reason = "the engine spawns no process" },
+]
+# A print macro panics on a closed stdout, and inside an op that aborts the process.
+disallowed-macros = [
+  { path = "std::print", reason = "panics on a closed stdout" },
+  { path = "std::println", reason = "panics on a closed stdout" },
+  { path = "std::eprint", reason = "panics on a closed stderr" },
+  { path = "std::eprintln", reason = "panics on a closed stderr" },
+  { path = "std::dbg", reason = "panics on a closed stderr" },
+]
+# The modules that deny these outside tests (host and loader) may use them in their tests.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

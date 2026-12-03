@@ -1,0 +1,53 @@
+//! An embedded V8 that runs compiled Compact contracts, their runtime and users'
+//! JavaScript with no Node process.
+//!
+//! `platform` owns the process-wide V8 platform thread and spawns every JS thread.
+//! `builder` holds the settings one JS thread's runtime is built from, `runtime` is the
+//! synchronous facade over that runtime, and `error` maps `deno_core`'s errors onto the
+//! engine's.
+//!
+//! The rules V8 imposes, which the API meets by construction: one live runtime per thread,
+//! every runtime on a thread descended from the platform thread, and V8 flags set once per
+//! process. A crate that creates its own `JsRuntime`, or sets V8 flags, breaks every
+//! runtime in the process.
+//!
+//! A runtime cannot be sent to another thread:
+//!
+//! ```compile_fail,E0277
+//! fn assert_send<T: Send>() {}
+//! assert_send::<compact_engine::Runtime>();
+//! ```
+//!
+//! ```
+//! fn assert_send<T: Send>() {}
+//! assert_send::<compact_engine::InterruptHandle>();
+//! ```
+//!
+//! A builder cannot build twice:
+//!
+//! ```compile_fail,E0382
+//! compact_engine::run(|builder| {
+//!     let first = builder.build();
+//!     let second = builder.build();
+//! });
+//! ```
+//!
+//! ```no_run
+//! compact_engine::run(|builder| {
+//!     let first = builder.build();
+//! });
+//! ```
+
+#![forbid(unsafe_code)]
+
+mod builder;
+mod error;
+mod platform;
+mod runtime;
+
+pub use deno_core;
+
+pub use builder::RuntimeBuilder;
+pub use error::{EngineError, Frame, ScriptError, ScriptErrorKind};
+pub use platform::{JsThread, run, spawn};
+pub use runtime::{InterruptHandle, JsValue, Runtime};

@@ -1,0 +1,12 @@
+# V8 allows one platform and one flag set per process, and compact-engine owns both.
+# A crate with its own clippy.toml does not read this file, so it must repeat these lines.
+disallowed-methods = [
+  { path = "deno_core::JsRuntime::new", reason = "only compact-engine creates V8 runtimes" },
+  { path = "deno_core::JsRuntime::try_new", reason = "only compact-engine creates V8 runtimes" },
+  { path = "deno_core::JsRuntime::init_platform", reason = "only compact-engine initialises V8" },
+  { path = "deno_core::v8_set_flags", reason = "V8 flags are process-wide" },
+  { path = "deno_core::v8::V8::set_flags_from_string", reason = "V8 flags are process-wide" },
+  { path = "deno_core::v8::V8::set_flags_from_command_line", reason = "V8 flags are process-wide" },
+  { path = "deno_core::v8::V8::initialize", reason = "only compact-engine initialises V8" },
+  { path = "deno_core::v8::V8::initialize_platform", reason = "only compact-engine initialises V8" },
+]

@@ -1,0 +1,28 @@
+[package]
+name = "compact-engine"
+version = "0.1.0"
+description = "Embedded V8 that runs compiled Compact contracts and their TypeScript"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# Workspace-internal; the tools built on it ship as binaries.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+deno_ast.workspace = true
+deno_core.workspace = true
+deno_error.workspace = true
+getrandom.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+swc_ts_fast_strip.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
