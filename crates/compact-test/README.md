@@ -79,6 +79,12 @@ Measured on a prototype, against the compact-contracts unit suite under vitest 5
 - A builtin the runner swaps through the engine's module hook drops out of the engine's
   trace: the runner records its own substitutions.
 - A consumer op reaches the test API only through a global that specs can also see.
+- Reading the project's `tsconfig.json`: the engine always keeps define semantics for
+  class fields, which matches vitest only for a `target` of ES2022 or later. The runner
+  could pass `useDefineForClassFields` to the engine as a setting.
+- Four TypeScript shapes vitest loads and the engine refuses: `export =`,
+  `import x = require()`, an extensionless relative import, and a JSON import without
+  `with { type: 'json' }`. Rewrite them in specs, or have the runner transform them.
 
 ## Exit test
 
