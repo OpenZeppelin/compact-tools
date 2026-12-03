@@ -300,6 +300,35 @@ fn unrefed_timers_and_immediates_do_not_keep_the_event_loop_running() {
     assert_eq!(stdout, "");
 }
 
+#[test]
+fn a_tampered_immediate_handle_does_not_keep_the_event_loop_running() {
+    const TAMPER: [&str; 3] = [
+        "imm[refed] = false;",
+        "imm[refed] = false; imm.ref();",
+        "imm._destroyed = true;",
+    ];
+    for tamper in TAMPER {
+        let stdout = node_host(move |runtime| {
+            let handle = runtime.interrupt_handle();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(10));
+                handle.terminate();
+            });
+            runtime.run_main_code(
+                "main",
+                format!(
+                    "const imm = setImmediate(() => console.log('ran'));
+                     const refed = Object.getOwnPropertySymbols(imm)
+                       .find((symbol) => symbol.description === 'refed');
+                     {tamper}"
+                ),
+            )?;
+            Ok(runtime.take_output().stdout)
+        });
+        assert_eq!(stdout.unwrap(), "ran\n", "{tamper}");
+    }
+}
+
 /// Node 24.15.0 prints `unref fired` and `ref fired`: a ref'd timer keeps the loop up.
 #[test]
 fn an_unrefed_timer_fires_while_another_timer_keeps_the_loop_running() {
