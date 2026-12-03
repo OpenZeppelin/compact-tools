@@ -1,14 +1,17 @@
 //! [`RuntimeBuilder`]: the settings one JS thread's runtime is built from.
 
+use std::borrow::Cow;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use deno_core::Extension;
+use deno_core::url::Url;
 use indexmap::IndexMap;
 
 use crate::error::EngineError;
 use crate::host::HostConfig;
+use crate::loader::Loader;
 use crate::runtime::Runtime;
 
 /// Settings for the one runtime a JS thread may build. Only [`spawn`](crate::spawn) makes
@@ -16,10 +19,13 @@ use crate::runtime::Runtime;
 #[must_use]
 pub struct RuntimeBuilder {
     project_root: Option<PathBuf>,
+    conditions: Vec<String>,
     env: IndexMap<String, String>,
     cwd: Option<PathBuf>,
     argv: Vec<String>,
     console: Console,
+    builtins: Vec<(String, Cow<'static, str>)>,
+    hook: Option<Box<dyn ModuleHook>>,
     extensions: Vec<Extension>,
     /// Built on its JS thread and never sent.
     _thread: PhantomData<Rc<()>>,
@@ -29,10 +35,13 @@ impl RuntimeBuilder {
     pub(crate) fn new() -> Self {
         Self {
             project_root: None,
+            conditions: Vec::new(),
             env: IndexMap::new(),
             cwd: None,
             argv: Vec::new(),
             console: Console::Inherit,
+            builtins: Vec::new(),
+            hook: None,
             extensions: Vec::new(),
             _thread: PhantomData,
         }
@@ -41,6 +50,17 @@ impl RuntimeBuilder {
     /// Required. An absolute path to a directory: the engine never reads the host cwd.
     pub fn project_root(mut self, dir: impl Into<PathBuf>) -> Self {
         self.project_root = Some(dir.into());
+        self
+    }
+
+    /// Conditions matched in `exports` and `imports` besides Node's own: `node`, `import` or
+    /// `require`, `module-sync` (import only) and `default`.
+    pub fn conditions<I, S>(mut self, extra: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.conditions.extend(extra.into_iter().map(Into::into));
         self
     }
 
@@ -81,6 +101,25 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Serves `source`, an ES module, for imports of exactly `specifier`, under the URL
+    /// `engine:<specifier>`. Its bare imports resolve from the project root; a relative
+    /// import from it fails.
+    pub fn builtin_module(
+        mut self,
+        specifier: impl Into<String>,
+        source: impl Into<Cow<'static, str>>,
+    ) -> Self {
+        self.builtins.push((specifier.into(), source.into()));
+        self
+    }
+
+    /// Consulted on every import, dynamic import and `require`, after the engine's own
+    /// resolution. Replaces an earlier hook.
+    pub fn module_hook(mut self, hook: impl ModuleHook) -> Self {
+        self.hook = Some(Box::new(hook));
+        self
+    }
+
     /// Adds a consumer extension, for its ops.
     ///
     /// JS reaches the ops only through the extension's own `js` files: they run before the
@@ -112,8 +151,50 @@ impl RuntimeBuilder {
             platform: HostConfig::node_platform(),
             arch: HostConfig::node_arch(),
         };
-        Runtime::new(config, self.console, self.extensions)
+        let loader = Loader::new(project_root, &self.conditions, self.builtins, self.hook);
+        Runtime::new(config, self.console, loader, self.extensions)
     }
+}
+
+/// Swaps what an import resolves to. Runs on the JS thread, so it may hold `Rc` state
+/// shared with the consumer's ops.
+///
+/// Its result is used as is: never resolved again and never passed to the hook again.
+/// A panic inside it becomes a JS error with `code` `ERR_ENGINE_CALLBACK_PANIC` in the
+/// importing JS.
+pub trait ModuleHook: 'static {
+    /// `None` keeps the engine's result, including its error.
+    fn substitute(&self, request: &Request<'_>) -> Option<Substitution>;
+}
+
+/// One import as the hook sees it.
+#[derive(Debug)]
+pub struct Request<'a> {
+    pub specifier: &'a str,
+    pub referrer: &'a Url,
+    /// `None` when Node rules found nothing.
+    pub resolved: Option<&'a Url>,
+    pub kind: ImportKind,
+}
+
+/// How a request was made. The static imports of a module that a dynamic import loads
+/// are reported as `Dynamic`: `deno_core` does not tell them apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportKind {
+    Static,
+    Dynamic,
+    Require,
+}
+
+/// What a hook resolves a request to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Substitution {
+    /// A module registered with [`RuntimeBuilder::builtin_module`], by its specifier. An
+    /// unregistered name fails the import with `ERR_MODULE_NOT_FOUND`.
+    Builtin(String),
+    /// A `file:` URL, or another of the engine's schemes. Any other scheme fails the import
+    /// with `ERR_UNSUPPORTED_ESM_URL_SCHEME`.
+    Url(Url),
 }
 
 /// Where `console.*` output goes.

@@ -2,23 +2,30 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::marker::PhantomData;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use deno_core::error::{CoreError, CoreErrorKind, JsError};
+use deno_core::url::Url;
 use deno_core::{
-    Extension, JsRuntime, ModuleCodeString, OpState, PollEventLoopOptions, RuntimeOptions,
-    error::CoreErrorKind, serde_v8, v8,
+    Extension, JsRuntime, ModuleCodeString, ModuleId, OpState, PollEventLoopOptions,
+    RuntimeOptions, serde_v8, v8,
 };
 
 use crate::builder::Console;
-use crate::error::{self, EngineError, ScriptError, ScriptErrorKind};
+use crate::error::{self, CodedError, EngineError, ScriptError, ScriptErrorKind};
 use crate::host::{self, ConsoleTarget, HostConfig, HostState};
+use crate::loader::{Loader, MAIN_CODE_SCHEME};
 
 /// One V8 runtime on its JS thread. Every method runs to completion: it drives the event
 /// loop itself where it needs to.
 ///
 /// Not `Send`: it lives and dies on the thread that built it.
+///
+/// Exhausting the JS heap is a V8 fatal error: it ends the process, every runtime with it.
 pub struct Runtime {
     /// `None` only inside `drop`.
     js: Option<JsRuntime>,
@@ -26,12 +33,14 @@ pub struct Runtime {
     tokio: tokio::runtime::Runtime,
     interrupt: InterruptHandle,
     console: Rc<RefCell<ConsoleTarget>>,
+    loader: Rc<Loader>,
 }
 
 impl Runtime {
     pub(crate) fn new(
         config: HostConfig,
         console: Console,
+        loader: Loader,
         extensions: Vec<Extension>,
     ) -> Result<Self, EngineError> {
         let tokio = tokio::runtime::Builder::new_current_thread()
@@ -43,9 +52,11 @@ impl Runtime {
             config,
             console: Rc::clone(&console),
         };
+        let loader = Rc::new(loader);
         let mut js = {
             let _context = tokio.enter();
             create(RuntimeOptions {
+                module_loader: Some(Rc::clone(&loader) as Rc<dyn deno_core::ModuleLoader>),
                 extensions: std::iter::once(host::extension(host))
                     .chain(extensions)
                     .collect(),
@@ -62,6 +73,7 @@ impl Runtime {
             tokio,
             interrupt,
             console,
+            loader,
         };
         for (name, source) in host::BOOTSTRAP {
             runtime.execute_script(name, *source)?;
@@ -69,7 +81,131 @@ impl Runtime {
         Ok(runtime)
     }
 
-    /// Runs a classic script and returns its completion value.
+    /// Loads `path` as the main ES module, evaluates it, then drives the event loop until
+    /// it is idle. A relative path is taken from the project root.
+    ///
+    /// # Errors
+    /// `Script` with kind `Load` if the module or an import of it cannot be resolved, read,
+    /// parsed or linked; kind `Uncaught` if evaluation throws, a top-level await never
+    /// settles, or a callback throws or a rejection goes unhandled before the loop is idle;
+    /// `Terminated` after an interrupt.
+    pub fn run_main_module(&mut self, path: &Path) -> Result<ModuleHandle, EngineError> {
+        let path = self.loader.project_root().join(path);
+        let url = std::fs::canonicalize(&path)
+            .ok()
+            .and_then(|real| Url::from_file_path(real).ok())
+            .ok_or_else(|| {
+                load_error(&CodedError::new(
+                    "Error",
+                    "ERR_MODULE_NOT_FOUND",
+                    format!("Cannot find module '{}'", path.display()),
+                ))
+            })?;
+        self.load_and_evaluate(Entry::Main(url))
+    }
+
+    /// As [`run_main_module`](Self::run_main_module), for source text under `specifier`,
+    /// whose scheme becomes `engine-main:`. Its relative imports resolve against the
+    /// project root and its bare imports from it.
+    ///
+    /// # Errors
+    /// As [`run_main_module`](Self::run_main_module).
+    pub fn run_main_code(
+        &mut self,
+        specifier: &str,
+        source: impl Into<Cow<'static, str>>,
+    ) -> Result<ModuleHandle, EngineError> {
+        let prefix = format!("{MAIN_CODE_SCHEME}:");
+        let specifier = if specifier.starts_with(&prefix) {
+            specifier.to_owned()
+        } else {
+            format!("{prefix}{specifier}")
+        };
+        let url = Url::parse(&specifier).map_err(|error| {
+            load_error(&CodedError::new(
+                "TypeError",
+                "ERR_INVALID_URL",
+                format!("Invalid main specifier {specifier}: {error}"),
+            ))
+        })?;
+        self.load_and_evaluate(Entry::Code(url, module_code(source.into())))
+    }
+
+    /// Loads and evaluates a side module, resolved from the project root as a bare or
+    /// relative specifier, then drives the event loop until it is idle. No
+    /// [`ModuleHook`](crate::ModuleHook) runs: this is not an import from JS.
+    ///
+    /// # Errors
+    /// As [`run_main_module`](Self::run_main_module).
+    pub fn import(&mut self, specifier: &str) -> Result<ModuleHandle, EngineError> {
+        let url = self
+            .loader
+            .resolve_from_root(specifier)
+            .map_err(|error| load_error(&error))?;
+        self.load_and_evaluate(Entry::Side(url))
+    }
+
+    /// Calls `export` of `module` with `args`. If it returns a promise, drives the event
+    /// loop until that promise settles, and no further: work it left queued runs on the
+    /// next call that drives the loop.
+    ///
+    /// # Errors
+    /// `NoSuchExport` or `NotCallable` for a bad export; `Convert` for an argument V8
+    /// refuses; `Script` with kind `Uncaught` if the call throws or rejects, or another
+    /// rejection goes unhandled meanwhile; `Unsettled` if the loop goes idle with the
+    /// promise pending; `Terminated` after an interrupt.
+    pub fn call(
+        &mut self,
+        module: &ModuleHandle,
+        export: &str,
+        args: &[Arg],
+    ) -> Result<JsValue, EngineError> {
+        let (function, args) = self.enter(|js| prepare_call(js, module, export, args))??;
+        let result = self.block_on(|js| {
+            Box::pin(async move {
+                let call = Box::pin(js.call_with_args(&function, &args));
+                js.with_event_loop_promise(call, PollEventLoopOptions::default())
+                    .await
+            })
+        })?;
+        result
+            .map(JsValue)
+            .map_err(|core| self.core_error(ScriptErrorKind::Uncaught, core))
+    }
+
+    fn load_and_evaluate(&mut self, entry: Entry) -> Result<ModuleHandle, EngineError> {
+        let url = entry.url().clone();
+        let loaded = self.block_on(|js| {
+            Box::pin(async move {
+                match entry {
+                    Entry::Main(url) => js.load_main_es_module(&url).await,
+                    Entry::Code(url, code) => js.load_main_es_module_from_code(&url, code).await,
+                    Entry::Side(url) => js.load_side_es_module(&url).await,
+                }
+            })
+        })?;
+        let id = loaded.map_err(|core| self.core_error(ScriptErrorKind::Load, core))?;
+        let evaluated = self.block_on(|js| {
+            Box::pin(async move {
+                let evaluation = Box::pin(js.mod_evaluate(id));
+                // Never `with_event_loop_future`: it drops the loop's result, so a top-level
+                // await that never settles would hang.
+                js.with_event_loop_promise(evaluation, PollEventLoopOptions::default())
+                    .await?;
+                js.run_event_loop(PollEventLoopOptions::default()).await
+            })
+        })?;
+        evaluated.map_err(|core| self.core_error(ScriptErrorKind::Uncaught, core))?;
+        Ok(ModuleHandle {
+            id,
+            url,
+            _thread: PhantomData,
+        })
+    }
+
+    /// Runs a classic script and returns its completion value. A dynamic `import()` in it
+    /// resolves as if the script were the file `name`, taken from the project root when
+    /// relative.
     ///
     /// # Errors
     /// `Script` with kind `Uncaught` if it throws, `Terminated` after an interrupt.
@@ -257,14 +393,14 @@ impl Runtime {
 
     /// The flag decides, never the error text: a terminated isolate reports a plain JS
     /// error.
-    fn script_error(&self, js_error: &deno_core::error::JsError) -> EngineError {
+    fn script_error(&self, js_error: &JsError) -> EngineError {
         if self.terminated() {
             return EngineError::Terminated;
         }
         ScriptError::from_js(ScriptErrorKind::Uncaught, js_error).into()
     }
 
-    fn core_error(&self, kind: ScriptErrorKind, core: deno_core::error::CoreError) -> EngineError {
+    fn core_error(&self, kind: ScriptErrorKind, core: CoreError) -> EngineError {
         if self.terminated() {
             return EngineError::Terminated;
         }
@@ -283,7 +419,7 @@ impl Drop for Runtime {
     clippy::disallowed_methods,
     reason = "the one place that creates a JsRuntime, on a JS thread"
 )]
-fn create(options: RuntimeOptions) -> Result<JsRuntime, deno_core::error::CoreError> {
+fn create(options: RuntimeOptions) -> Result<JsRuntime, CoreError> {
     JsRuntime::try_new(options)
 }
 
@@ -291,6 +427,121 @@ fn module_code(source: Cow<'static, str>) -> ModuleCodeString {
     match source {
         Cow::Borrowed(text) => ModuleCodeString::from_static(text),
         Cow::Owned(text) => text.into(),
+    }
+}
+
+enum Entry {
+    Main(Url),
+    Code(Url, ModuleCodeString),
+    Side(Url),
+}
+
+impl Entry {
+    fn url(&self) -> &Url {
+        match self {
+            Self::Main(url) | Self::Code(url, _) | Self::Side(url) => url,
+        }
+    }
+}
+
+fn load_error(error: &CodedError) -> EngineError {
+    ScriptError::from_class(ScriptErrorKind::Load, error).into()
+}
+
+type PreparedCall = (v8::Global<v8::Function>, Vec<v8::Global<v8::Value>>);
+
+/// Looks up the export and converts the arguments, in one V8 scope.
+fn prepare_call(
+    js: &mut JsRuntime,
+    module: &ModuleHandle,
+    export: &str,
+    args: &[Arg],
+) -> Result<PreparedCall, EngineError> {
+    let namespace = js
+        .get_module_namespace(module.id)
+        .map_err(EngineError::Core)?;
+    deno_core::scope!(scope, js);
+    let namespace = v8::Local::new(scope, namespace);
+    v8::tc_scope!(let scope, scope);
+    let key = v8::String::new(scope, export).ok_or_else(|| EngineError::Convert {
+        reason: format!("export name {export} is too long"),
+    })?;
+    let has = namespace.has(scope, key.into());
+    let value = namespace.get(scope, key.into());
+    if let Some(exception) = scope.exception() {
+        let error = JsError::from_v8_exception(scope, exception);
+        return Err(ScriptError::from_js(ScriptErrorKind::Uncaught, &error).into());
+    }
+    if has != Some(true) {
+        return Err(EngineError::NoSuchExport {
+            module: module.url.clone(),
+            export: export.to_owned(),
+        });
+    }
+    let function = value
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+        .ok_or_else(|| EngineError::NotCallable {
+            module: module.url.clone(),
+            export: export.to_owned(),
+        })?;
+    let function = v8::Global::new(scope, function);
+    let args = args
+        .iter()
+        .map(|arg| arg.to_v8(scope).map(|value| v8::Global::new(scope, value)))
+        .collect::<Result<_, _>>()?;
+    Ok((function, args))
+}
+
+/// A module loaded into a runtime. It cannot leave its JS thread, so it cannot reach
+/// another runtime's [`Runtime::call`].
+#[derive(Debug)]
+pub struct ModuleHandle {
+    id: ModuleId,
+    url: Url,
+    _thread: PhantomData<Rc<()>>,
+}
+
+impl ModuleHandle {
+    #[must_use]
+    pub fn url(&self) -> &Url {
+        &self.url
+    }
+}
+
+/// An argument to [`Runtime::call`].
+#[derive(Debug)]
+pub enum Arg {
+    /// Converted through `serde_v8`.
+    Json(serde_json::Value),
+    /// A fresh `Uint8Array`.
+    Bytes(Vec<u8>),
+    Value(JsValue),
+}
+
+impl Arg {
+    fn to_v8<'s>(
+        &self,
+        scope: &mut v8::PinScope<'s, '_>,
+    ) -> Result<v8::Local<'s, v8::Value>, EngineError> {
+        match self {
+            Self::Json(value) => {
+                serde_v8::to_v8(scope, value).map_err(|error| EngineError::Convert {
+                    reason: error.to_string(),
+                })
+            }
+            Self::Bytes(bytes) => {
+                let length = bytes.len();
+                let store =
+                    v8::ArrayBuffer::new_backing_store_from_vec(bytes.clone()).make_shared();
+                let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
+                v8::Uint8Array::new(scope, buffer, 0, length)
+                    .map(Into::into)
+                    .ok_or_else(|| EngineError::Convert {
+                        reason: "V8 refused a Uint8Array".to_owned(),
+                    })
+            }
+            Self::Value(value) => Ok(v8::Local::new(scope, &value.0)),
+        }
     }
 }
 

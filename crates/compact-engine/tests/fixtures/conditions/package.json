@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "imports": {
+    "#which": {
+      "custom": "./custom.mjs",
+      "default": "./default.mjs"
+    }
+  }
+}

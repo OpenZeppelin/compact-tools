@@ -1,0 +1,439 @@
+//! The `deno_core` module loader: scheme dispatch, the consumer's built-in modules and
+//! hook, and source loading by format.
+//!
+//! Every URL the loader hands back has scheme `file:`, `node:`, `engine:` or `engine-main:`,
+//! including one a [`ModuleHook`] returned: the check runs last.
+
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+
+use deno_core::url::Url;
+use deno_core::{
+    ModuleLoadOptions, ModuleLoadReferrer, ModuleLoadResponse, ModuleLoader, ModuleSource,
+    ModuleSourceCode, ModuleSpecifier, ModuleType, RequestedModuleType, ResolutionKind, v8,
+};
+use deno_error::JsErrorBox;
+
+use crate::builder::{ImportKind, ModuleHook, Request, Substitution};
+use crate::error::CodedError;
+use crate::resolve::format::Format;
+use crate::resolve::{self, Mode, Resolved, Resolver};
+
+/// Schemes a loaded module may have.
+const ALLOWED_SCHEMES: [&str; 4] = ["file", "node", "engine", "engine-main"];
+
+/// The scheme of a consumer built-in module.
+const BUILTIN_SCHEME: &str = "engine";
+
+/// The scheme of source text run by `Runtime::run_main_code`.
+pub(crate) const MAIN_CODE_SCHEME: &str = "engine-main";
+
+pub(crate) struct Loader {
+    project_root: PathBuf,
+    resolver: Resolver,
+    /// Consumer built-in module sources by their `engine:` URL.
+    builtins: HashMap<Url, Cow<'static, str>>,
+    hook: Option<Box<dyn ModuleHook>>,
+}
+
+impl Loader {
+    pub(crate) fn new(
+        project_root: PathBuf,
+        conditions: &[String],
+        builtins: Vec<(String, Cow<'static, str>)>,
+        hook: Option<Box<dyn ModuleHook>>,
+    ) -> Self {
+        let builtins = builtins
+            .into_iter()
+            .filter_map(|(specifier, source)| Some((builtin_url(&specifier)?, source)))
+            .collect();
+        Self {
+            project_root,
+            // Node builtin modules arrive with the facades that serve them.
+            resolver: Resolver::new(conditions, |_| false),
+            builtins,
+            hook,
+        }
+    }
+
+    pub(crate) fn project_root(&self) -> &Path {
+        &self.project_root
+    }
+
+    /// Resolves `specifier` from the project root with Node rules, as `Runtime::import`
+    /// does. No hook runs: this is not a JS import.
+    pub(crate) fn resolve_from_root(&self, specifier: &str) -> Result<Url, CodedError> {
+        if let Some(url) = builtin_url(specifier).filter(|url| self.builtins.contains_key(url)) {
+            return Ok(url);
+        }
+        let resolved = self
+            .resolver
+            .resolve(specifier, &self.project_root, Mode::Import)?;
+        allowed(resolved_url(resolved)?)
+    }
+
+    /// One import, dynamic import or `require`, hook included.
+    pub(crate) fn resolve_request(
+        &self,
+        specifier: &str,
+        referrer: &Url,
+        kind: ImportKind,
+    ) -> Result<Url, CodedError> {
+        let resolved = self.resolve_node(specifier, referrer, kind);
+        let Some(hook) = &self.hook else {
+            return allowed(resolved?);
+        };
+        let request = Request {
+            specifier,
+            referrer,
+            resolved: resolved.as_ref().ok(),
+            kind,
+        };
+        let substitution = catch_unwind(AssertUnwindSafe(|| hook.substitute(&request)))
+            .map_err(|payload| CodedError::callback_panic("module hook", payload.as_ref()))?;
+        let url = match substitution {
+            None => resolved?,
+            Some(Substitution::Builtin(name)) => builtin_url(&name)
+                .filter(|url| self.builtins.contains_key(url))
+                .ok_or_else(|| {
+                    CodedError::new(
+                        "Error",
+                        "ERR_MODULE_NOT_FOUND",
+                        format!("Cannot find built-in module '{name}'"),
+                    )
+                })?,
+            Some(Substitution::Url(url)) if url.scheme() == "file" => real_file_url(&url)?,
+            Some(Substitution::Url(url)) => url,
+        };
+        allowed(url)
+    }
+
+    /// Engine resolution: consumer built-ins by exact specifier, then Node rules.
+    fn resolve_node(
+        &self,
+        specifier: &str,
+        referrer: &Url,
+        kind: ImportKind,
+    ) -> Result<Url, CodedError> {
+        if let Some(url) = builtin_url(specifier).filter(|url| self.builtins.contains_key(url)) {
+            return Ok(url);
+        }
+        if let Ok(url) = Url::parse(specifier)
+            && matches!(url.scheme(), BUILTIN_SCHEME | MAIN_CODE_SCHEME)
+        {
+            return if url.scheme() == MAIN_CODE_SCHEME || self.builtins.contains_key(&url) {
+                Ok(url)
+            } else {
+                Err(not_found(specifier))
+            };
+        }
+        let base_dir = match referrer.scheme() {
+            "file" => referrer
+                .to_file_path()
+                .ok()
+                .and_then(|path| path.parent().map(Path::to_path_buf))
+                .ok_or_else(|| not_found(specifier))?,
+            BUILTIN_SCHEME if is_relative(specifier) => {
+                return Err(CodedError::new(
+                    "TypeError",
+                    "ERR_UNSUPPORTED_RESOLVE_REQUEST",
+                    format!(
+                        "Failed to resolve module specifier \"{specifier}\" from \"{referrer}\": a built-in module has no directory"
+                    ),
+                ));
+            }
+            // `engine-main:` code resolves relative specifiers against the project root;
+            // built-ins and facades resolve bare ones from it.
+            _ => self.project_root.clone(),
+        };
+        let mode = match kind {
+            ImportKind::Static | ImportKind::Dynamic => Mode::Import,
+            ImportKind::Require => Mode::Require,
+        };
+        resolved_url(self.resolver.resolve(specifier, &base_dir, mode)?)
+    }
+
+    /// A module's URL, or a script's name. A script named by an absolute path is that
+    /// file; any other script name is taken as a file in the project root.
+    fn referrer_url(&self, referrer: &str) -> Result<Url, CodedError> {
+        if let Ok(url) = Url::parse(referrer) {
+            return Ok(url);
+        }
+        Url::from_file_path(self.project_root.join(referrer)).map_err(|()| {
+            CodedError::new(
+                "TypeError",
+                "ERR_INVALID_URL",
+                format!("Invalid referrer: {referrer}"),
+            )
+        })
+    }
+
+    fn load_url(
+        &self,
+        url: &Url,
+        requested: &RequestedModuleType,
+    ) -> Result<ModuleSource, CodedError> {
+        match url.scheme() {
+            BUILTIN_SCHEME => {
+                let source = self
+                    .builtins
+                    .get(url)
+                    .ok_or_else(|| not_found(url.as_str()))?;
+                Ok(javascript(source.clone(), url))
+            }
+            "file" => {
+                let path = url.to_file_path().map_err(|()| not_found(url.as_str()))?;
+                self.load_file(&path, url, requested)
+            }
+            "node" => Err(CodedError::new(
+                "Error",
+                "ERR_UNKNOWN_BUILTIN_MODULE",
+                format!("No such built-in module: {url}"),
+            )),
+            _ => Err(not_found(url.as_str())),
+        }
+    }
+
+    fn load_file(
+        &self,
+        path: &Path,
+        url: &Url,
+        requested: &RequestedModuleType,
+    ) -> Result<ModuleSource, CodedError> {
+        let format = Format::of(path, || {
+            resolve::is_module_scope(self.resolver.packages(), path)
+        })?;
+        if (format == Format::Json) != (*requested == RequestedModuleType::Json) {
+            return Err(attribute_mismatch(url, format == Format::Json));
+        }
+        let bytes = std::fs::read(path).map_err(|error| {
+            CodedError::new(
+                "Error",
+                "ERR_MODULE_NOT_FOUND",
+                format!("Cannot read module '{}': {error}", path.display()),
+            )
+        })?;
+        check_size(path, bytes.len(), v8::String::MAX_LENGTH)?;
+        match format {
+            Format::Esm => Ok(javascript(Cow::Owned(lossy_utf8(bytes)), url)),
+            Format::Json => Ok(ModuleSource::new(
+                ModuleType::Json,
+                ModuleSourceCode::String(lossy_utf8(bytes).into()),
+                url,
+                None,
+            )),
+            Format::Wasm => Ok(ModuleSource::new(
+                ModuleType::Wasm,
+                ModuleSourceCode::Bytes(bytes.into_boxed_slice().into()),
+                url,
+                None,
+            )),
+            Format::CommonJs => Err(not_loadable_yet(path, "CommonJS")),
+            Format::TypeScript => Err(not_loadable_yet(path, "TypeScript")),
+        }
+    }
+}
+
+impl ModuleLoader for Loader {
+    fn resolve(
+        &self,
+        specifier: &str,
+        referrer: &str,
+        kind: ResolutionKind,
+    ) -> Result<ModuleSpecifier, JsErrorBox> {
+        let kind = match kind {
+            ResolutionKind::Import => ImportKind::Static,
+            ResolutionKind::DynamicImport => ImportKind::Dynamic,
+            ResolutionKind::MainModule => {
+                return root_url(specifier).map_err(JsErrorBox::from_err);
+            }
+        };
+        // The engine's own entry points (main module, side import) arrive as absolute
+        // URLs with no referrer, already resolved.
+        if referrer == "." {
+            return root_url(specifier).map_err(JsErrorBox::from_err);
+        }
+        let referrer = self.referrer_url(referrer).map_err(JsErrorBox::from_err)?;
+        self.resolve_request(specifier, &referrer, kind)
+            .map_err(JsErrorBox::from_err)
+    }
+
+    fn load(
+        &self,
+        specifier: &ModuleSpecifier,
+        _referrer: Option<&ModuleLoadReferrer>,
+        options: ModuleLoadOptions,
+    ) -> ModuleLoadResponse {
+        ModuleLoadResponse::Sync(
+            self.load_url(specifier, &options.requested_module_type)
+                .map_err(JsErrorBox::from_err),
+        )
+    }
+}
+
+fn builtin_url(specifier: &str) -> Option<Url> {
+    Url::parse(&format!("{BUILTIN_SCHEME}:{specifier}")).ok()
+}
+
+fn resolved_url(resolved: Resolved) -> Result<Url, CodedError> {
+    match resolved {
+        Resolved::File(path) => {
+            Url::from_file_path(&path).map_err(|()| not_found(&path.to_string_lossy()))
+        }
+        Resolved::NodeBuiltin(name) => {
+            Url::parse(&format!("node:{name}")).map_err(|_| not_found(&name))
+        }
+    }
+}
+
+/// An absolute URL the engine built: only the scheme check applies.
+fn root_url(specifier: &str) -> Result<Url, CodedError> {
+    allowed(Url::parse(specifier).map_err(|_| not_found(specifier))?)
+}
+
+fn allowed(url: Url) -> Result<Url, CodedError> {
+    if ALLOWED_SCHEMES.contains(&url.scheme()) {
+        Ok(url)
+    } else {
+        Err(CodedError::new(
+            "Error",
+            "ERR_UNSUPPORTED_ESM_URL_SCHEME",
+            format!(
+                "Only URLs with a scheme in: file, node, engine and engine-main are supported. Received protocol '{}:'",
+                url.scheme()
+            ),
+        ))
+    }
+}
+
+/// A `file:` URL from a hook, canonicalised so one real file stays one module.
+fn real_file_url(url: &Url) -> Result<Url, CodedError> {
+    url.to_file_path()
+        .ok()
+        .and_then(|path| std::fs::canonicalize(path).ok())
+        .filter(|path| path.is_file())
+        .and_then(|path| Url::from_file_path(path).ok())
+        .ok_or_else(|| not_found(url.as_str()))
+}
+
+fn is_relative(specifier: &str) -> bool {
+    specifier == "."
+        || specifier == ".."
+        || specifier.starts_with("./")
+        || specifier.starts_with("../")
+        || specifier.starts_with('/')
+}
+
+fn javascript(source: Cow<'static, str>, url: &Url) -> ModuleSource {
+    let code = match source {
+        Cow::Borrowed(text) => deno_core::ModuleCodeString::from_static(text),
+        Cow::Owned(text) => text.into(),
+    };
+    ModuleSource::new(
+        ModuleType::JavaScript,
+        ModuleSourceCode::String(code),
+        url,
+        None,
+    )
+}
+
+/// Invalid UTF-8 becomes U+FFFD, as Node decodes it.
+fn lossy_utf8(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
+}
+
+/// A source V8 cannot hold as one string is refused here: `deno_core` would panic on it.
+/// UTF-8 bytes are never fewer than UTF-16 units, so a source that passes always fits.
+fn check_size(path: &Path, bytes: usize, limit: usize) -> Result<(), CodedError> {
+    if bytes > limit {
+        return Err(CodedError::new(
+            "Error",
+            "ERR_STRING_TOO_LONG",
+            format!(
+                "Cannot load {}: {bytes} bytes is over V8's string limit of {limit}",
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn attribute_mismatch(url: &Url, is_json: bool) -> CodedError {
+    if is_json {
+        CodedError::new(
+            "TypeError",
+            "ERR_IMPORT_ATTRIBUTE_MISSING",
+            format!("Module \"{url}\" needs an import attribute of \"type: json\""),
+        )
+    } else {
+        CodedError::new(
+            "TypeError",
+            "ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE",
+            format!("Module \"{url}\" is not of type \"json\""),
+        )
+    }
+}
+
+fn not_loadable_yet(path: &Path, what: &str) -> CodedError {
+    CodedError::new(
+        "TypeError",
+        "ERR_UNKNOWN_FILE_EXTENSION",
+        format!(
+            "compact-engine does not load {what} yet: {}",
+            path.display()
+        ),
+    )
+}
+
+fn not_found(specifier: &str) -> CodedError {
+    CodedError::new(
+        "Error",
+        "ERR_MODULE_NOT_FOUND",
+        format!("Cannot find module '{specifier}'"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_oversized_source_is_refused_before_v8() {
+        let error = check_size(Path::new("/big.js"), 11, 10).unwrap_err();
+        assert_eq!(error.code(), "ERR_STRING_TOO_LONG");
+        assert!(check_size(Path::new("/ok.js"), 10, 10).is_ok());
+    }
+
+    #[test]
+    fn invalid_utf8_decodes_to_replacement_characters() {
+        assert_eq!(lossy_utf8(b"a\xffb".to_vec()), "a\u{fffd}b");
+    }
+
+    #[test]
+    fn only_the_four_engine_schemes_are_allowed() {
+        for url in ["file:///a.js", "node:fs", "engine:x", "engine-main:y"] {
+            assert!(allowed(Url::parse(url).unwrap()).is_ok(), "{url}");
+        }
+        for url in [
+            "ext:core/ops",
+            "http://x.test/a.js",
+            "data:text/javascript,1",
+        ] {
+            assert_eq!(
+                allowed(Url::parse(url).unwrap()).unwrap_err().code(),
+                "ERR_UNSUPPORTED_ESM_URL_SCHEME",
+                "{url}"
+            );
+        }
+    }
+}

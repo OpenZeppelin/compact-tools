@@ -37,6 +37,24 @@ pub fn build(builder: RuntimeBuilder) -> Result<Runtime, EngineError> {
         .build()
 }
 
+/// A directory under `tests/fixtures`.
+pub fn fixture(name: &str) -> PathBuf {
+    crate_dir().join("tests/fixtures").join(name)
+}
+
+/// Builds a runtime on `fixtures/<name>` with the test timers, after `configure`, on a new
+/// JS thread; runs `f` on it and joins.
+pub fn with_fixture<T: Send + 'static>(
+    name: &'static str,
+    configure: impl FnOnce(RuntimeBuilder) -> RuntimeBuilder + Send + 'static,
+    f: impl FnOnce(&mut Runtime) -> Result<T, EngineError> + Send + 'static,
+) -> Result<T, EngineError> {
+    compact_engine::run(move |builder| {
+        let builder = builder.project_root(fixture(name)).extension(timers());
+        f(&mut configure(builder).build()?)
+    })?
+}
+
 /// Builds a runtime on a new JS thread, runs `f` on it and joins.
 pub fn with_runtime<T: Send + 'static>(
     f: impl FnOnce(&mut Runtime) -> Result<T, EngineError> + Send + 'static,

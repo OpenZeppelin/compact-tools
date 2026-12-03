@@ -6,6 +6,8 @@
 //! synchronous facade over that runtime, and `error` maps `deno_core`'s errors onto the
 //! engine's. `host` holds the engine's ops and the bootstrap scripts under `src/js/`,
 //! which build the Node-like globals and then remove `Deno` from the global scope.
+//! `loader` is the module loader: it serves consumer built-in modules, runs the
+//! consumer's hook, and loads files by format; `resolve` holds Node's resolution rules.
 //!
 //! The rules V8 imposes, which the API meets by construction: one live runtime per thread,
 //! every runtime on a thread descended from the platform thread, and V8 flags set once per
@@ -22,6 +24,18 @@
 //! ```
 //! fn assert_send<T: Send>() {}
 //! assert_send::<compact_engine::InterruptHandle>();
+//! ```
+//!
+//! A module handle cannot leave its JS thread:
+//!
+//! ```compile_fail,E0277
+//! fn assert_send<T: Send>() {}
+//! assert_send::<compact_engine::ModuleHandle>();
+//! ```
+//!
+//! ```
+//! fn assert_send<T: Send>() {}
+//! assert_send::<compact_engine::ImportKind>();
 //! ```
 //!
 //! A builder cannot build twice:
@@ -44,14 +58,16 @@
 mod builder;
 mod error;
 mod host;
+mod loader;
 mod platform;
-#[allow(dead_code, reason = "the module loader is its first caller")]
 mod resolve;
 mod runtime;
 
 pub use deno_core;
 
-pub use builder::{Console, ConsoleSink, RuntimeBuilder, Stream};
+pub use builder::{
+    Console, ConsoleSink, ImportKind, ModuleHook, Request, RuntimeBuilder, Stream, Substitution,
+};
 pub use error::{EngineError, Frame, ScriptError, ScriptErrorKind};
 pub use platform::{JsThread, run, spawn};
-pub use runtime::{InterruptHandle, JsValue, Output, Runtime};
+pub use runtime::{Arg, InterruptHandle, JsValue, ModuleHandle, Output, Runtime};

@@ -25,4 +25,6 @@ thiserror.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+# The tests define ops, and #[op2] expands to ::deno_core paths.
+deno_core.workspace = true
 tempfile.workspace = true

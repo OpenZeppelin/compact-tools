@@ -97,6 +97,32 @@ fn a_runtime_dropped_with_a_pending_timer_ends_its_thread() {
     assert!(started.elapsed() < Duration::from_secs(5));
 }
 
+fn which(conditions: &'static [&'static str]) -> compact_engine::JsThread<serde_json::Value> {
+    compact_engine::spawn("engine-test-js", move |builder| {
+        let mut runtime = builder
+            .project_root(support::fixture("conditions"))
+            .conditions(conditions.iter().copied())
+            .build()
+            .unwrap();
+        runtime
+            .run_main_code(
+                "main",
+                "import { which } from '#which'; globalThis.which = which;",
+            )
+            .unwrap();
+        support::eval_json(&mut runtime, "globalThis.which").unwrap()
+    })
+    .unwrap()
+}
+
+#[test]
+fn two_runtimes_with_different_conditions_resolve_differently() {
+    let custom = which(&["custom"]);
+    let default = which(&[]);
+    assert_eq!(custom.join().unwrap(), json!("custom"));
+    assert_eq!(default.join().unwrap(), json!("default"));
+}
+
 #[test]
 fn spawn_names_the_js_thread_and_join_returns_the_closure_value() {
     let thread = compact_engine::spawn("engine-test-js", |_builder| {

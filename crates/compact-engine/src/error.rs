@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use deno_core::error::{CoreError, CoreErrorKind, JsError, JsStackFrame};
+use deno_core::url::Url;
 use deno_error::{AdditionalProperties, JsErrorClass, PropertyValue};
 use thiserror::Error;
 
@@ -29,8 +30,16 @@ pub enum EngineError {
     /// Boxed: a script error is large, and every engine result carries this enum.
     #[error(transparent)]
     Script(Box<ScriptError>),
+    #[error("{module} has no export named {export}")]
+    NoSuchExport { module: Url, export: String },
+    #[error("export {export} of {module} is not a function")]
+    NotCallable { module: Url, export: String },
     #[error("cannot convert a JS value: {reason}")]
     Convert { reason: String },
+    /// The event loop went idle while the awaited promise was still pending: nothing left
+    /// could settle it.
+    #[error("the promise never settled: the event loop went idle first")]
+    Unsettled,
     /// An [`InterruptHandle`](crate::InterruptHandle) stopped this runtime. Every later
     /// call on it returns this too.
     #[error("the runtime was terminated")]
@@ -108,7 +117,7 @@ impl ScriptError {
     }
 
     /// A failure with no JS exception behind it, described by its JS class and properties.
-    fn from_class(kind: ScriptErrorKind, error: &impl JsErrorClass) -> Self {
+    pub(crate) fn from_class(kind: ScriptErrorKind, error: &impl JsErrorClass) -> Self {
         Self {
             kind,
             name: Some(error.get_class().into_owned()),
@@ -240,6 +249,7 @@ impl JsErrorClass for CodedError {
 pub(crate) fn from_core(kind: ScriptErrorKind, error: CoreError) -> EngineError {
     match (&*error.0, kind) {
         (CoreErrorKind::Js(js), _) => ScriptError::from_js(kind, js).into(),
+        (CoreErrorKind::PendingPromiseResolution, _) => EngineError::Unsettled,
         (_, ScriptErrorKind::Load) => ScriptError::from_class(kind, &error).into(),
         (_, ScriptErrorKind::Uncaught) => EngineError::Core(error),
     }
