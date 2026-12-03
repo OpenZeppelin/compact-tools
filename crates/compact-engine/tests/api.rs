@@ -555,20 +555,79 @@ extension!(
     }]
 );
 
+/// Objects the walk starts from besides `globalThis`: every builtin module namespace,
+/// handles, instances, errors from ops, shims and imports, a CommonJS `require`, and the
+/// call sites of a shim's frames.
+const SEAL_SEEDS: &str = "
+    import * as requires from './requires.cjs';
+    const seeds = [[globalThis, 'globalThis'], [import.meta, 'import.meta'], [requires, 'requires.cjs']];
+    for (const name of NAMES) {
+      const specifier = name.startsWith('node:') ? name : `node:${name}`;
+      seeds.push([await import(specifier), specifier]);
+    }
+    const fs = (await import('node:fs')).default;
+    const { AsyncLocalStorage } = await import('node:async_hooks');
+    const EventEmitter = (await import('node:events')).default;
+    const timeout = setTimeout(() => {}, 1e6);
+    clearTimeout(timeout);
+    const immediate = setImmediate(() => {});
+    clearImmediate(immediate);
+    const thrown = (run) => { try { run(); } catch (error) { return error; } };
+    let sites = [];
+    const emitter = new EventEmitter();
+    emitter.on('x', () => {
+      const previous = Error.prepareStackTrace;
+      Error.prepareStackTrace = (_, frames) => frames;
+      sites = new Error().stack;
+      Error.prepareStackTrace = previous;
+    });
+    emitter.emit('x');
+    seeds.push(
+      [timeout, 'timeout'], [immediate, 'immediate'], [emitter, 'emitter'],
+      [AsyncLocalStorage.snapshot(), 'snapshot'], [AsyncLocalStorage.bind(() => {}), 'bind'],
+      [new AsyncLocalStorage(), 'storage'], [new TextDecoder(), 'decoder'],
+      [fs.statSync('.'), 'stats'], [fs.readdirSync('.', { withFileTypes: true })[0], 'dirent'],
+      [thrown(() => fs.readFileSync('/nonexistent/compact-engine')), 'op error'],
+      [thrown(() => Buffer.from({})), 'shim error'],
+      [thrown(() => structuredClone(() => {})), 'clone error'],
+      [thrown(() => fs.writeFileSync('x', 'y')), 'inert error'],
+      [await import('./nope.mjs').catch((error) => error), 'import error'],
+      [requires.require, 'require'],
+      ...sites.flatMap((site, index) => [[site, `site ${index}`], [site.getThis(), `site ${index} this`], [site.getFunction(), `site ${index} function`]]),
+    );
+";
+
 #[test]
-fn no_property_path_from_global_this_reaches_the_ops() {
-    let report = compact_engine::run(|builder| {
-        let mut runtime = builder
-            .project_root(support::crate_dir())
-            .extension(core_probe::init())
-            .build()?;
-        support::eval_json(
-            &mut runtime,
-            "const isCore = globalThis.testIsCore;
-             delete globalThis.testIsCore;
+fn no_property_path_from_globals_modules_or_handles_reaches_the_ops() {
+    let names: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../src/js/node_builtins.json")).unwrap();
+    let names = serde_json::Value::from(names.keys().cloned().collect::<Vec<_>>());
+    let source = format!(
+        "const NAMES = {names};
+         const isCore = globalThis.testIsCore;
+         delete globalThis.testIsCore;
+         {SEAL_SEEDS}
+         globalThis.report = walk(seeds);
+         function walk(seeds) {{
              const seen = new Set();
-             const queue = [[globalThis, 'globalThis']];
-             const hits = [];
+             const queue = [...seeds];
+             const hits = [];"
+    );
+    let report = support::with_fixture(
+        "api",
+        |builder| builder.extension(core_probe::init()),
+        move |runtime| {
+            runtime.run_main_code("main", source + SEAL_WALK)?;
+            support::eval_json(runtime, "globalThis.report")
+        },
+    )
+    .unwrap();
+    assert_eq!(report["hits"], json!([]), "{report}");
+    assert!(report["visited"].as_u64().unwrap() > 2000, "{report}");
+}
+
+/// The rest of `walk`: every own property, getter result and prototype, breadth first.
+const SEAL_WALK: &str = "
              while (queue.length > 0) {
                const [object, path] = queue.shift();
                if (object === null || (typeof object !== 'object' && typeof object !== 'function') || seen.has(object)) continue;
@@ -591,11 +650,5 @@ fn no_property_path_from_global_this_reaches_the_ops() {
                }
                try { queue.push([Object.getPrototypeOf(object), `${path}.__proto__`]); } catch {}
              }
-             ({ visited: seen.size, hits })",
-        )
-    })
-    .unwrap()
-    .unwrap();
-    assert_eq!(report["hits"], json!([]), "{report}");
-    assert!(report["visited"].as_u64().unwrap() > 100, "{report}");
-}
+             return { visited: seen.size, hits };
+         }";
