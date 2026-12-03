@@ -371,9 +371,10 @@ row('performance', [
 ]);
 
 // process.
+// The platform and arch values depend on the host: a Rust test checks them.
 row('process.identity', [
-  process.platform,
-  process.arch,
+  typeof process.platform,
+  typeof process.arch,
   process.version,
   process.versions.node,
   process.release.name,

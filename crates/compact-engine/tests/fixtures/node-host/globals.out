@@ -74,7 +74,7 @@
 {"row":"url.invalid","value":["TypeError","ERR_INVALID_URL"]}
 {"row":"structuredClone","value":[true,[1,{"b":2}],0,"3n"]}
 {"row":"performance","value":["number",true,"number"]}
-{"row":"process.identity","value":["linux","x64","v24.15.0","24.15.0","node"]}
+{"row":"process.identity","value":["string","string","v24.15.0","24.15.0","node"]}
 {"row":"process.argvLength","value":2}
 {"row":"process.types","value":["string","object",1,2]}
 process.stdout.write line
