@@ -4,6 +4,7 @@
 
 mod support;
 
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 
 use compact_engine::deno_core::url::Url;
@@ -108,6 +109,18 @@ fn missing_install_fails_with_the_command() {
         )),
         "{error}"
     );
+}
+
+#[test]
+fn the_tree_hash_changes_with_one_byte_of_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+    file.write_all(b"a").unwrap();
+    let before = support::tree_hash(dir.path());
+    assert_eq!(support::tree_hash(dir.path()), before);
+    file.rewind().unwrap();
+    file.write_all(b"b").unwrap();
+    assert_ne!(support::tree_hash(dir.path()), before);
 }
 
 #[test]

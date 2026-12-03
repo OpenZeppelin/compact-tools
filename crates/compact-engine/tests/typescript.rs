@@ -87,24 +87,26 @@ fn a_throw_in_a_transformed_ts_file_maps_to_its_ts_position() {
 }
 
 #[test]
-fn a_type_only_import_without_type_fails_at_link() {
-    let error = script_error(
-        typescript(|runtime| {
-            runtime
-                .run_main_code("main", "import './elision.ts';")
-                .map(drop)
-        })
-        .unwrap_err(),
-    );
-    assert_eq!(error.kind, ScriptErrorKind::Load);
-    assert_eq!(error.name.as_deref(), Some("SyntaxError"));
-    assert!(
-        error
-            .message
-            .contains("does not provide an export named 'Shape'"),
-        "{}",
-        error.message
-    );
+fn a_type_only_import_without_type_fails_at_link_after_either_pass() {
+    for module in ["elision.ts", "elision-transformed.ts"] {
+        let error = script_error(
+            typescript(move |runtime| {
+                runtime
+                    .run_main_code("main", format!("import './{module}';"))
+                    .map(drop)
+            })
+            .unwrap_err(),
+        );
+        assert_eq!(error.kind, ScriptErrorKind::Load, "{module}");
+        assert_eq!(error.name.as_deref(), Some("SyntaxError"), "{module}");
+        assert!(
+            error
+                .message
+                .contains("does not provide an export named 'Shape'"),
+            "{module}: {}",
+            error.message
+        );
+    }
 }
 
 #[test]

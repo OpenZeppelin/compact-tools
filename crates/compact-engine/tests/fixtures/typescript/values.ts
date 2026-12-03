@@ -1,6 +1,6 @@
 // Strip-only: every construct here is erasable. The `.js` specifier names the `.ts` file.
 import type { Shape } from './shapes.ts';
-import { Color, Holder, Plain, Sub, Units } from './transformed.js';
+import { Color, Holder, Ordered, Plain, Sub, Units } from './transformed.js';
 
 class Base {
   constructor() {
@@ -39,5 +39,6 @@ export function values(): [string, unknown][] {
     ['transform.definiteFieldIsOwn', Object.hasOwn(new Holder(1), 'tag')],
     ['transform.subclassFieldShadows', String(new Sub().x)],
     ['transform.fieldIsOwn', Object.hasOwn(new Plain(), 'y')],
+    ['transform.fieldInitialiserRunsFirst', String(new Ordered(2).doubled)],
   ];
 }

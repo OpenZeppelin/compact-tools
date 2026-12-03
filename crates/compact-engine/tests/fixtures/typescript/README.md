@@ -6,12 +6,13 @@ directory. vitest is the reference for TypeScript semantics.
 | File | Used for |
 |---|---|
 | `values.ts` | strip-only rows: class fields, generic calls, `satisfies`, `as const`, `import type` |
-| `transformed.ts` | Transform rows: enum, namespace, parameter property, class fields |
+| `transformed.ts` | Transform rows: enum, namespace, parameter property, class fields and their initialiser order |
 | `shapes.ts` | a type-only module |
 | `values.test.ts` | prints each row under vitest; never run by the engine |
 | `vitest.out` | the rows as vitest prints them |
 | `throws.ts` | `.ts` line and column of a throw, in sync code and after an `await` |
 | `elision.ts` | a type-only name imported without `type`: vitest elides it, the engine fails at link |
+| `elision-transformed.ts` | the same import in a file the Transform pass handles |
 
 ## Bless `vitest.out`
 

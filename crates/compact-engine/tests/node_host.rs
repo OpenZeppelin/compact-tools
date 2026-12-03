@@ -208,6 +208,35 @@ fn fs_write_functions_throw_and_write_nothing() {
 }
 
 #[test]
+fn every_fs_function_but_the_six_reads_throws_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("written");
+    let target_text = target.to_string_lossy().into_owned();
+    let out = main_out(
+        move |builder| builder.env([("TARGET", target_text)]),
+        "import fs from 'node:fs';
+         const reads = ['readFileSync', 'existsSync', 'readdirSync', 'statSync', 'lstatSync', 'realpathSync'];
+         const target = process.env.TARGET;
+         const outcome = (run) => { try { run(); return 'no error'; } catch (e) { return e.code; } };
+         const calls = Object.keys(fs)
+           .filter((key) => !reads.includes(key) && typeof fs[key] === 'function')
+           .map((key) => [key, outcome(() => fs[key](target, target, () => {}))]);
+         for (const key of ['writeFile', 'appendFile', 'mkdir', 'rm', 'copyFile', 'open']) {
+           calls.push([`promises.${key}`, outcome(() => fs.promises[key](target, target))]);
+         }
+         globalThis.out = [
+           calls.length,
+           calls.filter(([, code]) => code !== 'ERR_ENGINE_UNAVAILABLE'),
+           fs.readdirSync(target.slice(0, target.lastIndexOf('/'))),
+         ];",
+    );
+    assert!(out[0].as_u64().unwrap() > 80, "{out}");
+    assert_eq!(out[1], json!([]), "{out}");
+    assert_eq!(out[2], json!([]), "{out}");
+    assert!(!target.exists());
+}
+
+#[test]
 fn fs_relative_paths_resolve_from_the_configured_cwd() {
     let cwd = std::fs::canonicalize(support::fixture("node-host/files")).unwrap();
     let cwd_text = cwd.to_string_lossy().into_owned();
