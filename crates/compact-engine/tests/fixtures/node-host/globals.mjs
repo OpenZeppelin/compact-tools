@@ -613,3 +613,62 @@ row('buffer.fillValues', [
   thrown(() => Buffer.alloc(3).fill(Buffer.alloc(0))),
   thrown(() => Buffer.alloc(3).fill(1, 'utf8')),
 ]);
+
+// TextDecoder streaming: every split point of a 2, 3 and 4 byte character, a BOM and
+// invalid bytes, each chunk's code points listed.
+{
+  const points = (text) =>
+    Array.from(text, (char) => char.codePointAt(0).toString(16));
+  const chunks = (decoder, parts) => [
+    ...parts.map((part) => points(decoder.decode(part, { stream: true }))),
+    points(decoder.decode()),
+  ];
+  const source = Uint8Array.from([
+    0x61, 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80, 0x62,
+  ]);
+  const splits = [];
+  for (let cut = 0; cut <= source.length; cut += 1) {
+    splits.push(
+      chunks(new TextDecoder(), [source.subarray(0, cut), source.subarray(cut)]),
+    );
+  }
+  row('textDecoder.streamSplits', splits);
+  row('textDecoder.streamBytes', [
+    chunks(new TextDecoder(), Array.from(source, (byte) => Uint8Array.of(byte))),
+    chunks(new TextDecoder(), [Uint8Array.of(0xef, 0xbb), Uint8Array.of(0xbf, 0x61)]),
+    chunks(new TextDecoder('utf-8', { ignoreBOM: true }), [
+      Uint8Array.of(0xef),
+      Uint8Array.of(0xbb, 0xbf, 0x61),
+    ]),
+    chunks(new TextDecoder(), [Uint8Array.of(0x61, 0xef, 0xbb, 0xbf, 0x62)]),
+    chunks(new TextDecoder(), [Uint8Array.of(0xe2, 0x82), Uint8Array.of(0x61)]),
+    chunks(new TextDecoder(), [Uint8Array.of(0xe2, 0x28), Uint8Array.of(0xa1)]),
+    chunks(new TextDecoder(), [Uint8Array.of(0xf0, 0x9f), new Uint8Array(0)]),
+    chunks(new TextDecoder(), [Uint8Array.of(0xed, 0xa0), Uint8Array.of(0x80)]),
+    chunks(new TextDecoder(), [Uint8Array.of(0xf4, 0x90), Uint8Array.of(0x80, 0x80)]),
+  ]);
+  row('textDecoder.streamTwoBoms', [
+    chunks(new TextDecoder(), [
+      Uint8Array.of(0xef, 0xbb, 0xbf),
+      Uint8Array.of(0xef, 0xbb, 0xbf, 0x61),
+    ]),
+    chunks(new TextDecoder(), [Uint8Array.of(0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf)]),
+  ]);
+  const decoder = new TextDecoder();
+  row('textDecoder.streamFlush', [
+    points(decoder.decode(Uint8Array.of(0xf0, 0x9f, 0x98), { stream: true })),
+    points(decoder.decode()),
+    points(decoder.decode(Uint8Array.of(0xef, 0xbb, 0xbf, 0x63))),
+    points(decoder.decode(Uint8Array.of(0xc3), { stream: true })),
+    points(decoder.decode(Uint8Array.of(0x64))),
+  ]);
+  const fatal = new TextDecoder('utf-8', { fatal: true });
+  row('textDecoder.streamFatal', [
+    points(fatal.decode(Uint8Array.of(0xc3), { stream: true })),
+    thrown(() => fatal.decode()),
+    points(fatal.decode(Uint8Array.of(0x65))),
+    points(fatal.decode(Uint8Array.of(0xe2, 0x82), { stream: true })),
+    points(fatal.decode(Uint8Array.of(0xac), { stream: true })),
+    thrown(() => fatal.decode(Uint8Array.of(0xc3, 0x28), { stream: true })),
+  ]);
+}
