@@ -13,6 +13,7 @@
 use std::cell::RefCell;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 use std::rc::Rc;
 
 use deno_core::{Extension, OpState, extension, op2};
@@ -22,6 +23,7 @@ use serde::Serialize;
 
 use crate::builder::{Console, Stream};
 use crate::error::CodedError;
+use crate::loader::{self, Loader, RequireTarget};
 use crate::runtime::Output;
 
 /// Bootstrap scripts, run in order once the `JsRuntime` exists. Each is a classic script
@@ -35,6 +37,7 @@ pub(crate) const BOOTSTRAP: &[(&str, &str)] = &[
         "compact-engine:js/01_console.js",
         include_str!("js/01_console.js"),
     ),
+    ("compact-engine:js/10_cjs.js", include_str!("js/10_cjs.js")),
     (
         "compact-engine:js/99_seal.js",
         include_str!("js/99_seal.js"),
@@ -43,7 +46,12 @@ pub(crate) const BOOTSTRAP: &[(&str, &str)] = &[
 
 extension!(
     compact_engine_host,
-    ops = [op_engine_config, op_engine_print],
+    ops = [
+        op_engine_config,
+        op_engine_print,
+        op_engine_read_source,
+        op_engine_require,
+    ],
     options = { host: HostState },
     state = |state, options| {
         state.put(options.host);
@@ -148,6 +156,36 @@ fn op_engine_print(
     print(&target, stream, text)
 }
 
+/// Resolves a `require` from the CommonJS module at `referrer` (its URL).
+#[op2]
+#[serde]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "op2 passes the state by value; a borrow of it would be held across the hook"
+)]
+fn op_engine_require(
+    state: Rc<RefCell<OpState>>,
+    #[string] specifier: &str,
+    #[string] referrer: &str,
+) -> Result<RequireTarget, JsErrorBox> {
+    // Clone the loader out so no OpState borrow is held while the module hook runs.
+    let loader = state
+        .try_borrow()
+        .ok()
+        .and_then(|state| state.try_borrow::<Rc<Loader>>().cloned())
+        .ok_or_else(|| JsErrorBox::generic("compact-engine: no module loader"))?;
+    loader
+        .require(specifier, referrer)
+        .map_err(JsErrorBox::from_err)
+}
+
+/// The text of a CommonJS or JSON file `require` resolved.
+#[op2]
+#[string]
+fn op_engine_read_source(#[string] path: &str) -> Result<String, JsErrorBox> {
+    loader::read_text(Path::new(path)).map_err(JsErrorBox::from_err)
+}
+
 fn print(target: &RefCell<ConsoleTarget>, stream: Stream, text: &str) -> Result<(), JsErrorBox> {
     let mut target = target.try_borrow_mut().map_err(|_| {
         JsErrorBox::generic("compact-engine: the console was written to from its own sink")
@@ -226,6 +264,8 @@ mod tests {
         "op_encode_binary_string",
         "op_engine_config",
         "op_engine_print",
+        "op_engine_read_source",
+        "op_engine_require",
         "op_error_async",
         "op_error_async_deferred",
         "op_eval_context",

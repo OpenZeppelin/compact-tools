@@ -605,6 +605,47 @@ fn a_panicking_module_hook_becomes_a_js_error() {
         "{dynamic}"
     );
     assert_eq!(after, json!(2));
+    let required = with_panicking_hook(|runtime| {
+        runtime.run_main_code(
+            "main",
+            "import { load } from './requires.cjs';
+             try { load('boom'); } catch (e) { globalThis.code = e.code; }",
+        )?;
+        support::eval_json(runtime, "globalThis.code")
+    })
+    .unwrap();
+    assert_eq!(required, json!("ERR_ENGINE_CALLBACK_PANIC"));
+}
+
+#[test]
+fn a_hook_sees_require_requests_and_can_substitute_them() {
+    let (value, seen) = with_table(
+        vec![("swap-url", Substitution::Url(requires_url()))],
+        &[],
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import { load } from './requires.cjs';
+                 globalThis.result = load('swap-url') === load('./requires.cjs');",
+            )?;
+            support::eval_json(runtime, "globalThis.result")
+        },
+    );
+    assert_eq!(value.unwrap(), json!(true));
+    let requires: Vec<_> = seen
+        .iter()
+        .filter(|(_, kind, _)| *kind == ImportKind::Require)
+        .map(|(specifier, _, resolved)| (specifier.as_str(), resolved.as_deref()))
+        .collect();
+    assert_eq!(
+        requires,
+        [("swap-url", None), ("./requires.cjs", Some("file"))]
+    );
+}
+
+fn requires_url() -> Url {
+    Url::from_file_path(std::fs::canonicalize(support::fixture("api/requires.cjs")).unwrap())
+        .unwrap()
 }
 
 /// Borrows the runtime's `OpState` from inside the hook, as a consumer's hook may.

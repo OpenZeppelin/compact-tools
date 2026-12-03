@@ -64,6 +64,8 @@ impl Runtime {
             })
             .map_err(EngineError::Create)?
         };
+        // `require` resolves through the same loader, hook included.
+        js.op_state().borrow_mut().put(Rc::clone(&loader));
         let interrupt = InterruptHandle {
             isolate: js.v8_isolate().thread_safe_handle(),
             terminated: Arc::default(),

@@ -22,8 +22,10 @@ use deno_core::{
     ModuleSourceCode, ModuleSpecifier, ModuleType, RequestedModuleType, ResolutionKind, v8,
 };
 use deno_error::JsErrorBox;
+use serde::Serialize;
 
 use crate::builder::{ImportKind, ModuleHook, Request, Substitution};
+use crate::cjs;
 use crate::error::CodedError;
 use crate::resolve::format::Format;
 use crate::resolve::{self, Mode, Resolved, Resolver};
@@ -215,14 +217,7 @@ impl Loader {
         if (format == Format::Json) != (*requested == RequestedModuleType::Json) {
             return Err(attribute_mismatch(url, format == Format::Json));
         }
-        let bytes = std::fs::read(path).map_err(|error| {
-            CodedError::new(
-                "Error",
-                "ERR_MODULE_NOT_FOUND",
-                format!("Cannot read module '{}': {error}", path.display()),
-            )
-        })?;
-        check_size(path, bytes.len(), v8::String::MAX_LENGTH)?;
+        let bytes = read_bytes(path)?;
         match format {
             Format::Esm => Ok(javascript(Cow::Owned(lossy_utf8(bytes)), url)),
             Format::Json => Ok(ModuleSource::new(
@@ -237,10 +232,103 @@ impl Loader {
                 url,
                 None,
             )),
-            Format::CommonJs => Err(not_loadable_yet(path, "CommonJS")),
+            Format::CommonJs => {
+                let facade = cjs::facade(path, url, &lossy_utf8(bytes), &self.resolver);
+                Ok(javascript(Cow::Owned(facade), url))
+            }
             Format::TypeScript => Err(not_loadable_yet(path, "TypeScript")),
         }
     }
+
+    /// Resolves a `require` from the CommonJS module at `referrer`, a `file:` URL, to the
+    /// file it loads.
+    ///
+    /// # Errors
+    /// The resolver's or the hook's error, `ERR_REQUIRE_ESM` for a target that is not
+    /// CommonJS or JSON, or a format error for a file the engine never loads.
+    pub(crate) fn require(
+        &self,
+        specifier: &str,
+        referrer: &str,
+    ) -> Result<RequireTarget, CodedError> {
+        let referrer = Url::parse(referrer).map_err(|_| {
+            CodedError::new(
+                "TypeError",
+                "ERR_INVALID_URL",
+                format!("Invalid referrer: {referrer}"),
+            )
+        })?;
+        let url = self.resolve_request(specifier, &referrer, ImportKind::Require)?;
+        let path = match url.to_file_path() {
+            Ok(path) if url.scheme() == "file" => path,
+            _ => return Err(require_esm(url.as_str(), &referrer)),
+        };
+        let format = Format::of(&path, || {
+            resolve::is_module_scope(self.resolver.packages(), &path)
+        })?;
+        let format = match format {
+            Format::CommonJs => RequireFormat::CommonJs,
+            Format::Json => RequireFormat::Json,
+            Format::Esm | Format::Wasm | Format::TypeScript => {
+                return Err(require_esm(&path.to_string_lossy(), &referrer));
+            }
+        };
+        Ok(RequireTarget {
+            format,
+            path: path.to_string_lossy().into_owned(),
+            url: url.into(),
+        })
+    }
+}
+
+/// What a `require` loads, as `10_cjs.js` reads it.
+#[derive(Debug, Serialize)]
+pub(crate) struct RequireTarget {
+    format: RequireFormat,
+    /// The canonical path: the module's id and `__filename`.
+    path: String,
+    /// The same file as a URL: the wrapper's script name.
+    url: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum RequireFormat {
+    CommonJs,
+    Json,
+}
+
+/// `require` of an ES module is not supported: the error names both files.
+fn require_esm(target: &str, referrer: &Url) -> CodedError {
+    let referrer = referrer
+        .to_file_path()
+        .map_or_else(|()| referrer.to_string(), |path| path.display().to_string());
+    CodedError::new(
+        "Error",
+        "ERR_REQUIRE_ESM",
+        format!("require() of ES Module {target} from {referrer} not supported."),
+    )
+}
+
+/// A module or CommonJS source as text, refused when V8 could not hold it.
+///
+/// # Errors
+/// `ERR_MODULE_NOT_FOUND` when the file cannot be read, `ERR_STRING_TOO_LONG` when it is
+/// too large.
+pub(crate) fn read_text(path: &Path) -> Result<String, CodedError> {
+    read_bytes(path).map(lossy_utf8)
+}
+
+fn read_bytes(path: &Path) -> Result<Vec<u8>, CodedError> {
+    let bytes = std::fs::read(path).map_err(|error| {
+        CodedError::new(
+            "Error",
+            "ERR_MODULE_NOT_FOUND",
+            format!("Cannot read module '{}': {error}", path.display()),
+        )
+    })?;
+    check_size(path, bytes.len(), v8::String::MAX_LENGTH)?;
+    Ok(bytes)
 }
 
 impl ModuleLoader for Loader {

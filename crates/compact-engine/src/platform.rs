@@ -18,7 +18,7 @@ use crate::error::EngineError;
 /// Stack of every JS thread. swc's recursion, not V8's, sets the size: a deeply nested
 /// source overflows 8 MiB in swc and aborts the process. The memory is reserved, not
 /// committed.
-const JS_THREAD_STACK: usize = 64 << 20;
+pub(crate) const JS_THREAD_STACK: usize = 64 << 20;
 
 const PLATFORM_THREAD: &str = "compact-engine-v8";
 const DEFAULT_JS_THREAD: &str = "compact-engine-js";
