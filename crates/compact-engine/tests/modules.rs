@@ -438,8 +438,8 @@ fn exports_url() -> Url {
 }
 
 #[test]
-fn a_hook_substitutes_a_builtin_or_a_url() {
-    let (value, _) = with_table(
+fn a_hook_substitutes_a_builtin_or_a_url_and_never_sees_its_own_result() {
+    let (value, seen) = with_table(
         vec![
             ("swap-builtin", Substitution::Builtin("virtual".to_owned())),
             ("swap-url", Substitution::Url(exports_url())),
@@ -456,6 +456,41 @@ fn a_hook_substitutes_a_builtin_or_a_url() {
         },
     );
     assert_eq!(value.unwrap(), json!(8));
+    assert_eq!(
+        seen,
+        [
+            ("swap-builtin".to_owned(), ImportKind::Static, None),
+            ("swap-url".to_owned(), ImportKind::Static, None),
+        ]
+    );
+}
+
+#[test]
+fn a_second_main_module_with_another_path_is_a_load_error() {
+    let (again, other) = api(|runtime| {
+        runtime.run_main_module(Path::new("exports.mjs"))?;
+        let again = runtime
+            .run_main_module(Path::new("exports.mjs"))
+            .map(|module| module.url().clone());
+        let other = runtime.run_main_code("other", "globalThis.other = true;");
+        Ok((again, other.map(drop).unwrap_err()))
+    })
+    .unwrap();
+    assert_eq!(again.unwrap(), exports_url_canonical());
+    let other = script_error(other);
+    assert_eq!(other.kind, ScriptErrorKind::Load);
+    assert!(
+        other
+            .message
+            .contains("Trying to create \"main\" module (\"engine-main:other\")"),
+        "{}",
+        other.message
+    );
+}
+
+fn exports_url_canonical() -> Url {
+    Url::from_file_path(std::fs::canonicalize(support::fixture("api/exports.mjs")).unwrap())
+        .unwrap()
 }
 
 #[test]
