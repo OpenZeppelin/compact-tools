@@ -167,6 +167,24 @@ fn a_top_level_await_that_never_settles_fails_the_runtime() {
 }
 
 #[test]
+fn a_thrown_string_with_the_stall_text_leaves_the_runtime_usable() {
+    let ((thrown, after), _) = with_console(&[], |runtime| {
+        let thrown = runtime
+            .run_main_code(
+                "main",
+                "setTimeout(() => { throw 'Top-level await promise never resolved'; }, 0);",
+            )
+            .map(drop);
+        (thrown, runtime.execute_script("after.js", "1").map(drop))
+    });
+    assert_eq!(
+        uncaught_message(thrown),
+        "Top-level await promise never resolved"
+    );
+    after.unwrap();
+}
+
+#[test]
 fn a_dynamic_import_whose_top_level_await_never_settles_fails_the_runtime() {
     let ((scheduled, first, later), _) = with_console(
         &[("stalled", "await new Promise(() => {});"), ("later", "")],
