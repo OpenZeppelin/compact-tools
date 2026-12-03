@@ -335,6 +335,28 @@ fn a_relative_cwd_is_refused() {
     );
 }
 
+#[test]
+fn a_cwd_that_is_not_a_directory_is_refused_and_named() {
+    let file = support::crate_dir().join("Cargo.toml");
+    let cwd = file.clone();
+    let error = compact_engine::run(move |builder| {
+        builder
+            .project_root(support::crate_dir())
+            .cwd(cwd)
+            .build()
+            .map(drop)
+    })
+    .unwrap()
+    .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the project root or cwd {} is not an absolute path to a directory",
+            file.display()
+        )
+    );
+}
+
 fn captured(source: &'static str) -> Output {
     compact_engine::run(move |builder| {
         let mut runtime = builder

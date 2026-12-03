@@ -467,16 +467,22 @@ fn a_hook_substitutes_a_builtin_or_a_url_and_never_sees_its_own_result() {
 
 #[test]
 fn a_second_main_module_with_another_path_is_a_load_error() {
-    let (again, other) = api(|runtime| {
+    let (again, other, main_path) = api(|runtime| {
         runtime.run_main_module(Path::new("exports.mjs"))?;
         let again = runtime
             .run_main_module(Path::new("exports.mjs"))
             .map(|module| module.url().clone());
         let other = runtime.run_main_code("other", "globalThis.other = true;");
-        Ok((again, other.map(drop).unwrap_err()))
+        let main_path = support::eval_json(runtime, "process.argv[1]")?;
+        Ok((again, other.map(drop).unwrap_err(), main_path))
     })
     .unwrap();
     assert_eq!(again.unwrap(), exports_url_canonical());
+    // The refused main module does not take over `process.argv[1]`.
+    assert_eq!(
+        main_path,
+        json!(support::fixture("api/exports.mjs").to_string_lossy())
+    );
     let other = script_error(other);
     assert_eq!(other.kind, ScriptErrorKind::Load);
     assert!(

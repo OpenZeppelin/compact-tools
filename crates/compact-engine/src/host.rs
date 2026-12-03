@@ -31,7 +31,7 @@ use crate::files::{
     op_engine_fs_realpath, op_engine_fs_stat,
 };
 use crate::loader::{self, Loader, RequireTarget};
-use crate::runtime::Output;
+use crate::runtime::{Output, TraceKind};
 
 /// Bootstrap scripts, run in order once the `JsRuntime` exists. Each is a classic script
 /// named after its file.
@@ -173,18 +173,31 @@ pub(crate) struct HostState {
     /// The origin of `process.hrtime` and `performance.now`.
     pub started: Instant,
     /// Uses per `(kind, capability)`, when tracing is on.
-    pub trace: BTreeMap<(String, String), u64>,
+    pub trace: BTreeMap<(TraceKind, String), u64>,
 }
 
-/// Counts one use of a capability. `kind` is `shim`, `inert` or `absent`.
+/// Counts one use of a capability. `kind` is `shim`, `inert` or `absent`; any other kind
+/// throws, so a misspelt one cannot drop out of the trace.
 #[op2(fast)]
-fn op_engine_trace(state: &mut OpState, #[string] kind: &str, #[string] capability: &str) {
+fn op_engine_trace(
+    state: &mut OpState,
+    #[string] kind: &str,
+    #[string] capability: &str,
+) -> Result<(), JsErrorBox> {
+    let kind = match kind {
+        "shim" => TraceKind::Shim,
+        "inert" => TraceKind::Inert,
+        "absent" => TraceKind::AbsentGlobal,
+        other => {
+            return Err(JsErrorBox::type_error(format!(
+                "compact-engine: unknown trace kind '{other}'"
+            )));
+        }
+    };
     if let Some(host) = state.try_borrow_mut::<HostState>() {
-        *host
-            .trace
-            .entry((kind.to_owned(), capability.to_owned()))
-            .or_default() += 1;
+        *host.trace.entry((kind, capability.to_owned())).or_default() += 1;
     }
+    Ok(())
 }
 
 /// Nanoseconds since the runtime started, on the host's monotonic clock.

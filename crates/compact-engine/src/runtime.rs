@@ -145,8 +145,8 @@ impl Runtime {
                     format!("Cannot find module '{}'", path.display()),
                 ))
             })?;
-        self.set_main_path(&path.to_string_lossy())?;
-        self.load_and_evaluate(Entry::Main(url))
+        let main_path = path.to_string_lossy().into_owned();
+        self.load_and_evaluate(Entry::Main(url), Some(&main_path))
     }
 
     /// `process.argv[1]`, as Node sets it for its main module.
@@ -183,8 +183,11 @@ impl Runtime {
                 format!("Invalid main specifier {specifier}: {error}"),
             ))
         })?;
-        self.set_main_path(url.as_str())?;
-        self.load_and_evaluate(Entry::Code(url, module_code(source.into())))
+        let main_path = url.to_string();
+        self.load_and_evaluate(
+            Entry::Code(url, module_code(source.into())),
+            Some(&main_path),
+        )
     }
 
     /// Loads and evaluates a side module, resolved from the project root as a bare or
@@ -199,7 +202,7 @@ impl Runtime {
             .loader
             .resolve_from_root(specifier)
             .map_err(|error| load_error(&error))?;
-        self.load_and_evaluate(Entry::Side(url))
+        self.load_and_evaluate(Entry::Side(url), None)
     }
 
     /// Calls `export` of `module` with `args`. If it returns a promise, drives the event
@@ -231,7 +234,12 @@ impl Runtime {
             .map_err(|core| self.loop_error(ScriptErrorKind::Uncaught, core))
     }
 
-    fn load_and_evaluate(&mut self, entry: Entry) -> Result<ModuleHandle, EngineError> {
+    /// `main_path` becomes `process.argv[1]` once the module has loaded, before it runs.
+    fn load_and_evaluate(
+        &mut self,
+        entry: Entry,
+        main_path: Option<&str>,
+    ) -> Result<ModuleHandle, EngineError> {
         let url = entry.url().clone();
         let loaded = self.block_on(|js| {
             Box::pin(async move {
@@ -248,6 +256,9 @@ impl Runtime {
             ScriptErrorKind::Load
         };
         let id = loaded.map_err(|core| self.loop_error(kind, core))?;
+        if let Some(path) = main_path {
+            self.set_main_path(path)?;
+        }
         let settled = Rc::new(Cell::new(false));
         let evaluation_settled = Rc::clone(&settled);
         let evaluated = self.block_on(|js| {
@@ -318,7 +329,9 @@ impl Runtime {
     /// The value as JSON, through `JSON.stringify`: `undefined` gives `null`.
     ///
     /// # Errors
-    /// `Convert` if `JSON.stringify` throws, as it does on a `BigInt` or a cycle;
+    /// `Convert` if `JSON.stringify` throws, as it does on a `BigInt` or a cycle, and for
+    /// nesting of 128 or deeper or a string holding a lone surrogate, which `serde_json`
+    /// refuses to parse;
     /// `Terminated` after an interrupt, also one that lands inside a `toJSON` or a getter.
     pub fn value_json(&mut self, value: &JsValue) -> Result<serde_json::Value, EngineError> {
         let text = self.with_value(value, |scope, local| {
@@ -429,7 +442,7 @@ impl Runtime {
     ///
     /// # Panics
     /// If the caller holds a mutable borrow of [`op_state`](Self::op_state).
-    pub fn trace(&mut self) -> Vec<TraceEntry> {
+    pub fn trace(&self) -> Vec<TraceEntry> {
         let state = self.op_state();
         let state = state.borrow();
         let Some(host) = state.try_borrow::<HostState>() else {
@@ -438,18 +451,10 @@ impl Runtime {
         let mut entries: Vec<TraceEntry> = host
             .trace
             .iter()
-            .filter_map(|((kind, capability), count)| {
-                let kind = match kind.as_str() {
-                    "shim" => TraceKind::Shim,
-                    "inert" => TraceKind::Inert,
-                    "absent" => TraceKind::AbsentGlobal,
-                    _ => return None,
-                };
-                Some(TraceEntry {
-                    capability: capability.clone(),
-                    kind,
-                    count: *count,
-                })
+            .map(|((kind, capability), count)| TraceEntry {
+                capability: capability.clone(),
+                kind: *kind,
+                count: *count,
             })
             .collect();
         entries.sort_by(|a, b| a.capability.cmp(&b.capability).then(a.kind.cmp(&b.kind)));

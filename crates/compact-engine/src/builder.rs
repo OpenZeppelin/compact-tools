@@ -170,12 +170,12 @@ impl RuntimeBuilder {
     /// Creates the runtime on this thread and runs the engine's bootstrap.
     ///
     /// # Errors
-    /// `ProjectRoot` if the root is unset, relative or not a directory, or the cwd is
-    /// relative; `Create` if V8 refuses; `Script` if the bootstrap throws.
+    /// `ProjectRoot` if the root is unset, or the root or the cwd is relative or not a
+    /// directory; `Create` if V8 refuses; `Script` if the bootstrap throws.
     pub fn build(self) -> Result<Runtime, EngineError> {
         let project_root = absolute_dir(self.project_root)?;
         let cwd = match self.cwd {
-            Some(cwd) if cwd.is_absolute() => cwd,
+            Some(cwd) if cwd.is_absolute() && cwd.is_dir() => cwd,
             Some(cwd) => return Err(EngineError::ProjectRoot { path: cwd }),
             None => project_root.clone(),
         };

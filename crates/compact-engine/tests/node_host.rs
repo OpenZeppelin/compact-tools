@@ -157,6 +157,41 @@ fn the_trace_is_empty_when_tracing_is_off() {
     assert_eq!(trace, []);
 }
 
+compact_engine::deno_core::extension!(
+    trace_probe,
+    js = ["ext:trace_probe/probe.js" = {
+        source = "((ops) => {
+  globalThis.recordTrace = (kind) => ops.op_engine_trace(kind, 'probe');
+})(Deno.core.ops);"
+    }]
+);
+
+#[test]
+fn an_unknown_trace_kind_throws_instead_of_vanishing() {
+    let (thrown, trace) = support::with_fixture(
+        "node-host",
+        |builder| builder.trace(true).extension(trace_probe::init()),
+        |runtime| {
+            let thrown = support::eval_json(
+                runtime,
+                "recordTrace('shim');
+                 try { recordTrace('shims'); 'recorded'; } catch (error) { error.name; }",
+            )?;
+            Ok((thrown, runtime.trace()))
+        },
+    )
+    .unwrap();
+    assert_eq!(thrown, json!("TypeError"));
+    assert_eq!(
+        trace,
+        [TraceEntry {
+            capability: "probe".to_owned(),
+            kind: TraceKind::Shim,
+            count: 1,
+        }]
+    );
+}
+
 #[test]
 fn an_unshimmed_builtin_like_stream_is_inert() {
     let out = main_out(
