@@ -83,33 +83,61 @@
 
   const trimTrailingSlashes = (text) => text.replace(/\/+$/, '');
 
+  /** Up to the last separator; a leading `//` is kept, as in Node. */
   const dirname = (text) => {
     checkString(text, 'path');
     if (text === '') {
       return '.';
     }
-    const trimmed = trimTrailingSlashes(text);
-    if (trimmed === '') {
-      return '/';
+    const hasRoot = text.startsWith('/');
+    const slash = trimTrailingSlashes(text).lastIndexOf('/');
+    if (slash <= 0) {
+      return hasRoot ? '/' : '.';
     }
-    const slash = trimmed.lastIndexOf('/');
-    if (slash === -1) {
-      return '.';
+    if (hasRoot && slash === 1) {
+      return '//';
     }
-    return slash === 0 ? '/' : trimmed.slice(0, slash);
+    return text.slice(0, slash);
   };
 
+  /**
+   * The last segment, `suffix` removed unless it is the whole segment. Node's edge
+   * cases hold: a suffix equal to the path gives `''`, and one longer than the segment
+   * that still matches its end keeps the trailing slashes.
+   */
   const basename = (text, suffix) => {
     checkString(text, 'path');
     if (suffix !== undefined) {
       checkString(suffix, 'suffix');
     }
     const trimmed = trimTrailingSlashes(text);
-    const base = trimmed.slice(trimmed.lastIndexOf('/') + 1);
-    if (suffix && base.endsWith(suffix)) {
-      return base.slice(0, base.length - suffix.length);
+    const start = trimmed.lastIndexOf('/') + 1;
+    if (suffix === undefined || suffix === '' || suffix.length > text.length) {
+      return trimmed.slice(start);
     }
-    return base;
+    if (suffix === text) {
+      return '';
+    }
+    const segment = trimmed.slice(start);
+    let matched = 0;
+    while (
+      matched < suffix.length &&
+      matched < segment.length &&
+      segment[segment.length - 1 - matched] ===
+        suffix[suffix.length - 1 - matched]
+    ) {
+      matched += 1;
+    }
+    let end = text.length;
+    if (matched === suffix.length) {
+      end = trimmed.length - suffix.length;
+      if (end === start) {
+        end = trimmed.length;
+      }
+    } else if (matched < segment.length) {
+      end = trimmed.length;
+    }
+    return text.slice(start, end);
   };
 
   const extname = (text) => {
@@ -154,7 +182,8 @@
       dir = trimmed.slice(0, slash);
     }
     const base = basename(text);
-    const ext = extname(text);
+    // Node gives `/..` the extension `.`, though `extname('/..')` is empty.
+    const ext = slash === 0 && base === '..' ? '.' : extname(text);
     const name = ext === '' ? base : base.slice(0, base.length - ext.length);
     return { root, dir, base, ext, name };
   };

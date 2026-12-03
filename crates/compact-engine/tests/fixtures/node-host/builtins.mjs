@@ -583,3 +583,44 @@ row(
     stat.mtime.getTime() === Math.round(stat.mtimeMs),
   ]);
 }
+
+// path edge cases: suffixes equal to or longer than the segment, leading `//`, dots.
+row('path.basenameEdges', [
+  path.basename('/a/.hidden', '.hidden'),
+  path.basename('/a/b.txt', 'b.txt'),
+  path.basename('/a/b.txt/', 'b.txt'),
+  path.basename('/a/b.txt//', 'txt'),
+  path.basename('a/', '.a'),
+  path.basename('/a/', 'ba'),
+  path.basename('./', '..'),
+  path.basename('aaa', 'aaa'),
+  path.basename('aaa', 'aaaa'),
+  path.basename('//', 'x'),
+  path.basename('/', '/'),
+  path.basename('a.js.js', '.js'),
+  path.basename('a', 'xa'),
+  path.basename('x.js', ''),
+]);
+row('path.dirnameEdges', [
+  path.dirname('//x'),
+  path.dirname('//'),
+  path.dirname('///'),
+  path.dirname('//x/y'),
+  path.dirname('///x'),
+  path.dirname('/x//'),
+  path.dirname('x//y//'),
+  path.dirname('//a//b'),
+  path.dirname('//x/'),
+]);
+row('path.parseEdges', [
+  path.parse('/..'),
+  path.parse('/../'),
+  path.parse('//..'),
+  path.parse('/a/..'),
+  path.parse('..'),
+  path.parse('...'),
+  path.parse('/..a'),
+  path.parse('//a'),
+  path.parse('a//b.c//'),
+  path.extname('/..'),
+]);
