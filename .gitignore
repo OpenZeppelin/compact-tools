@@ -92,6 +92,8 @@ coverage
 
 .claude/
 
+# compact-engine fixtures install with `npm ci`, which needs their lockfiles.
+!crates/compact-engine/tests/fixtures/*/package-lock.json
 # Hand-written packages for the resolver parity fixture.
 !crates/compact-engine/tests/fixtures/parity/**/node_modules/
 # A hand-written package whose source map the engine must not apply.

@@ -31,6 +31,17 @@ jobs:
           rustup toolchain install 1.96 --profile minimal --component rustfmt --component clippy
           rustup show active-toolchain
 
+      - name: Set up Node.js for the engine fixtures
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Install the engine fixtures
+        run: |
+          for pin in pin-0.21 pin-0.19 pin-0.16; do
+            npm ci --ignore-scripts --no-audit --no-fund --prefix "crates/compact-engine/tests/fixtures/$pin"
+          done
+
       - name: Read the V8 version from Cargo.lock
         id: v8
         run: echo "version=$(sed -n '/^name = "v8"$/{n;s/^version = "\(.*\)"$/\1/p}' Cargo.lock)" >> "$GITHUB_OUTPUT"
