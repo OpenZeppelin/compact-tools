@@ -746,27 +746,52 @@
     },
   });
 
+  const timers = {
+    setTimeout: globalThis.setTimeout,
+    setInterval: globalThis.setInterval,
+    setImmediate: globalThis.setImmediate,
+    clearTimeout: globalThis.clearTimeout,
+    clearInterval: globalThis.clearInterval,
+    clearImmediate: globalThis.clearImmediate,
+  };
+
+  // Aliases share one object, as in Node: `node:path/posix` is `node:path`, `node:sys`
+  // is `node:util`, `node:process` is `process`.
   const shims = {
     events: EventEmitter,
     fs,
     path,
+    'path/posix': path,
     url,
     crypto,
     os,
     util,
+    sys: util,
+    'util/types': util.types,
     buffer: {
       Buffer: internal.Buffer,
       constants: { MAX_LENGTH: Number.MAX_SAFE_INTEGER },
     },
     async_hooks: { AsyncLocalStorage: internal.AsyncLocalStorage },
     tty: { isatty: () => false },
+    timers,
+    process: internal.process,
+    console: globalThis.console,
   };
 
+  // Globals keep their own members: a missing name is inert only as a named import.
+  const globalBacked = new Set(['process', 'console']);
+
   // The members each shim implements, taken before the inert getters are added.
+  // `process.exitCode` is an inert accessor: a facade reading it would count as a use.
   const implemented = new Map(
     Object.entries(shims).map(([name, shim]) => [
       name,
-      new Set(Object.keys(shim)),
+      new Set(
+        Object.keys(shim).filter(
+          (key) => !(name === 'process' && key === 'exitCode'),
+        ),
+      ),
     ]),
   );
   const modules = new Map();
@@ -784,14 +809,14 @@
   /**
    * The module object of builtin `name`: what `require` and the default export give.
    * It is the shim itself, so `path.posix === path` holds, with a counting getter for
-   * each Node export name the shim lacks.
+   * each Node export name the shim lacks. A global-backed shim gets no getters.
    */
   internal.builtin = (name, exportNames) => {
     const shim = Object.hasOwn(shims, name) ? shims[name] : undefined;
     internal.record(shim ? 'shim' : 'inert', `node:${name}`);
     if (!modules.has(name)) {
       const module = shim ?? {};
-      for (const key of exportNames) {
+      for (const key of globalBacked.has(name) ? [] : exportNames) {
         if (!Object.hasOwn(module, key)) {
           Object.defineProperty(module, key, {
             enumerable: true,

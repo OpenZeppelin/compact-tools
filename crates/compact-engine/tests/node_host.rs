@@ -203,6 +203,56 @@ fn an_unshimmed_builtin_like_stream_is_inert() {
     assert_eq!(out, json!("ERR_ENGINE_UNAVAILABLE"));
 }
 
+/// Node 24.15.0 gives `[true, "function", "function", "no error", "function", "function",
+/// "no error"]`: its `process` and `console` carry every member.
+#[test]
+fn a_global_backed_builtin_is_the_global_and_lacks_what_the_global_lacks() {
+    let (out, trace) = support::with_fixture(
+        "node-host",
+        |builder| builder.trace(true),
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import nodeProcess, { umask } from 'node:process';
+                 import { table } from 'node:console';
+                 const code = (run) => { try { run(); return 'no error'; } catch (e) { return e.code; } };
+                 const promises = await import('node:timers/promises');
+                 globalThis.out = [
+                   nodeProcess === process, typeof process.umask, typeof umask, code(umask),
+                   typeof console.table, typeof table, code(() => promises.setTimeout(1)),
+                 ];",
+            )?;
+            let out = support::eval_json(runtime, "globalThis.out")?;
+            Ok((out, runtime.trace()))
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        out,
+        json!([
+            true,
+            "undefined",
+            "function",
+            "ERR_ENGINE_UNAVAILABLE",
+            "undefined",
+            "function",
+            "ERR_ENGINE_UNAVAILABLE"
+        ])
+    );
+    let shims: Vec<_> = trace
+        .iter()
+        .filter(|entry| entry.kind == TraceKind::Shim)
+        .map(|entry| entry.capability.as_str())
+        .collect();
+    assert_eq!(shims, ["node:console", "node:process"]);
+    assert!(
+        !trace
+            .iter()
+            .any(|entry| entry.capability == "process.exitCode"),
+        "importing node:process read process.exitCode: {trace:?}"
+    );
+}
+
 #[test]
 fn events_is_a_shim_and_its_unlisted_exports_are_inert() {
     let (out, trace) = support::with_fixture(
