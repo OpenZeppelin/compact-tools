@@ -440,6 +440,9 @@ impl Runtime {
     /// [`RuntimeBuilder::trace`](crate::RuntimeBuilder::trace) was on. A builtin import
     /// that a [`ModuleHook`](crate::ModuleHook) replaced is not recorded.
     ///
+    /// Advisory: the recorder is reachable from JS, so a script can add entries, reach a
+    /// shim without one, or delete a watched global's getter.
+    ///
     /// # Panics
     /// If the caller holds a mutable borrow of [`op_state`](Self::op_state).
     pub fn trace(&self) -> Vec<TraceEntry> {

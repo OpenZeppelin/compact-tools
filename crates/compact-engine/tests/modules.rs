@@ -300,6 +300,18 @@ fn a_user_assigned_code_is_not_carried() {
 }
 
 #[test]
+fn a_code_listed_under_the_shared_property_keys_symbol_is_carried() {
+    let error = main_code_error(
+        "const e = new Error('coded');
+         e[Symbol.for('errorAdditionalPropertyKeys')] = ['code'];
+         e.code = 'ERR_MODULE_NOT_FOUND';
+         throw e;",
+    );
+    assert_eq!(error.kind, ScriptErrorKind::Uncaught);
+    assert_eq!(error.code.as_deref(), Some("ERR_MODULE_NOT_FOUND"));
+}
+
+#[test]
 fn a_self_referencing_cause_maps_to_a_finite_chain() {
     let error = main_code_error("const e = new Error('self'); e.cause = e; throw e;");
     let mut depth = 0;

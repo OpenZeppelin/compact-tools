@@ -149,6 +149,32 @@ fn shims_and_absent_globals_are_traced() {
 }
 
 #[test]
+fn the_trace_is_advisory_a_script_can_forge_and_skip_entries() {
+    let trace = support::with_fixture(
+        "node-host",
+        |builder| builder.trace(true),
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "const internal = globalThis[Symbol.for('compact-engine.internal')];
+                 internal.record('inert', 'node:child_process.spawn');
+                 internal.builtinExport('fs', 'existsSync')('x');",
+            )?;
+            Ok(runtime.trace())
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        trace,
+        [TraceEntry {
+            capability: "node:child_process.spawn".to_owned(),
+            kind: TraceKind::Inert,
+            count: 1
+        }]
+    );
+}
+
+#[test]
 fn the_trace_is_empty_when_tracing_is_off() {
     let trace = node_host(|runtime| {
         runtime.run_main_code("main", "import 'node:net'; typeof fetch;")?;

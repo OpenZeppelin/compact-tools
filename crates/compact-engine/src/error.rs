@@ -112,8 +112,10 @@ pub struct ScriptError {
     pub name: Option<String>,
     /// The error's message, or the thrown value as text when it is not an error.
     pub message: String,
-    /// The `code` an engine error carries, such as `ERR_MODULE_NOT_FOUND`. A `code` that
-    /// user code assigned to an error is not carried.
+    /// The `code` an engine error carries, such as `ERR_MODULE_NOT_FOUND`. A `code` set by
+    /// plain assignment is not carried, but JS can list `code` under the shared
+    /// `Symbol.for('errorAdditionalPropertyKeys')` key, as the engine does, and then it
+    /// is carried. A `code` does not prove the engine raised the error.
     pub code: Option<String>,
     /// V8's stack text, frames already mapped.
     pub stack: Option<String>,
