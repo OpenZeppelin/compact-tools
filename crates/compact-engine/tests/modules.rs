@@ -4,6 +4,7 @@
 mod support;
 
 use std::cell::{Cell, RefCell};
+use std::io::Write;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -756,6 +757,54 @@ fn a_parse_or_link_failure_is_a_load_error() {
         assert_eq!(error.name.as_deref(), Some("SyntaxError"), "{source}");
         assert!(error.message.contains(message), "{}", error.message);
     }
+}
+
+/// Writes `bytes` to a new file with `suffix` in `dir`.
+fn temp_file(dir: &Path, suffix: &str, bytes: &[u8]) -> tempfile::NamedTempFile {
+    let mut file = tempfile::Builder::new()
+        .suffix(suffix)
+        .tempfile_in(dir)
+        .unwrap();
+    file.write_all(bytes).unwrap();
+    file
+}
+
+/// Node 24 skips a leading UTF-8 BOM in each of these and gives
+/// `["esm","cjs","ts",1,1]`.
+#[test]
+fn a_leading_bom_is_skipped_in_esm_commonjs_typescript_and_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let esm = temp_file(dir.path(), ".mjs", b"\xef\xbb\xbfexport const v = 'esm';");
+    let cjs = temp_file(dir.path(), ".cjs", b"\xef\xbb\xbfexports.v = 'cjs';");
+    let ts = temp_file(
+        dir.path(),
+        ".ts",
+        b"\xef\xbb\xbfexport const v: string = 'ts';",
+    );
+    let json = temp_file(dir.path(), ".json", b"\xef\xbb\xbf{\"v\": 1}");
+    let source = format!(
+        "import {{ v as esm }} from '{}';
+         import {{ v as cjs }} from '{}';
+         import {{ v as ts }} from '{}';
+         import json from '{}' with {{ type: 'json' }};
+         import {{ load }} from '{}';
+         globalThis.out = [esm, cjs, ts, json.v, load('{}').v];",
+        esm.path().display(),
+        cjs.path().display(),
+        ts.path().display(),
+        json.path().display(),
+        support::fixture("api/requires.cjs").display(),
+        json.path().display(),
+    );
+    let root = dir.path().to_owned();
+    let out = compact_engine::run(move |builder| {
+        let mut runtime = builder.project_root(root).build()?;
+        runtime.run_main_code("main", source)?;
+        support::eval_json(&mut runtime, "globalThis.out")
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(out, json!(["esm", "cjs", "ts", 1, 1]));
 }
 
 #[test]
