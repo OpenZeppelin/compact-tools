@@ -23,3 +23,4 @@
 {"row":"cjs.namedFromReexport","value":"leaf"}
 {"row":"cjs.namespaceKeys","value":["default","leaf","module.exports","other"]}
 {"row":"cjs.importAndRequireShare","value":true}
+{"row":"cjs.requireErrors","value":[["./nope","MODULE_NOT_FOUND"],["../lib/nope.js","MODULE_NOT_FOUND"],["nope-package","MODULE_NOT_FOUND"],["dep/missing.js","ERR_PACKAGE_PATH_NOT_EXPORTED"],["@scope/pkg/missing","ERR_PACKAGE_PATH_NOT_EXPORTED"],["looped/loop.js","MODULE_NOT_FOUND"],["node:nope","ERR_UNKNOWN_BUILTIN_MODULE"],["#nope","MODULE_NOT_FOUND"]]}
