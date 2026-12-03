@@ -405,15 +405,20 @@ impl Runtime {
     /// `Convert` if the value does not fit `T`, if a getter or proxy trap throws, or for
     /// what JSON cannot hold exactly: `NaN`, `Infinity`, a `BigInt` beyond `i64` and `u64`,
     /// a symbol, a function, an `ArrayBuffer` or a view on one (read those with
-    /// [`value_bytes`](Self::value_bytes)), or nesting deeper than 128. `Terminated` after
-    /// an interrupt, also one that lands inside a getter.
+    /// [`value_bytes`](Self::value_bytes)), nesting deeper than 128, or more than 1,000,000
+    /// nodes in all (array elements, holes included, object entries and scalars), refused
+    /// before the walk when an array's length alone is over. `Terminated` after an
+    /// interrupt, also one that lands inside a getter or during the walk.
     pub fn deserialize<T: serde::de::DeserializeOwned>(
         &mut self,
         value: &JsValue,
     ) -> Result<T, EngineError> {
+        let shared = Arc::clone(&self.interrupt.shared);
+        let terminated = move || shared.is_terminated();
         let json = self.with_value(value, |scope, local| {
             v8::tc_scope!(let scope, scope);
-            convert::to_json(scope, local, 0).map_err(|reason| EngineError::Convert {
+            let mut walk = convert::Walk::new(&terminated);
+            convert::to_json(scope, local, 0, &mut walk).map_err(|reason| EngineError::Convert {
                 reason: reason
                     .or_else(|| {
                         scope

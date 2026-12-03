@@ -14,6 +14,13 @@ const MAX_DEPTH: usize = 128;
 /// `Number.MAX_SAFE_INTEGER`: every integer up to it has an exact `Number`.
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
+/// The nodes one [`to_json`] walk may visit: array elements (holes included), object
+/// entries and scalars, about 200 MB of `serde_json::Value`s.
+const MAX_NODES: usize = 1_000_000;
+
+/// Nodes between two reads of the terminated flag.
+const POLL_EVERY: usize = 4096;
+
 /// Why a value was refused. `None`: a getter or proxy trap threw or JS was terminated;
 /// the caller's `TryCatch` holds the reason.
 pub(crate) type Refused = Option<String>;
@@ -22,19 +29,65 @@ fn refused<T>(reason: &str) -> Result<T, Refused> {
     Err(Some(reason.to_owned()))
 }
 
+/// The node budget of one [`to_json`] walk, and the runtime's terminated flag, which the
+/// walk reads every [`POLL_EVERY`] nodes: no JS runs between two getters, so no interrupt
+/// check would stop it.
+pub(crate) struct Walk<'a> {
+    left: usize,
+    terminated: &'a dyn Fn() -> bool,
+}
+
+impl<'a> Walk<'a> {
+    pub(crate) fn new(terminated: &'a dyn Fn() -> bool) -> Self {
+        Self {
+            left: MAX_NODES,
+            terminated,
+        }
+    }
+
+    fn visit(&mut self) -> Result<(), Refused> {
+        self.left = self
+            .left
+            .checked_sub(1)
+            .ok_or_else(|| Some(over_budget()))?;
+        if self.left.is_multiple_of(POLL_EVERY) && (self.terminated)() {
+            return Err(None);
+        }
+        Ok(())
+    }
+
+    /// Refuses `count` children that cannot all fit, before any is read.
+    fn fits(&self, count: u32) -> Result<(), Refused> {
+        if usize::try_from(count).is_ok_and(|count| count <= self.left) {
+            Ok(())
+        } else {
+            Err(Some(over_budget()))
+        }
+    }
+}
+
+fn over_budget() -> String {
+    format!(
+        "the value holds more than {MAX_NODES} nodes (array elements, holes included, \
+         object entries and scalars)"
+    )
+}
+
 /// The value as JSON. Objects give their own enumerable string-keyed properties, as
 /// `Object.keys`; `undefined` gives `null`; `toJSON` is not called. A `Number` that holds
 /// an integer, and a `BigInt` within `i64` or `u64`, give a JSON integer. `NaN`,
-/// `Infinity`, larger `BigInt`s, symbols, functions, `ArrayBuffer`s and their views, and
-/// nesting deeper than 128 are refused.
+/// `Infinity`, larger `BigInt`s, symbols, functions, `ArrayBuffer`s and their views,
+/// nesting deeper than 128 and more than [`MAX_NODES`] nodes are refused.
 pub(crate) fn to_json<'s>(
-    scope: &v8::PinScope<'s, '_>,
+    scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
     depth: usize,
+    walk: &mut Walk<'_>,
 ) -> Result<Value, Refused> {
     if depth > MAX_DEPTH {
         return refused("the value nests deeper than 128 levels");
     }
+    walk.visit()?;
     if value.is_null_or_undefined() {
         Ok(Value::Null)
     } else if value.is_boolean() {
@@ -56,12 +109,18 @@ pub(crate) fn to_json<'s>(
     } else if value.is_array_buffer() || value.is_array_buffer_view() {
         refused("an ArrayBuffer or a view on one; read it with value_bytes")
     } else if let Ok(array) = v8::Local::<v8::Array>::try_from(value) {
+        walk.fits(array.length())?;
         (0..array.length())
-            .map(|index| to_json(scope, array.get_index(scope, index).ok_or(None)?, depth + 1))
+            .map(|index| {
+                // One scope per element, so handles do not pile up over a long array.
+                v8::scope!(let scope, scope);
+                let item = array.get_index(scope, index).ok_or(None)?;
+                to_json(scope, item, depth + 1, walk)
+            })
             .collect::<Result<Vec<_>, _>>()
             .map(Value::Array)
     } else if let Ok(object) = v8::Local::<v8::Object>::try_from(value) {
-        object_to_json(scope, object, depth)
+        object_to_json(scope, object, depth, walk)
     } else {
         refused("a value of a kind JSON cannot hold")
     }
@@ -89,9 +148,10 @@ fn number_to_json(number: f64) -> Result<Value, Refused> {
 }
 
 fn object_to_json<'s>(
-    scope: &v8::PinScope<'s, '_>,
+    scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,
     depth: usize,
+    walk: &mut Walk<'_>,
 ) -> Result<Value, Refused> {
     let keys = object
         .get_own_property_names(
@@ -105,13 +165,15 @@ fn object_to_json<'s>(
             },
         )
         .ok_or(None)?;
+    walk.fits(keys.length())?;
     let mut map = Map::new();
     for index in 0..keys.length() {
+        v8::scope!(let scope, scope);
         let key = keys.get_index(scope, index).ok_or(None)?;
         let value = object.get(scope, key).ok_or(None)?;
         map.insert(
             key.to_rust_string_lossy(scope),
-            to_json(scope, value, depth + 1)?,
+            to_json(scope, value, depth + 1, walk)?,
         );
     }
     Ok(Value::Object(map))
@@ -170,5 +232,39 @@ fn number_from_json<'s>(scope: &v8::PinScope<'s, '_>, number: &Number) -> v8::Lo
         v8::BigInt::new_from_u64(scope, large).into()
     } else {
         v8::Number::new(scope, number.as_f64().unwrap_or(f64::NAN)).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    #[test]
+    fn a_walk_stops_at_the_first_poll_that_sees_a_terminate() {
+        let (result, polls) = crate::run(|builder| {
+            let mut runtime = builder
+                .project_root(env!("CARGO_MANIFEST_DIR"))
+                .build()
+                .unwrap();
+            runtime
+                .with_js_runtime(|js| {
+                    let array = js.execute_script("walk.js", "new Array(999_999)").unwrap();
+                    deno_core::scope!(scope, js);
+                    let array = v8::Local::new(scope, array);
+                    let polls = Cell::new(0);
+                    let terminated = || {
+                        polls.set(polls.get() + 1);
+                        true
+                    };
+                    let result = to_json(scope, array, 0, &mut Walk::new(&terminated));
+                    (result, polls.get())
+                })
+                .unwrap()
+        })
+        .unwrap();
+        assert_eq!(result, Err(None));
+        assert_eq!(polls, 1);
     }
 }

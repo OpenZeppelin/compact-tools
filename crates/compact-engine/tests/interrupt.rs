@@ -229,6 +229,28 @@ fn a_spin_in_a_getter_ends_deserialize_with_terminated() {
     assert_eq!(printed, "");
 }
 
+/// The last element spins, so the outcome does not depend on when the terminate lands.
+/// The unit test in `convert.rs` shows the walk itself stops.
+#[test]
+fn a_terminate_during_a_long_deserialize_walk_ends_it_with_terminated() {
+    let (result, later, printed) = terminated_run(|runtime| {
+        let value = runtime.execute_script(
+            "value.js",
+            "const value = new Array(999_990);
+             Object.defineProperty(value, 0, {
+               get() { console.log('spin'); return 0; }, enumerable: true,
+             });
+             Object.defineProperty(value, 999_989, {
+               get() { for (;;) {} }, enumerable: true,
+             });
+             value",
+        )?;
+        runtime.deserialize::<serde_json::Value>(&value).map(drop)
+    });
+    assert_terminated(&result, &later);
+    assert_eq!(printed, "");
+}
+
 #[test]
 fn a_spin_in_a_promise_job_queued_by_a_timer_ends_the_run() {
     let (result, later, printed) = terminated_run(|runtime| {
