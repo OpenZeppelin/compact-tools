@@ -57,8 +57,7 @@ use crate::loader::{Loader, MAIN_CODE_SCHEME};
 pub struct Runtime {
     /// `None` only inside `drop`.
     js: Option<JsRuntime>,
-    /// `deno_core` needs this context while the `JsRuntime` drops. `None` only inside
-    /// `drop`.
+    /// `None` only inside `drop`.
     tokio: Option<tokio::runtime::Runtime>,
     interrupt: InterruptHandle,
     console: Rc<RefCell<ConsoleTarget>>,

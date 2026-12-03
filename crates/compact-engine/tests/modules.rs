@@ -804,6 +804,46 @@ fn temp_file(dir: &Path, suffix: &str, bytes: &[u8]) -> tempfile::NamedTempFile 
     file
 }
 
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test makes the symlink the hook returns"
+)]
+fn a_hook_url_naming_a_symlink_to_an_imported_file_is_that_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = temp_file(
+        dir.path(),
+        ".mjs",
+        b"globalThis.evaluations = (globalThis.evaluations ?? 0) + 1;\nexport const id = {};\n",
+    );
+    let link = dir.path().join("link.mjs");
+    std::os::unix::fs::symlink(real.path(), &link).unwrap();
+    let source = format!(
+        "import {{ id as direct }} from '{}';
+         import {{ id as hooked }} from 'via-link';
+         globalThis.out = [direct === hooked, globalThis.evaluations];",
+        real.path().display()
+    );
+    let root = dir.path().to_owned();
+    let out = compact_engine::run(move |builder| {
+        let mut runtime = builder
+            .project_root(root)
+            .module_hook(Table {
+                seen: Rc::default(),
+                answers: vec![(
+                    "via-link",
+                    Substitution::Url(Url::from_file_path(link).unwrap()),
+                )],
+            })
+            .build()?;
+        runtime.run_main_code("main", source)?;
+        support::eval_json(&mut runtime, "globalThis.out")
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(out, json!([true, 1]));
+}
+
 /// Node 24 skips a leading UTF-8 BOM in each of these and gives
 /// `["esm","cjs","ts",1,1]`.
 #[test]

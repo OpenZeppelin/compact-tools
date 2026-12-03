@@ -44,6 +44,16 @@ fn import_and_require_share_one_exports_object() {
 }
 
 #[test]
+fn a_body_that_threw_runs_again_on_the_next_require() {
+    let value = out("import result from './requires-twice.cjs';
+        globalThis.out = result;");
+    assert_eq!(
+        value,
+        json!({ "first": "first run", "second": { "ok": true }, "runs": 2 })
+    );
+}
+
+#[test]
 fn a_require_cycle_sees_partial_exports() {
     let value = out("import a from './cycle-a.cjs';
         globalThis.out = { loaded: a.loaded, bSawLoaded: a.bSawLoaded };");

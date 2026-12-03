@@ -14,5 +14,6 @@ directory. The expected values match Node 24.
 | `esm.mjs`, `requires-esm.cjs` | `require` of an ES module |
 | `throws.cjs`, `shebang.cjs` | frame positions, with and without a shebang |
 | `throws-at-load.cjs` | a body that throws while it loads |
+| `throws-once.cjs`, `requires-twice.cjs` | a body that threw runs again on the next `require` |
 | `addon.node` | `require` of a native addon, which the engine refuses |
 | `imports-later.cjs` | `import()`, `__filename` and `__dirname` inside a CommonJS file |

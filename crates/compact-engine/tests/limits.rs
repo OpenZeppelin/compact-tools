@@ -187,3 +187,42 @@ fn a_commonjs_module_nested_past_the_limit_exports_only_default() {
     .unwrap();
     assert_eq!(out, json!([["default"], true]));
 }
+
+#[test]
+fn a_commonjs_module_nested_past_the_limit_adds_no_names_through_a_reexport() {
+    let dir = tempfile::tempdir().unwrap();
+    let deep = file_with(
+        dir.path(),
+        ".cjs",
+        &nested("exports.a = ", NESTING_LIMIT + 1, ";"),
+    );
+    let shallow = file_with(
+        dir.path(),
+        ".cjs",
+        format!("module.exports = require('{}');", deep.path().display()).as_bytes(),
+    );
+    let out = run_main(
+        dir.path().to_owned(),
+        format!(
+            "import * as ns from '{}'; globalThis.out = [Object.keys(ns), Array.isArray(ns.default.a)];",
+            shallow.path().display()
+        ),
+    )
+    .unwrap();
+    assert_eq!(out, json!([["default", "module.exports"], true]));
+}
+
+#[test]
+fn decoding_bytes_past_the_v8_string_limit_is_refused() {
+    let out = run_main(
+        support::crate_dir(),
+        format!(
+            "const big = Buffer.alloc({});
+             const code = (run) => {{ try {{ run(); return 'decoded'; }} catch (e) {{ return e.code; }} }};
+             globalThis.out = [code(() => big.toString()), code(() => new TextDecoder().decode(big))];",
+            v8::String::MAX_LENGTH + 1
+        ),
+    )
+    .unwrap();
+    assert_eq!(out, json!(["ERR_STRING_TOO_LONG", "ERR_STRING_TOO_LONG"]));
+}
