@@ -462,3 +462,61 @@ row(
   })(),
 );
 row('timers.notAFunction', thrown(() => setTimeout('code', 0))[1]);
+{
+  const timeout = setTimeout(() => {}, 1000);
+  const immediate = setImmediate(() => {});
+  row('timers.handleMethods', [
+    ['ref', 'unref', 'hasRef', 'refresh', 'close'].map(
+      (name) => typeof timeout[name],
+    ),
+    ['ref', 'unref', 'hasRef', 'refresh'].map((name) => typeof immediate[name]),
+    timeout.constructor.name,
+    immediate.constructor.name,
+  ]);
+  row('timers.timeoutRef', [
+    timeout.hasRef(),
+    timeout.unref() === timeout,
+    timeout.hasRef(),
+    timeout.ref() === timeout,
+    timeout.hasRef(),
+    timeout.refresh() === timeout,
+  ]);
+  row('timers.immediateRef', [
+    immediate.hasRef(),
+    immediate.unref() === immediate,
+    immediate.hasRef(),
+    immediate.ref() === immediate,
+    immediate.hasRef(),
+  ]);
+  row('timers.cleared', [
+    timeout.close() === timeout,
+    timeout.hasRef(),
+    timeout.refresh() === timeout,
+    (clearImmediate(immediate), immediate.hasRef()),
+    immediate.ref() === immediate,
+    immediate.hasRef(),
+  ]);
+}
+row(
+  'timers.this',
+  await collect(3, (push) => {
+    const timeout = setTimeout(function () {
+      push(['timeout', this === timeout, timeout.hasRef()]);
+    }, 1);
+    const interval = setInterval(function () {
+      clearInterval(interval);
+      push(['interval', this === interval]);
+    }, 1);
+    const immediate = setImmediate(function () {
+      push(['immediate', this === immediate]);
+    });
+  }).then((items) => items.sort()),
+);
+row(
+  'timers.refresh',
+  await collect(2, (push) => {
+    const refreshed = setTimeout(() => push('refreshed'), 200);
+    setTimeout(() => refreshed.refresh(), 100);
+    setTimeout(() => push('later'), 250);
+  }),
+);

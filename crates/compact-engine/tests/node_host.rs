@@ -5,6 +5,7 @@
 mod support;
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use compact_engine::{
     Console, EngineError, Output, Runtime, RuntimeBuilder, TraceEntry, TraceKind,
@@ -251,6 +252,53 @@ fn a_global_backed_builtin_is_the_global_and_lacks_what_the_global_lacks() {
             .any(|entry| entry.capability == "process.exitCode"),
         "importing node:process read process.exitCode: {trace:?}"
     );
+}
+
+/// Node 24.15.0 exits at once on the same script and runs neither callback.
+#[test]
+fn unrefed_timers_and_immediates_do_not_keep_the_event_loop_running() {
+    let started = Instant::now();
+    let stdout = node_host(|runtime| {
+        runtime.run_main_code(
+            "main",
+            "setTimeout(() => console.log('timer'), 60_000).unref();
+             setImmediate(() => console.log('immediate')).unref();",
+        )?;
+        runtime.run_event_loop()?;
+        Ok(runtime.take_output().stdout)
+    })
+    .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(stdout, "");
+}
+
+/// Node 24.15.0 prints `unref fired` and `ref fired`: a ref'd timer keeps the loop up.
+#[test]
+fn an_unrefed_timer_fires_while_another_timer_keeps_the_loop_running() {
+    let stdout = node_host(|runtime| {
+        runtime.run_main_code(
+            "main",
+            "setTimeout(() => console.log('unref fired'), 1).unref();
+             setTimeout(() => console.log('ref fired'), 50);",
+        )?;
+        runtime.run_event_loop()?;
+        Ok(runtime.take_output().stdout)
+    })
+    .unwrap();
+    assert_eq!(stdout, "unref fired\nref fired\n");
+}
+
+/// Node 24.15.0 runs the callback a second time.
+#[test]
+fn refreshing_a_timer_that_already_fired_throws_unavailable() {
+    let out = main_out(
+        |builder| builder,
+        "const fired = setTimeout(() => {}, 1);
+         await new Promise((resolve) => setTimeout(resolve, 10));
+         try { fired.refresh(); globalThis.out = 'refreshed'; }
+         catch (e) { globalThis.out = e.code; }",
+    );
+    assert_eq!(out, json!("ERR_ENGINE_UNAVAILABLE"));
 }
 
 #[test]
