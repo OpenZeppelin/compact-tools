@@ -101,8 +101,8 @@ fn deserialize_refuses_bytes_and_reads_a_bigint_as_an_integer() {
         let small = read::<Value>(runtime, "10n")?;
         let objects = read::<Value>(
             runtime,
-            "({ list: [1, undefined, 'x'], date: new Date(0), skipped: undefined, \
-             [Symbol('hidden')]: 1 })",
+            "({ list: [1, undefined, 'x'], skipped: undefined, [Symbol('hidden')]: 1, \
+             instance: new (class Point { constructor() { this.x = 1; } })() })",
         )?;
         Ok((small, objects))
     })
@@ -110,8 +110,43 @@ fn deserialize_refuses_bytes_and_reads_a_bigint_as_an_integer() {
     assert_eq!(small, json!(10));
     assert_eq!(
         objects,
-        json!({ "list": [1, null, "x"], "date": {}, "skipped": null })
+        json!({ "list": [1, null, "x"], "skipped": null, "instance": { "x": 1 } })
     );
+}
+
+#[test]
+fn deserialize_refuses_the_kinds_whose_state_is_not_in_their_keys() {
+    const KINDS: [(&str, &str); 14] = [
+        ("new Map([[1, 2]])", "a Map"),
+        ("new Set([1])", "a Set"),
+        ("new WeakMap()", "a WeakMap"),
+        ("new WeakSet()", "a WeakSet"),
+        ("new Date(0)", "a Date"),
+        ("/re/g", "a RegExp"),
+        ("new TypeError('x')", "an Error"),
+        ("Promise.resolve(1)", "a Promise"),
+        ("new Number(5)", "a boxed primitive"),
+        ("new String('s')", "a boxed primitive"),
+        ("new Boolean(false)", "a boxed primitive"),
+        ("Object(1n)", "a boxed primitive"),
+        ("Object(Symbol())", "a boxed primitive"),
+        ("new SharedArrayBuffer(2)", "a SharedArrayBuffer"),
+    ];
+    let reasons = support::with_runtime(|runtime| {
+        Ok(KINDS
+            .iter()
+            .map(
+                |(source, _)| match read::<Value>(runtime, &format!("({{ a: [{source}] }})")) {
+                    Err(EngineError::Convert { reason }) => reason,
+                    other => format!("{other:?}"),
+                },
+            )
+            .collect::<Vec<_>>())
+    })
+    .unwrap();
+    for ((source, kind), reason) in KINDS.iter().zip(reasons) {
+        assert_eq!(reason, format!("{kind} has no JSON form"), "{source}");
+    }
 }
 
 #[test]

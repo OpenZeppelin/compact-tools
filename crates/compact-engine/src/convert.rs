@@ -66,6 +66,27 @@ impl<'a> Walk<'a> {
     }
 }
 
+type KindCheck = fn(&v8::Value) -> bool;
+
+/// Objects whose state is not in their own enumerable keys, so their keys would read as a
+/// wrong `{}`. A class instance is not among them: its keys are its state.
+const OPAQUE: [(KindCheck, &str); 14] = [
+    (v8::Value::is_map, "a Map"),
+    (v8::Value::is_set, "a Set"),
+    (v8::Value::is_weak_map, "a WeakMap"),
+    (v8::Value::is_weak_set, "a WeakSet"),
+    (v8::Value::is_date, "a Date"),
+    (v8::Value::is_reg_exp, "a RegExp"),
+    (v8::Value::is_native_error, "an Error"),
+    (v8::Value::is_promise, "a Promise"),
+    (v8::Value::is_number_object, "a boxed primitive"),
+    (v8::Value::is_string_object, "a boxed primitive"),
+    (v8::Value::is_boolean_object, "a boxed primitive"),
+    (v8::Value::is_big_int_object, "a boxed primitive"),
+    (v8::Value::is_symbol_object, "a boxed primitive"),
+    (v8::Value::is_shared_array_buffer, "a SharedArrayBuffer"),
+];
+
 fn over_budget() -> String {
     format!(
         "the value holds more than {MAX_NODES} nodes (array elements, holes included, \
@@ -76,8 +97,8 @@ fn over_budget() -> String {
 /// The value as JSON. Objects give their own enumerable string-keyed properties, as
 /// `Object.keys`; `undefined` gives `null`; `toJSON` is not called. A `Number` that holds
 /// an integer, and a `BigInt` within `i64` or `u64`, give a JSON integer. `NaN`,
-/// `Infinity`, larger `BigInt`s, symbols, functions, `ArrayBuffer`s and their views,
-/// nesting deeper than 128 and more than [`MAX_NODES`] nodes are refused.
+/// `Infinity`, larger `BigInt`s, symbols, functions, `ArrayBuffer`s and their views, the
+/// [`OPAQUE`] kinds, nesting deeper than 128 and more than [`MAX_NODES`] nodes are refused.
 pub(crate) fn to_json<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
@@ -108,6 +129,8 @@ pub(crate) fn to_json<'s>(
         refused("a function has no JSON form")
     } else if value.is_array_buffer() || value.is_array_buffer_view() {
         refused("an ArrayBuffer or a view on one; read it with value_bytes")
+    } else if let Some((_, kind)) = OPAQUE.iter().find(|(is, _)| is(&value)) {
+        Err(Some(format!("{kind} has no JSON form")))
     } else if let Ok(array) = v8::Local::<v8::Array>::try_from(value) {
         walk.fits(array.length())?;
         (0..array.length())
