@@ -31,6 +31,7 @@ use crate::cjs;
 use crate::error::CodedError;
 use crate::resolve::format::Format;
 use crate::resolve::{self, Mode, Resolved, Resolver};
+use crate::source_map::{self, ExternalMaps};
 use crate::typescript;
 
 /// Schemes a loaded module may have.
@@ -50,6 +51,7 @@ pub(crate) struct Loader {
     hook: Option<Box<dyn ModuleHook>>,
     /// Source maps of TypeScript files the Transform pass made, by module URL.
     source_maps: RefCell<HashMap<String, Vec<u8>>>,
+    external_maps: ExternalMaps,
 }
 
 impl Loader {
@@ -58,6 +60,7 @@ impl Loader {
         conditions: &[String],
         builtins: Vec<(String, Cow<'static, str>)>,
         hook: Option<Box<dyn ModuleHook>>,
+        external_source_maps: bool,
     ) -> Self {
         let builtins = builtins
             .into_iter()
@@ -69,6 +72,7 @@ impl Loader {
             builtins,
             hook,
             source_maps: RefCell::default(),
+            external_maps: ExternalMaps::new(external_source_maps),
         }
     }
 
@@ -222,7 +226,11 @@ impl Loader {
         }
         let bytes = read_bytes(path)?;
         match format {
-            Format::Esm => Ok(javascript(Cow::Owned(lossy_utf8(bytes)), url)),
+            Format::Esm => {
+                let source = lossy_utf8(bytes);
+                self.external_maps.note(url, &source);
+                Ok(javascript(Cow::Owned(source), url))
+            }
             Format::Json => Ok(ModuleSource::new(
                 ModuleType::Json,
                 ModuleSourceCode::String(lossy_utf8(bytes).into()),
@@ -243,6 +251,8 @@ impl Loader {
                 let output = typescript::transpile(url, lossy_utf8(bytes))?;
                 if let Some(map) = output.source_map {
                     self.source_maps.borrow_mut().insert(url.to_string(), map);
+                } else {
+                    self.external_maps.note(url, &output.code);
                 }
                 Ok(javascript(Cow::Owned(output.code), url))
             }
@@ -404,6 +414,18 @@ impl ModuleLoader for Loader {
             .borrow()
             .get(file_name)
             .map(|map| Cow::Owned(map.clone()))
+    }
+
+    fn load_external_source_map(&self, source_map_url: &str) -> Option<Cow<'_, [u8]>> {
+        self.external_maps.load(source_map_url).map(Cow::Owned)
+    }
+
+    /// Lets `deno_core` name the mapped file in a frame; without an answer it keeps the
+    /// generated file's name.
+    fn source_map_source_exists(&self, source_url: &str) -> Option<bool> {
+        Url::parse(source_url)
+            .ok()
+            .map(|url| source_map::is_file(&url))
     }
 }
 

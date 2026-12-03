@@ -27,6 +27,7 @@ pub struct RuntimeBuilder {
     builtins: Vec<(String, Cow<'static, str>)>,
     hook: Option<Box<dyn ModuleHook>>,
     extensions: Vec<Extension>,
+    external_source_maps: bool,
     trace: bool,
     /// Built on its JS thread and never sent.
     _thread: PhantomData<Rc<()>>,
@@ -44,6 +45,7 @@ impl RuntimeBuilder {
             builtins: Vec::new(),
             hook: None,
             extensions: Vec::new(),
+            external_source_maps: false,
             trace: false,
             _thread: PhantomData,
         }
@@ -134,6 +136,18 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Maps error frames through the map file an ES module names in its `sourceMappingURL`
+    /// comment, such as the compiler's `index.js.map`. Off by default, as in Node without
+    /// `--enable-source-maps`.
+    ///
+    /// A map applies only to a module outside `node_modules`, and only when every source it
+    /// names, joined with its `sourceRoot`, is an existing file. A map inlined as a `data:`
+    /// URL is applied by `deno_core` itself, whatever this setting.
+    pub fn external_source_maps(mut self, enabled: bool) -> Self {
+        self.external_source_maps = enabled;
+        self
+    }
+
     /// Records each use of a Node builtin, each touch of an inert stand-in and each read
     /// of an absent web global, for [`Runtime::trace`]. Off by default. While it is on,
     /// `name in globalThis` is `true` for the absent globals it watches.
@@ -163,7 +177,13 @@ impl RuntimeBuilder {
             arch: HostConfig::node_arch(),
             trace: self.trace,
         };
-        let loader = Loader::new(project_root, &self.conditions, self.builtins, self.hook);
+        let loader = Loader::new(
+            project_root,
+            &self.conditions,
+            self.builtins,
+            self.hook,
+            self.external_source_maps,
+        );
         Runtime::new(config, self.console, loader, self.extensions)
     }
 }

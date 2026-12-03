@@ -9,7 +9,8 @@
 //! `loader` is the module loader: it serves consumer built-in modules, runs the
 //! consumer's hook, and loads files by format; `resolve` holds Node's resolution rules.
 //! `cjs` finds a CommonJS file's export names for its ES module facade, `typescript`
-//! turns TypeScript into JavaScript at load, and `nesting` guards swc against sources
+//! turns TypeScript into JavaScript at load, `source_map` decides which external source
+//! maps may rewrite error frames, and `nesting` guards swc against sources
 //! nested deep enough to overflow the stack. `builtins` serves Node's builtin modules as
 //! facades over the shims, and `files` holds the read-only file ops behind `node:fs`.
 //!
@@ -70,6 +71,7 @@ mod nesting;
 mod platform;
 mod resolve;
 mod runtime;
+mod source_map;
 mod typescript;
 
 pub use deno_core;

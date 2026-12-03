@@ -94,3 +94,5 @@ coverage
 
 # Hand-written packages for the resolver parity fixture.
 !crates/compact-engine/tests/fixtures/parity/**/node_modules/
+# A hand-written package whose source map the engine must not apply.
+!crates/compact-engine/tests/fixtures/source-maps/node_modules/
