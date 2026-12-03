@@ -1,0 +1,50 @@
+{"row":"modules.sameObject","value":[true,true,true,true,true,true,true]}
+{"row":"fs.readFileSyncBuffer","value":[true,[104,101,108,108,111,32,102,115,10]]}
+{"row":"fs.readFileSyncText","value":["hello fs\n","hello fs\n","68656c6c6f2066730a"]}
+{"row":"fs.readFileSyncUrl","value":"hello fs\n"}
+{"row":"fs.readFileSyncInvalidUtf8","value":"café � end\n"}
+{"row":"fs.readFileSyncMissing","value":["ENOENT",-2,"open","files/missing.txt"]}
+{"row":"fs.readFileSyncDirectory","value":"EISDIR"}
+{"row":"fs.existsSync","value":[true,false,true,true]}
+{"row":"fs.readdirSync","value":["invalid-utf8.txt","link.txt","nested","text.txt"]}
+{"row":"fs.readdirSyncWithFileTypes","value":[["invalid-utf8.txt",true,false,false],["link.txt",false,false,true],["nested",false,true,false],["text.txt",true,false,false]]}
+{"row":"fs.statSync","value":[true,false,false,9,"number"]}
+{"row":"fs.lstatSync","value":[false,true]}
+{"row":"fs.statSyncDirectory","value":true}
+{"row":"fs.statSyncNoEntry","value":[null,"ENOENT"]}
+{"row":"fs.realpathSync","value":"files/text.txt"}
+{"row":"path.constants","value":["/",":",true]}
+{"row":"path.join","value":["a/c/d","/a/b/",".","a","../a"]}
+{"row":"path.resolveAbsolute","value":["/b","/a/c","/a/b"]}
+{"row":"path.resolveRelative","value":[true,true]}
+{"row":"path.normalize","value":["/a/c","../b","./",".","a/b/"]}
+{"row":"path.dirname","value":["/a/b","/a",".","/","/","a/"]}
+{"row":"path.basename","value":["b.txt","b","b","","","a."]}
+{"row":"path.extname","value":[".txt",".c","",".","",""]}
+{"row":"path.relative","value":["../../d","b/c",""]}
+{"row":"path.isAbsolute","value":[true,false]}
+{"row":"path.parse","value":[{"root":"/","dir":"/home/u","base":"file.txt","ext":".txt","name":"file"},{"root":"","dir":"","base":"file","ext":"","name":"file"},{"root":"/","dir":"/","base":"","ext":"","name":""}]}
+{"row":"path.format","value":["/a/b.txt","/b.txt","/f"]}
+{"row":"path.notAString","value":["TypeError","ERR_INVALID_ARG_TYPE"]}
+{"row":"url.fileURLToPath","value":["/tmp/a b.txt","/etc/x"]}
+{"row":"url.fileURLToPathErrors","value":["ERR_INVALID_URL_SCHEME","ERR_INVALID_FILE_URL_HOST","ERR_INVALID_FILE_URL_PATH"]}
+{"row":"url.pathToFileURL","value":["file:///tmp/a%20b%23c%3Fd%25e","file:///tmp/dir/",true]}
+{"row":"crypto.randomBytes","value":[true,16]}
+{"row":"crypto.webcrypto","value":true}
+{"row":"crypto.getRandomValues","value":true}
+{"row":"crypto.randomUUID","value":36}
+{"row":"crypto.randomBytesCallback","value":[null,8]}
+{"row":"os","value":["\n",true]}
+{"row":"util.inspect","value":["{ a: [ 1, 2 ], b: 'c' }",true]}
+{"row":"util.inherits","value":["hello",true]}
+{"row":"util.promisify","value":42}
+{"row":"util.promisifyRejects","value":"nope"}
+{"row":"util.deprecate","value":1}
+{"row":"util.debuglog","value":"function"}
+{"row":"util.format","value":"a=42 {\"b\":1}"}
+{"row":"util.textCodecs","value":[true,true]}
+{"row":"util.types.isUint8Array","value":[true,true,false]}
+{"row":"buffer.maxLength","value":9007199254740991}
+{"row":"tty.isatty","value":false}
+{"row":"asyncLocalStorage","value":["sync:outer","await:outer","promise:outer","timeout:outer","immediate:outer","nextTick:outer","interval:outer","nested:inner","restored:outer","exit:undefined","after:undefined"]}
+{"row":"asyncLocalStorage.helpers","value":["bound","snap","entered",null]}

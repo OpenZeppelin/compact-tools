@@ -11,6 +11,7 @@
 )]
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -25,6 +26,10 @@ use serde::Serialize;
 
 use crate::builder::{Console, Stream};
 use crate::error::CodedError;
+use crate::files::{
+    op_engine_fs_exists, op_engine_fs_read, op_engine_fs_read_text, op_engine_fs_readdir,
+    op_engine_fs_realpath, op_engine_fs_stat,
+};
 use crate::loader::{self, Loader, RequireTarget};
 use crate::runtime::Output;
 
@@ -64,7 +69,15 @@ pub(crate) const BOOTSTRAP: &[(&str, &str)] = &[
         "compact-engine:js/08_async.js",
         include_str!("js/08_async.js"),
     ),
+    (
+        "compact-engine:js/09_node.js",
+        include_str!("js/09_node.js"),
+    ),
     ("compact-engine:js/10_cjs.js", include_str!("js/10_cjs.js")),
+    (
+        "compact-engine:js/11_trace.js",
+        include_str!("js/11_trace.js"),
+    ),
     (
         "compact-engine:js/99_seal.js",
         include_str!("js/99_seal.js"),
@@ -75,11 +88,18 @@ extension!(
     compact_engine_host,
     ops = [
         op_engine_config,
+        op_engine_fs_exists,
+        op_engine_fs_read,
+        op_engine_fs_read_text,
+        op_engine_fs_readdir,
+        op_engine_fs_realpath,
+        op_engine_fs_stat,
         op_engine_hrtime,
         op_engine_print,
         op_engine_random_fill,
         op_engine_read_source,
         op_engine_require,
+        op_engine_trace,
         op_engine_url_parse,
         op_engine_utf8_decode,
     ],
@@ -106,6 +126,8 @@ pub(crate) struct HostConfig {
     pub platform: &'static str,
     /// Node's name for the build target's CPU.
     pub arch: &'static str,
+    /// Whether `11_trace.js` records capability use.
+    pub trace: bool,
 }
 
 impl HostConfig {
@@ -150,6 +172,19 @@ pub(crate) struct HostState {
     pub console: Rc<RefCell<ConsoleTarget>>,
     /// The origin of `process.hrtime` and `performance.now`.
     pub started: Instant,
+    /// Uses per `(kind, capability)`, when tracing is on.
+    pub trace: BTreeMap<(String, String), u64>,
+}
+
+/// Counts one use of a capability. `kind` is `shim`, `inert` or `absent`.
+#[op2(fast)]
+fn op_engine_trace(state: &mut OpState, #[string] kind: &str, #[string] capability: &str) {
+    if let Some(host) = state.try_borrow_mut::<HostState>() {
+        *host
+            .trace
+            .entry((kind.to_owned(), capability.to_owned()))
+            .or_default() += 1;
+    }
 }
 
 /// Nanoseconds since the runtime started, on the host's monotonic clock.
@@ -320,7 +355,19 @@ fn op_engine_require(
 #[op2]
 #[string]
 fn op_engine_read_source(#[string] path: &str) -> Result<String, JsErrorBox> {
-    loader::read_text(Path::new(path)).map_err(JsErrorBox::from_err)
+    let path = Path::new(path);
+    // `loadCjs` is reachable from user code; a relative path would read the host cwd.
+    if !path.is_absolute() {
+        return Err(JsErrorBox::from_err(CodedError::new(
+            "TypeError",
+            "ERR_INVALID_ARG_VALUE",
+            format!(
+                "compact-engine: a module source needs an absolute path, got '{}'",
+                path.display()
+            ),
+        )));
+    }
+    loader::read_text(path).map_err(JsErrorBox::from_err)
 }
 
 fn print(target: &RefCell<ConsoleTarget>, stream: Stream, text: &str) -> Result<(), JsErrorBox> {
@@ -400,11 +447,18 @@ mod tests {
         "op_encode",
         "op_encode_binary_string",
         "op_engine_config",
+        "op_engine_fs_exists",
+        "op_engine_fs_read",
+        "op_engine_fs_read_text",
+        "op_engine_fs_readdir",
+        "op_engine_fs_realpath",
+        "op_engine_fs_stat",
         "op_engine_hrtime",
         "op_engine_print",
         "op_engine_random_fill",
         "op_engine_read_source",
         "op_engine_require",
+        "op_engine_trace",
         "op_engine_url_parse",
         "op_engine_utf8_decode",
         "op_error_async",

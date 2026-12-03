@@ -30,9 +30,14 @@
 
   const requireFrom = (url) => (specifier) => {
     const target = ops.op_engine_require(String(specifier), url);
-    return target.format === 'json'
-      ? loadJson(target.path)
-      : loadCjs(target.path, target.url);
+    switch (target.format) {
+      case 'builtin':
+        return internal.builtin(target.path, target.exports);
+      case 'json':
+        return loadJson(target.path);
+      default:
+        return loadCjs(target.path, target.url);
+    }
   };
 
   /** Runs the CommonJS file at `path` once and returns its `module.exports`. */

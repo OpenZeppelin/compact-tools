@@ -27,6 +27,7 @@ pub struct RuntimeBuilder {
     builtins: Vec<(String, Cow<'static, str>)>,
     hook: Option<Box<dyn ModuleHook>>,
     extensions: Vec<Extension>,
+    trace: bool,
     /// Built on its JS thread and never sent.
     _thread: PhantomData<Rc<()>>,
 }
@@ -43,6 +44,7 @@ impl RuntimeBuilder {
             builtins: Vec::new(),
             hook: None,
             extensions: Vec::new(),
+            trace: false,
             _thread: PhantomData,
         }
     }
@@ -132,6 +134,14 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Records each use of a Node builtin, each touch of an inert stand-in and each read
+    /// of an absent web global, for [`Runtime::trace`]. Off by default. While it is on,
+    /// `name in globalThis` is `true` for the absent globals it watches.
+    pub fn trace(mut self, enabled: bool) -> Self {
+        self.trace = enabled;
+        self
+    }
+
     /// Creates the runtime on this thread and runs the engine's bootstrap.
     ///
     /// # Errors
@@ -151,6 +161,7 @@ impl RuntimeBuilder {
             project_root: project_root.to_string_lossy().into_owned(),
             platform: HostConfig::node_platform(),
             arch: HostConfig::node_arch(),
+            trace: self.trace,
         };
         let loader = Loader::new(project_root, &self.conditions, self.builtins, self.hook);
         Runtime::new(config, self.console, loader, self.extensions)

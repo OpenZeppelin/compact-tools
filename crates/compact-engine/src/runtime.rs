@@ -52,6 +52,7 @@ impl Runtime {
             config,
             console: Rc::clone(&console),
             started: std::time::Instant::now(),
+            trace: std::collections::BTreeMap::new(),
         };
         let loader = Rc::new(loader);
         let mut js = {
@@ -341,6 +342,35 @@ impl Runtime {
         }
     }
 
+    /// Capability use recorded so far, sorted by capability then kind. Empty unless
+    /// [`RuntimeBuilder::trace`](crate::RuntimeBuilder::trace) was on.
+    pub fn trace(&mut self) -> Vec<TraceEntry> {
+        let state = self.op_state();
+        let state = state.borrow();
+        let Some(host) = state.try_borrow::<HostState>() else {
+            return Vec::new();
+        };
+        let mut entries: Vec<TraceEntry> = host
+            .trace
+            .iter()
+            .filter_map(|((kind, capability), count)| {
+                let kind = match kind.as_str() {
+                    "shim" => TraceKind::Shim,
+                    "inert" => TraceKind::Inert,
+                    "absent" => TraceKind::AbsentGlobal,
+                    _ => return None,
+                };
+                Some(TraceEntry {
+                    capability: capability.clone(),
+                    kind,
+                    count: *count,
+                })
+            })
+            .collect();
+        entries.sort_by(|a, b| a.capability.cmp(&b.capability).then(a.kind.cmp(&b.kind)));
+        entries
+    }
+
     /// Per-runtime state that ops read; consumer extensions put theirs here.
     #[must_use]
     pub fn op_state(&self) -> Rc<RefCell<OpState>> {
@@ -572,6 +602,26 @@ impl InterruptHandle {
         self.terminated.store(true, Ordering::SeqCst);
         self.isolate.terminate_execution();
     }
+}
+
+/// How often a script used one host capability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TraceEntry {
+    /// `node:fs` for a builtin module, `node:net.connect` or `process.exit` for an inert
+    /// stand-in, `fetch` for an absent global.
+    pub capability: String,
+    pub kind: TraceKind,
+    pub count: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TraceKind {
+    /// A builtin module the engine implements, imported or required.
+    Shim,
+    /// A stand-in that throws when called: a module, an export or a member.
+    Inert,
+    /// A web global the engine does not define, read.
+    AbsentGlobal,
 }
 
 /// Console text captured by [`Console::Capture`].

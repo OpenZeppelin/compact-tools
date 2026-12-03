@@ -41,8 +41,8 @@ pub(crate) struct Resolver {
 }
 
 impl Resolver {
-    /// `extra` conditions are added to Node's own. `is_node_builtin` decides which bare
-    /// names and `node:` names are builtins.
+    /// `extra` conditions are added to Node's own. `is_node_builtin` decides which
+    /// specifiers, bare or with `node:`, are builtins: some exist only with the prefix.
     pub(crate) fn new(extra: &[String], is_node_builtin: fn(&str) -> bool) -> Self {
         let conditions = |own: &[&str]| -> Vec<String> {
             own.iter()
@@ -79,7 +79,7 @@ impl Resolver {
         mode: Mode,
     ) -> Result<Resolved, CodedError> {
         if let Some(name) = specifier.strip_prefix("node:") {
-            return if (self.is_node_builtin)(name) {
+            return if (self.is_node_builtin)(specifier) {
                 Ok(Resolved::NodeBuiltin(name.to_owned()))
             } else {
                 Err(CodedError::new(
@@ -467,7 +467,10 @@ pub(crate) mod tests {
             let extra: Vec<String> = extra.iter().map(|name| (*name).to_owned()).collect();
             Self {
                 dir,
-                resolver: Resolver::new(&extra, |name| ["fs", "fs/promises"].contains(&name)),
+                resolver: Resolver::new(&extra, |specifier| {
+                    let name = specifier.strip_prefix("node:").unwrap_or(specifier);
+                    ["fs", "fs/promises"].contains(&name)
+                }),
             }
         }
 

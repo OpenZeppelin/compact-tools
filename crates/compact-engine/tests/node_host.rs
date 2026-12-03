@@ -6,7 +6,9 @@ mod support;
 
 use std::path::Path;
 
-use compact_engine::{Console, EngineError, Output, Runtime};
+use compact_engine::{
+    Console, EngineError, Output, Runtime, RuntimeBuilder, TraceEntry, TraceKind,
+};
 use serde_json::{Value, json};
 
 fn node_host<T: Send + 'static>(
@@ -37,6 +39,209 @@ fn globals_match_node() {
     let output = transcript("globals.mjs");
     assert_eq!(output.stderr, "");
     assert_eq!(output.stdout, expected("globals.out"));
+}
+
+#[test]
+fn builtins_match_node() {
+    let output = transcript("builtins.mjs");
+    assert_eq!(output.stderr, "");
+    assert_eq!(output.stdout, expected("builtins.out"));
+}
+
+/// Runs `source` as the main module with `configure`, then returns `globalThis.out`.
+fn main_out(
+    configure: impl FnOnce(RuntimeBuilder) -> RuntimeBuilder + Send + 'static,
+    source: &'static str,
+) -> Value {
+    support::with_fixture("node-host", configure, move |runtime| {
+        runtime.run_main_code("main", source)?;
+        support::eval_json(runtime, "globalThis.out")
+    })
+    .unwrap()
+}
+
+#[test]
+fn an_inert_builtin_throws_on_call_and_is_traced() {
+    let (out, trace) = support::with_fixture(
+        "node-host",
+        |builder| builder.trace(true),
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import net, { connect } from 'node:net';
+                 let error;
+                 try { connect(); } catch (e) { error = [e.code, e.message]; }
+                 let constructed;
+                 try { new net.Socket(); } catch (e) { constructed = e.code; }
+                 globalThis.out = [typeof net, typeof connect, typeof net.Socket, error, constructed];",
+            )?;
+            let out = support::eval_json(runtime, "globalThis.out")?;
+            Ok((out, runtime.trace()))
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        out,
+        json!([
+            "object",
+            "function",
+            "function",
+            [
+                "ERR_ENGINE_UNAVAILABLE",
+                "compact-engine: node:net.connect is not available"
+            ],
+            "ERR_ENGINE_UNAVAILABLE"
+        ])
+    );
+    let entry = |capability: &str, kind| {
+        trace
+            .iter()
+            .find(|entry| entry.capability == capability && entry.kind == kind)
+            .map(|entry| entry.count)
+    };
+    assert_eq!(entry("node:net", TraceKind::Inert), Some(1));
+    assert!(
+        entry("node:net.connect", TraceKind::Inert).is_some(),
+        "{trace:?}"
+    );
+    assert!(
+        entry("node:net.Socket", TraceKind::Inert).is_some(),
+        "{trace:?}"
+    );
+}
+
+#[test]
+fn shims_and_absent_globals_are_traced() {
+    let trace = support::with_fixture(
+        "node-host",
+        |builder| builder.trace(true),
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import 'node:path'; import fs from 'node:fs'; fs.existsSync('x');
+                 globalThis.out = [typeof fetch, typeof fetch, 'fetch' in globalThis];",
+            )?;
+            Ok(runtime.trace())
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        trace,
+        [
+            TraceEntry {
+                capability: "fetch".to_owned(),
+                kind: TraceKind::AbsentGlobal,
+                count: 2
+            },
+            TraceEntry {
+                capability: "node:fs".to_owned(),
+                kind: TraceKind::Shim,
+                count: 1
+            },
+            TraceEntry {
+                capability: "node:path".to_owned(),
+                kind: TraceKind::Shim,
+                count: 1
+            },
+        ]
+    );
+}
+
+#[test]
+fn the_trace_is_empty_when_tracing_is_off() {
+    let trace = node_host(|runtime| {
+        runtime.run_main_code("main", "import 'node:net'; typeof fetch;")?;
+        Ok(runtime.trace())
+    })
+    .unwrap();
+    assert_eq!(trace, []);
+}
+
+#[test]
+fn an_unshimmed_builtin_like_events_is_inert() {
+    let out = main_out(
+        |builder| builder,
+        "import { EventEmitter } from 'node:events';
+         try { new EventEmitter(); globalThis.out = 'constructed'; }
+         catch (e) { globalThis.out = e.code; }",
+    );
+    assert_eq!(out, json!("ERR_ENGINE_UNAVAILABLE"));
+}
+
+#[test]
+fn fs_write_functions_throw_and_write_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("written");
+    let target_text = target.to_string_lossy().into_owned();
+    let out = main_out(
+        move |builder| builder.env([("TARGET", target_text)]),
+        "import fs from 'node:fs';
+         const target = process.env.TARGET;
+         const writes = [
+           () => fs.writeFileSync(target, 'x'),
+           () => fs.appendFileSync(target, 'x'),
+           () => fs.mkdirSync(target),
+           () => fs.rmSync(target),
+           () => fs.copyFileSync('/dev/null', target),
+           () => fs.symlinkSync('/dev/null', target),
+         ];
+         globalThis.out = [
+           writes.map((write) => { try { write(); return 'wrote'; } catch (e) { return e.code; } }),
+           fs.existsSync(target),
+         ];",
+    );
+    assert_eq!(
+        out,
+        json!([
+            [
+                "ERR_ENGINE_UNAVAILABLE",
+                "ERR_ENGINE_UNAVAILABLE",
+                "ERR_ENGINE_UNAVAILABLE",
+                "ERR_ENGINE_UNAVAILABLE",
+                "ERR_ENGINE_UNAVAILABLE",
+                "ERR_ENGINE_UNAVAILABLE"
+            ],
+            false
+        ])
+    );
+    assert!(!target.exists());
+}
+
+#[test]
+fn fs_relative_paths_resolve_from_the_configured_cwd() {
+    let cwd = std::fs::canonicalize(support::fixture("node-host/files")).unwrap();
+    let cwd_text = cwd.to_string_lossy().into_owned();
+    let out = main_out(
+        move |builder| builder.cwd(cwd_text),
+        "import fs from 'node:fs';
+         import path from 'node:path';
+         globalThis.out = [
+           fs.readFileSync('text.txt', 'utf8'),
+           fs.existsSync('./text.txt'),
+           fs.readdirSync('nested'),
+           fs.statSync('nested').isDirectory(),
+           path.basename(fs.realpathSync('link.txt')),
+           path.resolve('x') === path.join(process.cwd(), 'x'),
+         ];",
+    );
+    assert_eq!(
+        out,
+        json!(["hello fs\n", true, ["data.json"], true, "text.txt", true])
+    );
+}
+
+#[test]
+fn os_tmpdir_and_homedir_come_from_the_builder_env() {
+    let defaults = main_out(
+        |builder| builder,
+        "import os from 'node:os'; globalThis.out = [os.tmpdir(), os.homedir()];",
+    );
+    assert_eq!(defaults, json!(["/tmp", ""]));
+    let configured = main_out(
+        |builder| builder.env([("TMPDIR", "/scratch/"), ("HOME", "/home/someone")]),
+        "import os from 'node:os'; globalThis.out = [os.tmpdir(), os.homedir()];",
+    );
+    assert_eq!(configured, json!(["/scratch", "/home/someone"]));
 }
 
 #[test]
@@ -155,13 +360,22 @@ fn an_uncaught_engine_error_keeps_its_code() {
 
 #[test]
 fn shim_functions_reject_wrong_argument_types() {
-    let value = eval(
-        "[() => new URL(5), () => crypto.getRandomValues(new Float64Array(1)),
-          () => new TextDecoder().decode('x'), () => Buffer.from({})]
-          .map((run) => { try { run(); return 'no error'; } catch (e) { return e.name; } })",
+    let value = main_out(
+        |builder| builder,
+        "import fs from 'node:fs';
+         globalThis.out = [() => fs.readFileSync(123), () => new URL(5),
+           () => crypto.getRandomValues(new Float64Array(1)),
+           () => new TextDecoder().decode('x'), () => Buffer.from({})]
+           .map((run) => { try { run(); return 'no error'; } catch (e) { return e.name; } });",
     );
     assert_eq!(
         value,
-        json!(["TypeError", "TypeMismatchError", "TypeError", "TypeError"])
+        json!([
+            "TypeError",
+            "TypeError",
+            "TypeMismatchError",
+            "TypeError",
+            "TypeError"
+        ])
     );
 }

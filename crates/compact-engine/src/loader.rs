@@ -26,6 +26,7 @@ use deno_error::JsErrorBox;
 use serde::Serialize;
 
 use crate::builder::{ImportKind, ModuleHook, Request, Substitution};
+use crate::builtins;
 use crate::cjs;
 use crate::error::CodedError;
 use crate::resolve::format::Format;
@@ -64,8 +65,7 @@ impl Loader {
             .collect();
         Self {
             project_root,
-            // Node builtin modules arrive with the facades that serve them.
-            resolver: Resolver::new(conditions, |_| false),
+            resolver: Resolver::new(conditions, builtins::is_builtin),
             builtins,
             hook,
             source_maps: RefCell::default(),
@@ -201,11 +201,9 @@ impl Loader {
                 let path = url.to_file_path().map_err(|()| not_found(url.as_str()))?;
                 self.load_file(&path, url, requested)
             }
-            "node" => Err(CodedError::new(
-                "Error",
-                "ERR_UNKNOWN_BUILTIN_MODULE",
-                format!("No such built-in module: {url}"),
-            )),
+            "node" => builtins::facade(url.path())
+                .map(|facade| javascript(Cow::Owned(facade), url))
+                .ok_or_else(|| unknown_builtin(url)),
             _ => Err(not_found(url.as_str())),
         }
     }
@@ -270,6 +268,16 @@ impl Loader {
             )
         })?;
         let url = self.resolve_request(specifier, &referrer, ImportKind::Require)?;
+        if url.scheme() == "node" {
+            let name = url.path().to_owned();
+            let exports = builtins::export_names(&name).ok_or_else(|| unknown_builtin(&url))?;
+            return Ok(RequireTarget {
+                format: RequireFormat::Builtin,
+                path: name,
+                url: url.into(),
+                exports,
+            });
+        }
         let path = match url.to_file_path() {
             Ok(path) if url.scheme() == "file" => path,
             _ => return Err(require_esm(url.as_str(), &referrer)),
@@ -288,6 +296,7 @@ impl Loader {
             format,
             path: path.to_string_lossy().into_owned(),
             url: url.into(),
+            exports: &[],
         })
     }
 }
@@ -296,10 +305,13 @@ impl Loader {
 #[derive(Debug, Serialize)]
 pub(crate) struct RequireTarget {
     format: RequireFormat,
-    /// The canonical path: the module's id and `__filename`.
+    /// The canonical path: the module's id and `__filename`. A builtin's name.
     path: String,
     /// The same file as a URL: the wrapper's script name.
     url: String,
+    /// A builtin's export names.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    exports: &'static [String],
 }
 
 #[derive(Debug, Serialize)]
@@ -307,6 +319,15 @@ pub(crate) struct RequireTarget {
 enum RequireFormat {
     CommonJs,
     Json,
+    Builtin,
+}
+
+fn unknown_builtin(url: &Url) -> CodedError {
+    CodedError::new(
+        "Error",
+        "ERR_UNKNOWN_BUILTIN_MODULE",
+        format!("No such built-in module: {url}"),
+    )
 }
 
 /// `require` of an ES module is not supported: the error names both files.
@@ -453,14 +474,14 @@ fn javascript(source: Cow<'static, str>, url: &Url) -> ModuleSource {
 }
 
 /// Invalid UTF-8 becomes U+FFFD, as Node decodes it.
-fn lossy_utf8(bytes: Vec<u8>) -> String {
+pub(crate) fn lossy_utf8(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes)
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
 /// A source V8 cannot hold as one string is refused here: `deno_core` would panic on it.
 /// UTF-8 bytes are never fewer than UTF-16 units, so a source that passes always fits.
-fn check_size(path: &Path, bytes: usize, limit: usize) -> Result<(), CodedError> {
+pub(crate) fn check_size(path: &Path, bytes: usize, limit: usize) -> Result<(), CodedError> {
     if bytes > limit {
         return Err(CodedError::new(
             "Error",

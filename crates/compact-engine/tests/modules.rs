@@ -679,13 +679,16 @@ fn a_module_hook_may_borrow_op_state() {
         *state.borrow_mut() = Some(runtime.op_state());
         runtime.run_main_code(
             "main",
-            "import './exports.mjs'; await import('./data.json', { with: { type: 'json' } });",
+            "import { load } from './requires.cjs';
+             await import('./data.json', { with: { type: 'json' } });
+             load('./data.json');",
         )?;
         Ok::<_, EngineError>(borrowed.get())
     })
     .unwrap()
     .unwrap();
-    assert_eq!(borrowed, 2);
+    // The static import, the dynamic import and the require.
+    assert_eq!(borrowed, 3);
 }
 
 #[op2(fast)]

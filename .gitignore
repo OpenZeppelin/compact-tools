@@ -91,3 +91,6 @@ coverage
 *temp
 
 .claude/
+
+# Hand-written packages for the resolver parity fixture.
+!crates/compact-engine/tests/fixtures/parity/**/node_modules/

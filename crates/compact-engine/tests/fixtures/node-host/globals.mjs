@@ -393,55 +393,65 @@ row('process.hrtime', [
 row('process.memoryUsage', Object.keys(process.memoryUsage()));
 row('process.on', process.on('anything', () => {}) === process);
 
-// Task order.
+// Task order. Each row settles when its last expected entry arrives, never on a clock,
+// so a slow machine cannot cut a row short.
+
+/** Runs `schedule(push)` and resolves with the log once it holds `count` entries. */
+const collect = (count, schedule) =>
+  new Promise((resolve) => {
+    const log = [];
+    schedule((entry) => {
+      log.push(entry);
+      if (log.length === count) {
+        resolve(log);
+      }
+    });
+  });
+
 // At top level a 0 ms timeout races the first immediate in Node itself, so the row
 // leaves it out; inside a timer callback the order is fixed.
-await new Promise((resolve) => {
-  const log = [];
-  setImmediate(() => log.push('immediate'));
-  Promise.resolve().then(() => log.push('promise'));
-  queueMicrotask(() => log.push('microtask'));
-  process.nextTick(() => log.push('nextTick'));
-  setTimeout(() => {
-    row('tasks.topLevelOrder', log);
-    resolve();
-  }, 20);
-});
-await new Promise((resolve) => {
-  const log = [];
-  setTimeout(() => {
-    Promise.resolve().then(() => log.push('promise'));
-    process.nextTick(() => log.push('nextTick'));
-    setImmediate(() => log.push('immediate'));
-    setTimeout(() => log.push('timeout'), 0);
-  }, 0);
-  setTimeout(() => {
-    row('tasks.inTimerOrder', log);
-    resolve();
-  }, 30);
-});
-await new Promise((resolve) => {
-  const log = [];
-  const cancelled = setTimeout(() => log.push('cancelled timeout'), 0);
-  clearTimeout(cancelled);
-  const skipped = setImmediate(() => log.push('cancelled immediate'));
-  clearImmediate(skipped);
-  setImmediate((a, b) => log.push(`immediate ${a} ${b}`), 1, 2);
-  setTimeout((a) => log.push(`timeout ${a}`), 1, 'arg');
-  process.nextTick((a) => log.push(`nextTick ${a}`), 'arg');
-  let ticks = 0;
-  const interval = setInterval(() => {
-    ticks += 1;
-    if (ticks === 3) {
-      clearInterval(interval);
-      log.push(`interval ${ticks}`);
-    }
-  }, 1);
-  setTimeout(() => {
-    row('tasks.argumentsAndClears', log.sort());
-    resolve();
-  }, 50);
-});
+row(
+  'tasks.topLevelOrder',
+  await collect(4, (push) => {
+    setImmediate(() => push('immediate'));
+    Promise.resolve().then(() => push('promise'));
+    queueMicrotask(() => push('microtask'));
+    process.nextTick(() => push('nextTick'));
+  }),
+);
+row(
+  'tasks.inTimerOrder',
+  await collect(4, (push) => {
+    setTimeout(() => {
+      Promise.resolve().then(() => push('promise'));
+      process.nextTick(() => push('nextTick'));
+      setImmediate(() => push('immediate'));
+      setTimeout(() => push('timeout'), 0);
+    }, 0);
+  }),
+);
+row(
+  'tasks.argumentsAndClears',
+  (
+    await collect(4, (push) => {
+      const cancelled = setTimeout(() => push('cancelled timeout'), 0);
+      clearTimeout(cancelled);
+      const skipped = setImmediate(() => push('cancelled immediate'));
+      clearImmediate(skipped);
+      setImmediate((a, b) => push(`immediate ${a} ${b}`), 1, 2);
+      setTimeout((a) => push(`timeout ${a}`), 1, 'arg');
+      process.nextTick((a) => push(`nextTick ${a}`), 'arg');
+      let ticks = 0;
+      const interval = setInterval(() => {
+        ticks += 1;
+        if (ticks === 3) {
+          clearInterval(interval);
+          push(`interval ${ticks}`);
+        }
+      }, 1);
+    })
+  ).sort(),
+);
 row(
   'timers.handleType',
   (() => {

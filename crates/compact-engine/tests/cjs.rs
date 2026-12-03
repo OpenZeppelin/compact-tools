@@ -184,3 +184,18 @@ fn filename_and_dirname_are_plain_paths() {
         })
     );
 }
+
+#[test]
+fn a_relative_commonjs_path_is_refused() {
+    let code = cjs(|runtime| {
+        support::eval_json(
+            runtime,
+            "try {
+               globalThis[Symbol.for('compact-engine.internal')].loadCjs('shared.cjs', 'file:///shared.cjs');
+               'loaded';
+             } catch (e) { e.code; }",
+        )
+    })
+    .unwrap();
+    assert_eq!(code, json!("ERR_INVALID_ARG_VALUE"));
+}

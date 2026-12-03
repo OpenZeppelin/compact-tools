@@ -10,7 +10,8 @@
 //! consumer's hook, and loads files by format; `resolve` holds Node's resolution rules.
 //! `cjs` finds a CommonJS file's export names for its ES module facade, `typescript`
 //! turns TypeScript into JavaScript at load, and `nesting` guards swc against sources
-//! nested deep enough to overflow the stack.
+//! nested deep enough to overflow the stack. `builtins` serves Node's builtin modules as
+//! facades over the shims, and `files` holds the read-only file ops behind `node:fs`.
 //!
 //! The rules V8 imposes, which the API meets by construction: one live runtime per thread,
 //! every runtime on a thread descended from the platform thread, and V8 flags set once per
@@ -59,8 +60,10 @@
 #![forbid(unsafe_code)]
 
 mod builder;
+mod builtins;
 mod cjs;
 mod error;
+mod files;
 mod host;
 mod loader;
 mod nesting;
@@ -76,4 +79,6 @@ pub use builder::{
 };
 pub use error::{EngineError, Frame, ScriptError, ScriptErrorKind};
 pub use platform::{JsThread, run, spawn};
-pub use runtime::{Arg, InterruptHandle, JsValue, ModuleHandle, Output, Runtime};
+pub use runtime::{
+    Arg, InterruptHandle, JsValue, ModuleHandle, Output, Runtime, TraceEntry, TraceKind,
+};
