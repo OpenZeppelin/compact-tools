@@ -59,7 +59,84 @@
   const now = () => Number(ops.op_engine_hrtime()) / NANOS_PER_MILLI;
   const timeOrigin = Date.now() - now();
 
-  globalThis.structuredClone = (value) => core.structuredClone(value);
+  const cloneError = (message) =>
+    new internal.DOMException(message, 'DataCloneError');
+
+  /** The `transfer` buffers, checked as Node checks them before cloning. */
+  const transferList = (options) => {
+    if (options === undefined || options === null) {
+      return [];
+    }
+    if (typeof options !== 'object' && typeof options !== 'function') {
+      throw internal.codedError(
+        TypeError,
+        'ERR_INVALID_ARG_TYPE',
+        "Failed to execute 'structuredClone': Options cannot be converted to a dictionary",
+      );
+    }
+    const { transfer } = options;
+    if (transfer === undefined) {
+      return [];
+    }
+    if (
+      transfer === null ||
+      typeof transfer !== 'object' ||
+      typeof transfer[Symbol.iterator] !== 'function'
+    ) {
+      throw internal.codedError(
+        TypeError,
+        'ERR_INVALID_ARG_TYPE',
+        "Failed to execute 'structuredClone': transfer in Options can not be converted to sequence.",
+      );
+    }
+    const buffers = [...transfer];
+    for (const [index, buffer] of buffers.entries()) {
+      if (!(buffer instanceof ArrayBuffer)) {
+        throw cloneError('Found invalid value in transferList.');
+      }
+      if (buffers.indexOf(buffer) !== index) {
+        throw cloneError('Transfer list contains duplicate ArrayBuffer');
+      }
+      if (buffer.detached) {
+        throw cloneError('Cannot transfer object of unsupported type.');
+      }
+    }
+    return buffers;
+  };
+
+  /**
+   * Clones through V8's serializer. Transferred buffers are copied into the clone, then
+   * detached, so the result is the same as a transfer.
+   */
+  const structuredClone = (...args) => {
+    const [value, options] = args;
+    if (args.length === 0) {
+      throw internal.codedError(
+        TypeError,
+        'ERR_MISSING_ARGS',
+        'The "The value argument must be specified" argument must be specified',
+      );
+    }
+    const buffers = transferList(options);
+    let clone;
+    try {
+      clone = core.structuredClone(value);
+    } catch (error) {
+      if (
+        error instanceof TypeError &&
+        error.message.endsWith('could not be cloned.')
+      ) {
+        throw cloneError(error.message);
+      }
+      throw error;
+    }
+    for (const buffer of buffers) {
+      buffer.transfer();
+    }
+    return clone;
+  };
+
+  globalThis.structuredClone = structuredClone;
   globalThis.performance = { now, timeOrigin };
 
   internal.AsyncLocalStorage = AsyncLocalStorage;

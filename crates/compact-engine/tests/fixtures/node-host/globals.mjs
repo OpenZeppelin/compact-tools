@@ -672,3 +672,59 @@ row('buffer.fillValues', [
     thrown(() => fatal.decode(Uint8Array.of(0xc3, 0x28), { stream: true })),
   ]);
 }
+
+// structuredClone: errors as DOMException DataCloneError, and the transfer option.
+{
+  const cloneError = (run) => {
+    try {
+      run();
+      return 'no error';
+    } catch (error) {
+      return [
+        error.name,
+        error.code,
+        error.message,
+        error instanceof DOMException,
+      ];
+    }
+  };
+  row('structuredClone.errors', [
+    cloneError(() => structuredClone()),
+    structuredClone(undefined) === undefined,
+    cloneError(() => structuredClone(() => {})),
+    cloneError(() => structuredClone(function named() {})),
+    cloneError(() => structuredClone(Symbol('s'))),
+    cloneError(() => structuredClone({ a: Symbol('s') })),
+    cloneError(() => structuredClone(new WeakMap())),
+    cloneError(() => structuredClone({ f() {} })),
+  ]);
+  const buffer = new Uint8Array([1, 2, 3]).buffer;
+  const clone = structuredClone(buffer, { transfer: [buffer] });
+  const viewed = new Uint8Array([4, 5]).buffer;
+  const view = new Uint8Array(viewed);
+  const viewClone = structuredClone({ view }, { transfer: new Set([viewed]) });
+  row('structuredClone.transfer', [
+    [buffer.byteLength, buffer.detached, bytes(new Uint8Array(clone))],
+    [viewed.byteLength, view.length, bytes(viewClone.view)],
+  ]);
+  const duplicate = new ArrayBuffer(2);
+  const kept = new ArrayBuffer(2);
+  const detached = new ArrayBuffer(2);
+  detached.transfer();
+  row('structuredClone.transferErrors', [
+    cloneError(() => structuredClone(1, { transfer: [duplicate, duplicate] })),
+    duplicate.byteLength,
+    cloneError(() => structuredClone(1, { transfer: [{}] })),
+    cloneError(() =>
+      structuredClone(1, { transfer: [new SharedArrayBuffer(2)] }),
+    ),
+    cloneError(() => structuredClone(1, { transfer: 5 })),
+    cloneError(() => structuredClone(1, { transfer: null })),
+    cloneError(() => structuredClone(1, 5)),
+    structuredClone(1, null),
+    cloneError(() => structuredClone(1, { transfer: [detached] })),
+    cloneError(() => structuredClone(detached)),
+    cloneError(() => structuredClone({ f: () => {} }, { transfer: [kept] })),
+    kept.byteLength,
+  ]);
+}
