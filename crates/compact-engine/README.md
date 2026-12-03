@@ -269,7 +269,7 @@ Globals:
 | Global | State | Members |
 |---|---|---|
 | ECMAScript built-ins, `WebAssembly`, `queueMicrotask` | V8 | `Temporal` is removed |
-| `structuredClone` | real | V8's serializer. `transfer` takes `ArrayBuffer`s: they are copied into the clone, then detached. Failures are `DOMException` `DataCloneError` |
+| `structuredClone` | real | V8's serializer. `transfer` takes `ArrayBuffer`s: they are copied into the clone, then detached. Every listed buffer is checked before any is detached. Failures are `DOMException` `DataCloneError` |
 | `console` | subset | `log`, `info`, `debug` to stdout; `warn`, `error`, `trace` to stderr. Format `%s %d %i %f %j %o %O %c %%` |
 | `process` | subset | `env` (values stored as strings), `argv`, `platform`, `arch`, `version` (`v24.15.0`), `versions.node`, `release.name`, `cwd()`, `nextTick`, `hrtime`, `hrtime.bigint`, `memoryUsage` (zeros), `emitWarning`, `stdout.write`, `stderr.write` (`isTTY` false). `on`, `once`, `off` accept listeners that never run; `emit` returns false. `exit`, `abort`, `kill`, `chdir` inert; `exitCode` reads `undefined`, a write throws |
 | `Buffer` | subset | `from`, `alloc`, `allocUnsafe`, `concat`, `isBuffer`, `byteLength`, `compare`, `new Buffer(...)`; `toString`, `toLocaleString`, `equals`, `compare`, `copy`, `slice`, `write`, `fill`, `indexOf`, `lastIndexOf`, `includes`, `toJSON`, unsigned 8, 16, 32 and 64-bit reads and writes. Node's argument checks and codes. Encodings `utf8`, `hex`, `base64`, `base64url`, `latin1`/`binary`, `ascii` |
@@ -342,7 +342,8 @@ Host:
   through a small inspect, not Node's `util.inspect`. `util.inspect('s')` gives `s`,
   unquoted.
 - `Buffer` has no `ucs2` or `utf16le` encoding (`ERR_UNKNOWN_ENCODING`), and only the
-  unsigned integer readers and writers.
+  unsigned integer readers and writers. It is a class: `Buffer(...)` without `new`
+  throws a `TypeError`, where Node runs it as `new Buffer(...)`.
 - `URL` has no setters and no `searchParams`; `URLSearchParams` is absent.
 - `crypto.subtle` is absent; `node:crypto` hashing (`createHash`, ...) is inert.
 - `node:fs` reads only. Its errors carry `ENOENT`, `EACCES`, `EISDIR`, `ENOTDIR`,

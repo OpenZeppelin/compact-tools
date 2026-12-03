@@ -56,6 +56,9 @@
 {"row":"buffer.subarraySlice","value":[[1,20,3,40],true,true]}
 {"row":"buffer.write","value":[2,1,0,[104,105,255,0,0,0]]}
 {"row":"buffer.fill","value":[[0,97,98,97,98],[255,255,255],[97,98,97,98]]}
+{"row":"buffer.fillChecks","value":[["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1"],["RangeError","ERR_OUT_OF_RANGE","The value of \"end\" is out of range. It must be >= 0 && <= 4. Received 100"],["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be an integer. Received NaN"],["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be an integer. Received 1.7"],["RangeError","ERR_OUT_OF_RANGE","The value of \"end\" is out of range. It must be >= 0 && <= 4. Received 9"],["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be >= 0 && <= 9007199254740991. Received 9_007_199_254_740_992"],[1,1,1,1],["TypeError","ERR_UNKNOWN_ENCODING","Unknown encoding: nope"],[0,0,0,0],["TypeError","ERR_INVALID_ARG_TYPE","The \"offset\" argument must be of type number. Received type bigint (1n)"]]}
+{"row":"buffer.constructorChecks","value":[["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Object"],["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received null"],["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received undefined"],["RangeError","ERR_OUT_OF_RANGE","The value of \"size\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1"],[0,0],["TypeError","ERR_INVALID_ARG_TYPE","The \"string\" argument must be of type string. Received type number (2)"],["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type boolean (true)"],["RangeError","ERR_BUFFER_OUT_OF_BOUNDS","\"offset\" is outside of buffer bounds"],["RangeError","ERR_BUFFER_OUT_OF_BOUNDS","\"length\" is outside of buffer bounds"],[0,0]]}
+{"row":"buffer.concatChecks","value":[["TypeError","ERR_INVALID_ARG_TYPE","The \"length\" argument must be of type number. Received type string ('x')"],["RangeError","ERR_OUT_OF_RANGE","The value of \"length\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1"],["RangeError","ERR_OUT_OF_RANGE","The value of \"length\" is out of range. It must be an integer. Received 1.5"],["TypeError","ERR_INVALID_ARG_TYPE","The \"length\" argument must be of type number. Received null"],[97,0,0],[]]}
 {"row":"buffer.toJSON","value":"{\"type\":\"Buffer\",\"data\":[1,2]}"}
 {"row":"buffer.readUInt","value":[2,513,258,67305985,84281096,"578437695752307201n","72623859790382856n"]}
 {"row":"buffer.readOutOfRange","value":["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be >= 0 and <= 4. Received 6"]}
@@ -73,6 +76,7 @@
 {"row":"url.canParse","value":[true,false,true]}
 {"row":"url.invalid","value":["TypeError","ERR_INVALID_URL"]}
 {"row":"structuredClone","value":[true,[1,{"b":2}],0,"3n"]}
+{"row":"structuredClone.transferChecks","value":[["DataCloneError",25,"Cannot transfer object of unsupported type."],false,["TypeError","ERR_INVALID_ARG_TYPE","Value is not an object"]]}
 {"row":"performance","value":["number",true,"number"]}
 {"row":"process.identity","value":["string","string","v24.15.0","24.15.0","node"]}
 {"row":"process.argvLength","value":2}
@@ -82,6 +86,7 @@ process.stdout.write line
 {"row":"process.hrtime","value":[2,"bigint",2]}
 {"row":"process.memoryUsage","value":["rss","heapTotal","heapUsed","external","arrayBuffers"]}
 {"row":"process.on","value":true}
+{"row":"process.envSymbol","value":["TypeError",null,"Cannot convert a Symbol value to a string"]}
 {"row":"tasks.topLevelOrder","value":["promise","microtask","nextTick","immediate"]}
 {"row":"tasks.inTimerOrder","value":["nextTick","promise","immediate","timeout"]}
 {"row":"tasks.argumentsAndClears","value":["immediate 1 2","interval 3","nextTick arg","timeout arg"]}

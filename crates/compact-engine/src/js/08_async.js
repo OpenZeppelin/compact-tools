@@ -111,6 +111,18 @@
       );
     }
     const buffers = [...transfer];
+    for (const buffer of buffers) {
+      if (
+        buffer === null ||
+        (typeof buffer !== 'object' && typeof buffer !== 'function')
+      ) {
+        throw internal.codedError(
+          TypeError,
+          'ERR_INVALID_ARG_TYPE',
+          'Value is not an object',
+        );
+      }
+    }
     for (const [index, buffer] of buffers.entries()) {
       if (!(buffer instanceof ArrayBuffer)) {
         throw cloneError('Found invalid value in transferList.');
@@ -118,7 +130,9 @@
       if (buffers.indexOf(buffer) !== index) {
         throw cloneError('Transfer list contains duplicate ArrayBuffer');
       }
-      if (buffer.detached) {
+      // A WebAssembly.Memory buffer cannot be detached: every buffer is checked
+      // before any is detached.
+      if (buffer.detached || !ops.op_engine_detachable(buffer)) {
         throw cloneError('Cannot transfer object of unsupported type.');
       }
     }

@@ -269,6 +269,50 @@ row('buffer.fill', [
   bytes(Buffer.alloc(3).fill(0x1ff)),
   bytes(Buffer.alloc(4).fill('6162', 'hex')),
 ]);
+{
+  /** The bytes `run` returns, or what it throws. */
+  const result = (run) => {
+    try {
+      return bytes(run());
+    } catch (error) {
+      return [error.name, error.code, error.message];
+    }
+  };
+  const four = () => Buffer.alloc(4);
+  row('buffer.fillChecks', [
+    result(() => four().fill(1, -1)),
+    result(() => four().fill(1, 0, 100)),
+    result(() => four().fill(1, Number.NaN)),
+    result(() => four().fill(1, 1.7)),
+    result(() => four().fill('a', 0, 9)),
+    result(() => four().fill(1, 2 ** 53)),
+    result(() => four().fill(1, undefined, 2)),
+    result(() => four().fill('a', 1, 2, 'nope')),
+    result(() => four().fill(1, 2, 1)),
+    result(() => four().fill(1, 1n)),
+  ]);
+  row('buffer.constructorChecks', [
+    result(() => new Buffer({})),
+    result(() => new Buffer(null)),
+    result(() => new Buffer()),
+    result(() => new Buffer(-1)),
+    result(() => new Buffer(2)),
+    result(() => new Buffer(2, 'hex')),
+    result(() => new Buffer(true)),
+    result(() => new Buffer(new ArrayBuffer(4), 5)),
+    result(() => new Buffer(new ArrayBuffer(4), 1, 9)),
+    result(() => new Buffer(new ArrayBuffer(4), 1, 2)),
+  ]);
+  const a = Buffer.from('a');
+  row('buffer.concatChecks', [
+    result(() => Buffer.concat([a], 'x')),
+    result(() => Buffer.concat([a], -1)),
+    result(() => Buffer.concat([a], 1.5)),
+    result(() => Buffer.concat([a], null)),
+    result(() => Buffer.concat([a], 3)),
+    result(() => Buffer.concat([], 3)),
+  ]);
+}
 row('buffer.toJSON', JSON.stringify(Buffer.from([1, 2])));
 {
   const buffer = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -364,6 +408,15 @@ row('url.invalid', thrown(() => new URL('nope')).slice(0, 2));
     clone.big,
   ]);
 }
+{
+  const first = new ArrayBuffer(4);
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  row('structuredClone.transferChecks', [
+    thrown(() => structuredClone(1, { transfer: [first, memory.buffer] })),
+    first.detached,
+    thrown(() => structuredClone(1, { transfer: [1] })),
+  ]);
+}
 row('performance', [
   typeof performance.now(),
   performance.now() >= 0,
@@ -394,6 +447,12 @@ row('process.hrtime', [
 ]);
 row('process.memoryUsage', Object.keys(process.memoryUsage()));
 row('process.on', process.on('anything', () => {}) === process);
+row(
+  'process.envSymbol',
+  thrown(() => {
+    process.env[Symbol('key')] = 1;
+  }),
+);
 
 // Task order. Each row settles when its last expected entry arrives, never on a clock,
 // so a slow machine cannot cut a row short.
