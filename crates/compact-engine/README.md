@@ -412,7 +412,7 @@ TypeScript:
 | A module that threw at top level is imported again | `Script`, kind `Uncaught`, on every import |
 | A rejection during a `call` that is not the call's own | That `call` fails, even when its own promise resolved |
 | A rejection from a script or a sync `call` | Surfaces from the next call that drives the event loop |
-| 100,000 or more rejections left unhandled in one turn | One `Script` error, `RangeError: Maximum call stack size exceeded` with no frames; the other rejections are dropped. 10,000 report the first rejection |
+| 100,000 rejections left unhandled in one turn | One `Script` error, `RangeError: Maximum call stack size exceeded` with no frames; the other rejections are dropped. 10,000 report the first rejection |
 | A `ModuleHook` or `ConsoleSink` panics | JS error with code `ERR_ENGINE_CALLBACK_PANIC`; the process lives |
 | The `spawn` closure panics | `EngineError::Panicked` from `join` |
 | A loop-driving call inside another tokio runtime's context | `NestedRuntime` |
@@ -429,8 +429,7 @@ Process aborts, every runtime with it:
   1,000,000 terms of `1 + 1 + ...` load as `.mjs`.
 
 Memory outside V8's heap has no bound: `readFileSync` reads a file of any size whole,
-and `Console::Capture` keeps every write until `take_output`. Neither ends in V8's
-out-of-memory error.
+and `Console::Capture` keeps every write until `take_output`.
 
 Size and nesting:
 
@@ -520,5 +519,5 @@ cargo test -p compact-engine
   comment.
 - [`tests/fixtures/README.md`](tests/fixtures/README.md) has the compile, install and
   bless commands for the exit test, and links each fixture directory's README.
-- `tests/limits.rs` reads sparse files just over V8's string limit; run alone it peaks
-  at about 600 MB resident.
+- `tests/limits.rs` makes sparse files just over V8's string limit, refused from their
+  size before any read; run alone it peaks at about 115 MB resident.
