@@ -158,14 +158,77 @@ fn the_trace_is_empty_when_tracing_is_off() {
 }
 
 #[test]
-fn an_unshimmed_builtin_like_events_is_inert() {
+fn an_unshimmed_builtin_like_stream_is_inert() {
     let out = main_out(
         |builder| builder,
-        "import { EventEmitter } from 'node:events';
-         try { new EventEmitter(); globalThis.out = 'constructed'; }
+        "import { Duplex } from 'node:stream';
+         try { new Duplex(); globalThis.out = 'constructed'; }
          catch (e) { globalThis.out = e.code; }",
     );
     assert_eq!(out, json!("ERR_ENGINE_UNAVAILABLE"));
+}
+
+#[test]
+fn events_is_a_shim_and_its_unlisted_exports_are_inert() {
+    let (out, trace) = support::with_fixture(
+        "node-host",
+        |builder| builder.trace(true),
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import EventEmitter, { once } from 'node:events';
+                 const code = (run) => { try { run(); return 'no error'; } catch (e) { return e.code; } };
+                 globalThis.out = [
+                   code(() => once(new EventEmitter(), 'x')),
+                   code(() => new EventEmitter({ captureRejections: true })),
+                   code(() => { EventEmitter.captureRejections = true; }),
+                   code(() => { EventEmitter.captureRejections = false; }),
+                 ];",
+            )?;
+            let out = support::eval_json(runtime, "globalThis.out")?;
+            Ok((out, runtime.trace()))
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        out,
+        json!([
+            "ERR_ENGINE_UNAVAILABLE",
+            "ERR_ENGINE_UNAVAILABLE",
+            "ERR_ENGINE_UNAVAILABLE",
+            "no error"
+        ])
+    );
+    let kinds = |capability: &str| -> Vec<TraceKind> {
+        trace
+            .iter()
+            .filter(|entry| entry.capability == capability)
+            .map(|entry| entry.kind)
+            .collect()
+    };
+    assert_eq!(kinds("node:events"), [TraceKind::Shim]);
+    assert_eq!(kinds("node:events.once"), [TraceKind::Inert]);
+}
+
+#[test]
+fn an_emitter_over_its_listener_limit_warns_once_on_stderr() {
+    let output = node_host(|runtime| {
+        runtime.run_main_code(
+            "main",
+            "import { EventEmitter } from 'node:events';
+             class Socket extends EventEmitter {}
+             const socket = new Socket();
+             for (let index = 0; index < 12; index += 1) socket.on('data', () => {});",
+        )?;
+        Ok(runtime.take_output())
+    })
+    .unwrap();
+    assert_eq!(
+        output.stderr,
+        "MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 data \
+         listeners added to [Socket]. MaxListeners is 10. Use emitter.setMaxListeners() to \
+         increase limit\n"
+    );
 }
 
 #[test]

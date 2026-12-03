@@ -8,7 +8,7 @@ byte. Rows where the engine differs from Node on purpose (absent web globals,
 | File | Rows |
 |---|---|
 | `globals.mjs`, `globals.out` | engine built-ins, encoding, `atob`/`btoa`, `DOMException`, `crypto`, `Buffer`, `URL`, `structuredClone`, `performance`, `process`, task order |
-| `builtins.mjs`, `builtins.out` | `node:fs`, `path`, `url`, `crypto`, `os`, `util`, `buffer`, `tty`, `async_hooks`, and one module object per builtin |
+| `builtins.mjs`, `builtins.out` | `node:fs`, `path`, `url`, `crypto`, `os`, `util`, `buffer`, `tty`, `async_hooks`, `events`, and one module object per builtin |
 | `requires-builtins.cjs` | `require` of builtins, bare and with `node:` |
 | `files/` | what the `fs` rows read: a text file, invalid UTF-8, a symlink and a directory |
 

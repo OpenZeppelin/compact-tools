@@ -48,3 +48,15 @@
 {"row":"tty.isatty","value":false}
 {"row":"asyncLocalStorage","value":["sync:outer","await:outer","promise:outer","timeout:outer","immediate:outer","nextTick:outer","interval:outer","nested:inner","restored:outer","exit:undefined","after:undefined"]}
 {"row":"asyncLocalStorage.helpers","value":["bound","snap","entered",null]}
+{"row":"events.module","value":["function",true,true,true,"EventEmitter",10,10,"Symbol(events.errorMonitor)",true,true,false,false,true,true]}
+{"row":"events.subclasses","value":[true,true,true,true,true,false,[["socket",true,"socket",1,2],["legacy",3],["bare",4]]]}
+{"row":"events.order","value":["prepended once","prepended","first","once","removes first","|","prepended","removes first","added during emit"]}
+{"row":"events.listeners","value":[3,3,0,[true,true,true],[true,false,true],true]}
+{"row":"events.removeListenerTakesTheLast","value":[true,false]}
+{"row":"events.onceWrapperCalledDirectly","value":1}
+{"row":"events.newAndRemoveListener","value":[["new","removeListener",""],["new","a","a"],["new","Symbol(s)","b"],["new","1","a"],["new","0","b"],["0","1","newListener","removeListener","a","Symbol(s)"],["removed","Symbol(s)","b"],["removed","a","a"],["0","1","newListener","removeListener"],["removed","0","b"],["removed","1","a"],["removed","newListener",""],[]]}
+{"row":"events.unhandledError","value":["the value itself",["Error","ERR_UNHANDLED_ERROR","Unhandled error. ('text')",true],["Error","ERR_UNHANDLED_ERROR","Unhandled error. (42)",true],["Error","ERR_UNHANDLED_ERROR","Unhandled error. (undefined)",true],["Error","ERR_UNHANDLED_ERROR","Unhandled error. ({ a: 1 })",true]]}
+{"row":"events.errorMonitor","value":["the value itself",["boom"]]}
+{"row":"events.handledError","value":[true,["boom","boom","handled boom"]]}
+{"row":"events.badArguments","value":[["TypeError","ERR_INVALID_ARG_TYPE","The \"listener\" argument must be of type function. Received type number (1)"],["RangeError","ERR_OUT_OF_RANGE","The value of \"setMaxListeners\" is out of range. It must be >= 0. Received -1"],["TypeError","ERR_INVALID_ARG_TYPE","The \"setMaxListeners\" argument must be of type number. Received type string ('a')"],["RangeError","ERR_OUT_OF_RANGE","The value of \"defaultMaxListeners\" is out of range. It must be >= 0. Received -1"]]}
+{"row":"events.maxListeners","value":[10,3,0]}
