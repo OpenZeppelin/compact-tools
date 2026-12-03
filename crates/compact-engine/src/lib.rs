@@ -142,6 +142,8 @@ mod typescript;
 /// `extension!` expand to `::deno_core` paths, so a crate that defines ops also depends on
 /// `deno_core` directly, at this exact version.
 pub use deno_core;
+/// The URL type of [`ModuleHandle::url`], [`EngineError`] and the module hook.
+pub use deno_core::url::Url;
 
 pub use builder::{
     Console, ConsoleSink, ImportKind, ModuleHook, Request, RuntimeBuilder, Stream, Substitution,
