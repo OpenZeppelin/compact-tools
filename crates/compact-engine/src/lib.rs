@@ -8,8 +8,9 @@
 //! which build the Node-like globals and then remove `Deno` from the global scope.
 //! `loader` is the module loader: it serves consumer built-in modules, runs the
 //! consumer's hook, and loads files by format; `resolve` holds Node's resolution rules.
-//! `cjs` finds a CommonJS file's export names for its ES module facade, and `nesting`
-//! guards swc against sources nested deep enough to overflow the stack.
+//! `cjs` finds a CommonJS file's export names for its ES module facade, `typescript`
+//! turns TypeScript into JavaScript at load, and `nesting` guards swc against sources
+//! nested deep enough to overflow the stack.
 //!
 //! The rules V8 imposes, which the API meets by construction: one live runtime per thread,
 //! every runtime on a thread descended from the platform thread, and V8 flags set once per
@@ -66,6 +67,7 @@ mod nesting;
 mod platform;
 mod resolve;
 mod runtime;
+mod typescript;
 
 pub use deno_core;
 

@@ -12,6 +12,7 @@
 )]
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,7 @@ use crate::cjs;
 use crate::error::CodedError;
 use crate::resolve::format::Format;
 use crate::resolve::{self, Mode, Resolved, Resolver};
+use crate::typescript;
 
 /// Schemes a loaded module may have.
 const ALLOWED_SCHEMES: [&str; 4] = ["file", "node", "engine", "engine-main"];
@@ -45,6 +47,8 @@ pub(crate) struct Loader {
     /// Consumer built-in module sources by their `engine:` URL.
     builtins: HashMap<Url, Cow<'static, str>>,
     hook: Option<Box<dyn ModuleHook>>,
+    /// Source maps of TypeScript files the Transform pass made, by module URL.
+    source_maps: RefCell<HashMap<String, Vec<u8>>>,
 }
 
 impl Loader {
@@ -64,6 +68,7 @@ impl Loader {
             resolver: Resolver::new(conditions, |_| false),
             builtins,
             hook,
+            source_maps: RefCell::default(),
         }
     }
 
@@ -236,7 +241,13 @@ impl Loader {
                 let facade = cjs::facade(path, url, &lossy_utf8(bytes), &self.resolver);
                 Ok(javascript(Cow::Owned(facade), url))
             }
-            Format::TypeScript => Err(not_loadable_yet(path, "TypeScript")),
+            Format::TypeScript => {
+                let output = typescript::transpile(url, lossy_utf8(bytes))?;
+                if let Some(map) = output.source_map {
+                    self.source_maps.borrow_mut().insert(url.to_string(), map);
+                }
+                Ok(javascript(Cow::Owned(output.code), url))
+            }
         }
     }
 
@@ -366,6 +377,13 @@ impl ModuleLoader for Loader {
                 .map_err(JsErrorBox::from_err),
         )
     }
+
+    fn get_source_map(&self, file_name: &str) -> Option<Cow<'_, [u8]>> {
+        self.source_maps
+            .borrow()
+            .get(file_name)
+            .map(|map| Cow::Owned(map.clone()))
+    }
 }
 
 fn builtin_url(specifier: &str) -> Option<Url> {
@@ -470,17 +488,6 @@ fn attribute_mismatch(url: &Url, is_json: bool) -> CodedError {
             format!("Module \"{url}\" is not of type \"json\""),
         )
     }
-}
-
-fn not_loadable_yet(path: &Path, what: &str) -> CodedError {
-    CodedError::new(
-        "TypeError",
-        "ERR_UNKNOWN_FILE_EXTENSION",
-        format!(
-            "compact-engine does not load {what} yet: {}",
-            path.display()
-        ),
-    )
 }
 
 fn not_found(specifier: &str) -> CodedError {
