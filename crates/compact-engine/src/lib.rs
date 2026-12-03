@@ -45,6 +45,8 @@ mod builder;
 mod error;
 mod host;
 mod platform;
+#[allow(dead_code, reason = "the module loader is its first caller")]
+mod resolve;
 mod runtime;
 
 pub use deno_core;

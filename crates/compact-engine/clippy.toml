@@ -70,6 +70,7 @@ disallowed-macros = [
   { path = "std::eprintln", reason = "panics on a closed stderr" },
   { path = "std::dbg", reason = "panics on a closed stderr" },
 ]
+doc-valid-idents = ["CommonJS", ".."]
 # The modules that deny these outside tests (host and loader) may use them in their tests.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
