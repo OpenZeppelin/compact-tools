@@ -788,8 +788,9 @@ impl Arg {
 ///
 /// A host write that blocks is not interrupted: `process.stdout.write` under
 /// [`Console::Inherit`] into a pipe nobody reads holds the JS thread until the pipe
-/// drains. The engine's own file reads cannot block that way: they refuse anything but a
-/// regular file.
+/// drains. The engine's own file reads refuse anything but a regular file. On Unix they
+/// cannot block: the opened handle is checked. Elsewhere the check is by path, so a file
+/// swapped for a FIFO after the check can block.
 #[derive(Clone)]
 pub struct InterruptHandle {
     isolate: v8::IsolateHandle,

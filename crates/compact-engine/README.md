@@ -202,7 +202,9 @@ Resolution follows Node:
 - Not found is `ERR_MODULE_NOT_FOUND` for `import` and `MODULE_NOT_FOUND` for `require`,
   as in Node.
 - A file to load must be a regular file: a FIFO or a device is refused with
-  `ERR_MODULE_NOT_FOUND` ("not a regular file"), before it is opened.
+  `ERR_MODULE_NOT_FOUND` ("not a regular file"). The path is checked before it is
+  opened. On Unix the opened handle is checked too, so a file swapped for a FIFO in
+  between is refused without blocking; elsewhere the check is by path only.
 - A relative ESM specifier names an exact file. The one fallback: `x.js` loads `x.ts`
   when `x.js` does not exist (`.mjs` to `.mts`), for relative, absolute and `#` targets.
 - `file:`, `node:`, `engine:` (built-in modules) and `engine-main:` (main code) are the
@@ -421,7 +423,7 @@ TypeScript:
 | A `ModuleHook` or `ConsoleSink` panics | JS error with code `ERR_ENGINE_CALLBACK_PANIC`; the process lives |
 | The `spawn` closure panics | `EngineError::Panicked` from `join` |
 | A loop-driving call inside another tokio runtime's context | `NestedRuntime` |
-| `process.stdout.write` under `Console::Inherit` into a pipe nobody reads | Blocks the JS thread until the pipe drains; `terminate()` does not interrupt it. The engine's own file reads cannot block: they refuse anything but a regular file |
+| `process.stdout.write` under `Console::Inherit` into a pipe nobody reads | Blocks the JS thread until the pipe drains; `terminate()` does not interrupt it. The engine's own file reads refuse anything but a regular file. On Unix they cannot block: the opened handle is checked. Elsewhere the check is by path, so a file swapped for a FIFO after the check can block |
 
 Process aborts, every runtime with it:
 

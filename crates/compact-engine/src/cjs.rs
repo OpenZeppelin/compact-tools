@@ -57,8 +57,7 @@ pub(crate) fn export_names(path: &Path, source: &str, resolver: &Resolver) -> BT
         for specifier in reexports {
             if let Some(target) = reexport_target(&specifier, dir, resolver)
                 && visited.insert(target.clone())
-                && crate::files::regular_file_len(&target).is_ok()
-                && let Ok(bytes) = std::fs::read(&target)
+                && let Ok(bytes) = crate::files::read_regular(&target)
             {
                 pending.push((target, String::from_utf8_lossy(&bytes).into_owned()));
             }

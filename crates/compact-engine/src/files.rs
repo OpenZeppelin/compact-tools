@@ -12,7 +12,8 @@
     clippy::indexing_slicing
 )]
 
-use std::io;
+use std::fs::{File, Metadata};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -66,9 +67,7 @@ pub(crate) struct Stat {
 #[buffer]
 pub(crate) fn op_engine_fs_read(#[string] path: &str) -> Result<Vec<u8>, JsErrorBox> {
     let path = absolute(path)?;
-    regular_file_len(&path)
-        .and_then(|_| std::fs::read(&path))
-        .map_err(|error| failure(&error, "open", &path))
+    read_regular(&path).map_err(|error| failure(&error, "open", &path))
 }
 
 /// The file as UTF-8 text, invalid sequences as U+FFFD.
@@ -77,19 +76,62 @@ pub(crate) fn op_engine_fs_read(#[string] path: &str) -> Result<Vec<u8>, JsError
 pub(crate) fn op_engine_fs_read_text(#[string] path: &str) -> Result<String, JsErrorBox> {
     let path = absolute(path)?;
     let limit = deno_core::v8::String::MAX_LENGTH;
-    let length = regular_file_len(&path).map_err(|error| failure(&error, "open", &path))?;
+    let (file, length) = open_regular(&path).map_err(|error| failure(&error, "open", &path))?;
     loader::check_size(&path, length, limit).map_err(JsErrorBox::from_err)?;
-    let bytes = std::fs::read(&path).map_err(|error| failure(&error, "open", &path))?;
+    let bytes = read_all(file).map_err(|error| failure(&error, "open", &path))?;
     loader::check_size(&path, bytes.len(), limit).map_err(JsErrorBox::from_err)?;
     Ok(loader::lossy_utf8(bytes))
 }
 
-/// The length of a regular file, for any reader that opens a path user code chose.
-/// Opening a FIFO or a device can block where an interrupt cannot reach, so anything else
-/// is refused before it is opened: a directory as `IsADirectory`, the rest as
-/// [`NotRegularFile`]. A file swapped between this check and the open is not caught.
-pub(crate) fn regular_file_len(path: &Path) -> io::Result<usize> {
-    let metadata = std::fs::metadata(path)?;
+/// A regular file's bytes, refused as [`open_regular`] refuses.
+pub(crate) fn read_regular(path: &Path) -> io::Result<Vec<u8>> {
+    open_regular(path).and_then(|(file, _)| read_all(file))
+}
+
+pub(crate) fn read_all(mut file: File) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// A regular file opened for reading, and its length, for any reader of a path user code
+/// chose. Opening a FIFO or a device can block where an interrupt cannot reach, so
+/// anything else is refused: a directory as `IsADirectory`, the rest as
+/// [`NotRegularFile`]. The path is checked before the open, so a device is never opened.
+/// On Unix the opened handle is checked too, so a file swapped for a FIFO after the path
+/// check is refused without blocking; elsewhere the check is by path only.
+pub(crate) fn open_regular(path: &Path) -> io::Result<(File, usize)> {
+    regular_len(&std::fs::metadata(path)?)?;
+    open_checked(path)
+}
+
+fn open_checked(path: &Path) -> io::Result<(File, usize)> {
+    let file = open_without_blocking(path)?;
+    let length = regular_len(&file.metadata()?)?;
+    Ok((file, length))
+}
+
+/// `O_NONBLOCK` makes opening a FIFO return at once; reads of a regular file ignore it.
+/// `O_NOCTTY` keeps a terminal from becoming the process's controlling one.
+#[cfg(unix)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "read-only: the one open that needs flags File::open cannot set"
+)]
+fn open_without_blocking(path: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)
+}
+
+#[cfg(not(unix))]
+fn open_without_blocking(path: &Path) -> io::Result<File> {
+    File::open(path)
+}
+
+fn regular_len(metadata: &Metadata) -> io::Result<usize> {
     if metadata.is_dir() {
         Err(io::ErrorKind::IsADirectory.into())
     } else if metadata.is_file() {
@@ -214,6 +256,35 @@ mod tests {
             let error = absolute(path).unwrap_err();
             assert_eq!(error.get_class(), "TypeError", "{path}");
         }
+    }
+
+    /// The open past the path check: a file swapped for a FIFO lands here.
+    #[cfg(unix)]
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "mkfifo makes the FIFO; the test writes nothing else"
+    )]
+    fn the_handle_check_refuses_a_fifo_without_blocking() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("fifo");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(open_checked(&fifo).map(|(_, length)| length)));
+        let error = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("opening a FIFO blocked")
+            .unwrap_err();
+        assert!(
+            error
+                .get_ref()
+                .is_some_and(<dyn std::error::Error + Send + Sync>::is::<NotRegularFile>),
+            "{error:?}"
+        );
     }
 
     #[test]

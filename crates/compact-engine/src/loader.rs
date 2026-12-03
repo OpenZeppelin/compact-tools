@@ -370,9 +370,9 @@ fn read_bytes(path: &Path) -> Result<Vec<u8>, CodedError> {
             format!("Cannot read module '{}': {error}", path.display()),
         )
     };
-    let length = files::regular_file_len(path).map_err(unreadable)?;
+    let (file, length) = files::open_regular(path).map_err(unreadable)?;
     check_size(path, length, v8::String::MAX_LENGTH)?;
-    let bytes = std::fs::read(path).map_err(unreadable)?;
+    let bytes = files::read_all(file).map_err(unreadable)?;
     check_size(path, bytes.len(), v8::String::MAX_LENGTH)?;
     Ok(bytes)
 }
