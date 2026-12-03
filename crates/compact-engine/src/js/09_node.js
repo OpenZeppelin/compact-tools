@@ -287,10 +287,27 @@
   const absolute = (given) =>
     given.startsWith('/') ? given : `${config.cwd}/${given}`;
 
-  /** Runs a file op on `given`, decorating its errno error as Node does. */
+  const unavailable = (name) =>
+    codedError(
+      Error,
+      'ERR_ENGINE_UNAVAILABLE',
+      `compact-engine: ${name} is not available`,
+    );
+
+  /**
+   * Runs a file op on `given`, decorating its errno error as Node does. An empty path
+   * names no file, as in Node; only `realpath` resolves it to the cwd.
+   */
   const fsCall = (syscall, given, run) => {
     const full = absolute(given);
     try {
+      if (given === '' && syscall !== 'realpath') {
+        throw codedError(
+          Error,
+          'ENOENT',
+          `ENOENT: no such file or directory, ${syscall} ''`,
+        );
+      }
       return run(full);
     } catch (error) {
       if (error.code in errnos) {
@@ -309,8 +326,9 @@
   class Dirent {
     #kind;
 
-    constructor(name, kind) {
+    constructor(name, kind, parentPath) {
       this.name = name;
+      this.parentPath = parentPath;
       this.#kind = kind;
     }
 
@@ -334,6 +352,7 @@
       this.#kind = kind;
       this.size = size;
       this.mtimeMs = mtimeMs;
+      this.mtime = new Date(Math.round(mtimeMs));
     }
 
     isFile() {
@@ -350,6 +369,9 @@
   }
 
   const stat = (syscall, follow) => (file, options) => {
+    if (options?.bigint) {
+      throw unavailable(`node:fs.${syscall}Sync({ bigint: true })`);
+    }
     try {
       return new Stats(
         fsCall(syscall, toPath(file), (full) =>
@@ -385,18 +407,51 @@
     },
     existsSync(file) {
       try {
-        return ops.op_engine_fs_exists(absolute(toPath(file)));
+        const given = toPath(file);
+        return given !== '' && ops.op_engine_fs_exists(absolute(given));
       } catch {
         return false;
       }
     },
+    /** `recursive` walks breadth first, following symlinked directories by name only. */
     readdirSync(file, options) {
-      const entries = fsCall('scandir', toPath(file), (full) =>
-        ops.op_engine_fs_readdir(full),
-      );
-      return options?.withFileTypes
-        ? entries.map(({ name, kind }) => new Dirent(name, kind))
-        : entries.map(({ name }) => name);
+      if (options?.encoding === 'buffer') {
+        throw unavailable("node:fs.readdirSync({ encoding: 'buffer' })");
+      }
+      const base = toPath(file);
+      const read = (dir) =>
+        fsCall('scandir', dir, (full) => ops.op_engine_fs_readdir(full));
+      const withFileTypes = Boolean(options?.withFileTypes);
+      if (!options?.recursive) {
+        const entries = read(base);
+        return withFileTypes
+          ? entries.map(({ name, kind }) => new Dirent(name, kind, base))
+          : entries.map(({ name }) => name);
+      }
+      const isDirectory = (target) => {
+        try {
+          return ops.op_engine_fs_stat(absolute(target), true).kind === 'directory';
+        } catch {
+          return false;
+        }
+      };
+      const results = [];
+      const queue = [base];
+      for (let index = 0; index < queue.length; index += 1) {
+        const dir = queue[index];
+        for (const { name, kind } of read(dir)) {
+          const child = path.join(dir, name);
+          if (withFileTypes) {
+            results.push(new Dirent(name, kind, dir));
+          } else {
+            results.push(path.relative(base, child));
+          }
+          if (withFileTypes ? kind === 'directory' : isDirectory(child)) {
+            queue.push(child);
+          }
+        }
+      }
+      return results;
     },
     statSync: stat('stat', true),
     lstatSync: stat('lstat', false),

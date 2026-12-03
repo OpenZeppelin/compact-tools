@@ -301,6 +301,22 @@ fn refreshing_a_timer_that_already_fired_throws_unavailable() {
     assert_eq!(out, json!("ERR_ENGINE_UNAVAILABLE"));
 }
 
+/// Node 24.15.0 returns a `BigInt` size and `Buffer` names.
+#[test]
+fn fs_options_the_shim_lacks_throw_unavailable() {
+    let out = main_out(
+        |builder| builder,
+        "import fs from 'node:fs';
+         const code = (run) => { try { run(); return 'no error'; } catch (e) { return e.code; } };
+         globalThis.out = [
+           code(() => fs.statSync('files', { bigint: true })),
+           code(() => fs.lstatSync('files', { bigint: true })),
+           code(() => fs.readdirSync('files', { encoding: 'buffer' })),
+         ];",
+    );
+    assert_eq!(out, json!(["ERR_ENGINE_UNAVAILABLE"; 3].to_vec()));
+}
+
 #[test]
 fn events_is_a_shim_and_its_unlisted_exports_are_inert() {
     let (out, trace) = support::with_fixture(

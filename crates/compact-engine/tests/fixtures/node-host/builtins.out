@@ -63,3 +63,8 @@
 {"row":"strict.callers","value":[["asyncLocalStorage.bind",null],["asyncLocalStorage.run",null],["asyncLocalStorage.snapshot",null],["events.emit",null],["events.once",null],["nextTick",null],["setImmediate",null],["setTimeout",null]]}
 {"row":"aliases.identity","value":[true,true,true,true,true,true,true,true,true,true,true,true,true,true]}
 {"row":"aliases.calls","value":[true,"a/b",true,"x!","immediate"]}
+{"row":"fs.readdirSyncRecursive","value":["invalid-utf8.txt","link.txt","nested","nested/data.json","text.txt"]}
+{"row":"fs.readdirSyncRecursiveDirents","value":[["data.json","files/nested",true,false],["invalid-utf8.txt","files",true,false],["link.txt","files",false,false],["nested","files",false,true],["text.txt","files",true,false]]}
+{"row":"fs.direntParentPath","value":[["invalid-utf8.txt","files",["name","parentPath"]],["link.txt","files",["name","parentPath"]],["nested","files",["name","parentPath"]],["text.txt","files",["name","parentPath"]]]}
+{"row":"fs.emptyPath","value":[false,["ENOENT","ENOENT: no such file or directory, open ''",-2,"open",""],["ENOENT","ENOENT: no such file or directory, open ''",-2,"open",""],["ENOENT","ENOENT: no such file or directory, stat ''",-2,"stat",""],["ENOENT","ENOENT: no such file or directory, lstat ''",-2,"lstat",""],["ENOENT","ENOENT: no such file or directory, scandir ''",-2,"scandir",""],null,true]}
+{"row":"fs.statSyncMtime","value":[true,true]}
