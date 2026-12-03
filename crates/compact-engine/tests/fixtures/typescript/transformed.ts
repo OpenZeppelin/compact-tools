@@ -38,3 +38,10 @@ export class Plain {
 export function boom(): never {
   throw new Error('transformed boom');
 }
+
+// Under define semantics the field initialiser runs before the parameter property is
+// assigned.
+export class Ordered {
+  doubled = this.amount * 2;
+  constructor(private readonly amount: number) {}
+}
