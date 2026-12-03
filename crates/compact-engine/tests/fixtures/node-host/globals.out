@@ -87,3 +87,9 @@ process.stdout.write line
 {"row":"tasks.argumentsAndClears","value":["immediate 1 2","interval 3","nextTick arg","timeout arg"]}
 {"row":"timers.handleType","value":"object"}
 {"row":"timers.notAFunction","value":"ERR_INVALID_ARG_TYPE"}
+{"row":"timers.handleMethods","value":[["function","function","function","function","function"],["function","function","function","undefined"],"Timeout","Immediate"]}
+{"row":"timers.timeoutRef","value":[true,true,false,true,true,true]}
+{"row":"timers.immediateRef","value":[true,true,false,true,true]}
+{"row":"timers.cleared","value":[true,true,true,false,true,false]}
+{"row":"timers.this","value":[["immediate",true],["interval",true],["timeout",true,true]]}
+{"row":"timers.refresh","value":["later","refreshed"]}
