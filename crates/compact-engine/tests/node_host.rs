@@ -231,7 +231,7 @@ fn an_unshimmed_builtin_like_stream_is_inert() {
 }
 
 /// Node 24.15.0 gives `[true, "function", "function", "no error", "function", "function",
-/// "no error"]`: its `process` and `console` carry every member.
+/// "no error", "undefined"]`: its `process` and `console` carry every member.
 #[test]
 fn a_global_backed_builtin_is_the_global_and_lacks_what_the_global_lacks() {
     let (out, trace) = support::with_fixture(
@@ -240,13 +240,14 @@ fn a_global_backed_builtin_is_the_global_and_lacks_what_the_global_lacks() {
         |runtime| {
             runtime.run_main_code(
                 "main",
-                "import nodeProcess, { umask } from 'node:process';
+                "import nodeProcess, { exitCode, umask } from 'node:process';
                  import { table } from 'node:console';
                  const code = (run) => { try { run(); return 'no error'; } catch (e) { return e.code; } };
                  const promises = await import('node:timers/promises');
                  globalThis.out = [
                    nodeProcess === process, typeof process.umask, typeof umask, code(umask),
                    typeof console.table, typeof table, code(() => promises.setTimeout(1)),
+                   typeof exitCode,
                  ];",
             )?;
             let out = support::eval_json(runtime, "globalThis.out")?;
@@ -263,7 +264,8 @@ fn a_global_backed_builtin_is_the_global_and_lacks_what_the_global_lacks() {
             "ERR_ENGINE_UNAVAILABLE",
             "undefined",
             "function",
-            "ERR_ENGINE_UNAVAILABLE"
+            "ERR_ENGINE_UNAVAILABLE",
+            "undefined"
         ])
     );
     let shims: Vec<_> = trace

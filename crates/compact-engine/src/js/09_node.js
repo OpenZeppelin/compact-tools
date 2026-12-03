@@ -869,15 +869,10 @@
   const globalBacked = new Set(['process', 'console']);
 
   // The members each shim implements, taken before the inert getters are added.
-  // `process.exitCode` is an inert accessor: a facade reading it would count as a use.
   const implemented = new Map(
     Object.entries(shims).map(([name, shim]) => [
       name,
-      new Set(
-        Object.keys(shim).filter(
-          (key) => !(name === 'process' && key === 'exitCode'),
-        ),
-      ),
+      new Set(Object.keys(shim)),
     ]),
   );
   const modules = new Map();
@@ -919,7 +914,16 @@
     return modules.get(name);
   };
 
-  /** Export `key` of builtin `name`, read without counting as a use. */
-  internal.builtinExport = (name, key) =>
-    implemented.get(name)?.has(key) ? shims[name][key] : inertExport(name, key);
+  /**
+   * Export `key` of builtin `name`, read without counting as a use. `process.exitCode`
+   * is an inert accessor, so its named export is `undefined`, as in Node, unread.
+   */
+  internal.builtinExport = (name, key) => {
+    if (name === 'process' && key === 'exitCode') {
+      return undefined;
+    }
+    return implemented.get(name)?.has(key)
+      ? shims[name][key]
+      : inertExport(name, key);
+  };
 })(globalThis.Deno.core, globalThis[Symbol.for('compact-engine.internal')]);
