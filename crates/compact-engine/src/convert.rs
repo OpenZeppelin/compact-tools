@@ -15,7 +15,8 @@ const MAX_DEPTH: usize = 128;
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
 /// The nodes one [`to_json`] walk may visit: array elements (holes included), object
-/// entries and scalars, about 200 MB of `serde_json::Value`s.
+/// entries and scalars. It bounds nodes, not bytes: a string is copied at every
+/// reference.
 const MAX_NODES: usize = 1_000_000;
 
 /// Nodes between two reads of the terminated flag.
