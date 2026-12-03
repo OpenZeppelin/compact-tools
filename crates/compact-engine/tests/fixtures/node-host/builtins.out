@@ -45,6 +45,7 @@
 {"row":"util.textCodecs","value":[true,true]}
 {"row":"util.types.isUint8Array","value":[true,true,false]}
 {"row":"buffer.maxLength","value":9007199254740991}
+{"row":"buffer.sharedExports","value":[true,true,"hi","aGk=",9007199254740991,50]}
 {"row":"tty.isatty","value":false}
 {"row":"asyncLocalStorage","value":["sync:outer","await:outer","promise:outer","timeout:outer","immediate:outer","nextTick:outer","interval:outer","nested:inner","restored:outer","exit:undefined","after:undefined"]}
 {"row":"asyncLocalStorage.helpers","value":["bound","snap","entered",null]}

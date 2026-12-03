@@ -297,7 +297,7 @@ engine.
 | `util`, `sys` | subset | One object. `inspect` (the console's), `inherits`, `promisify`, `deprecate` (no warning), `debuglog` (no-op), `format`, `TextEncoder`, `TextDecoder`, `types` |
 | `util/types` | subset | `util.types`: `isUint8Array` |
 | `events` | subset | The module is `EventEmitter`. Listed in the comment above its section in `src/js/09_node.js`. `once`, `on`, `getEventListeners`, `addAbortListener`, `EventEmitterAsyncResource` inert |
-| `buffer` | subset | `Buffer`, `constants.MAX_LENGTH` |
+| `buffer` | subset | `Buffer`, `atob` and `btoa` (the globals), `constants.MAX_LENGTH`, `kMaxLength`, `INSPECT_MAX_BYTES` (50, not read by the engine's inspect) |
 | `async_hooks` | subset | `AsyncLocalStorage` (options `defaultValue`, `name`): `run`, `exit`, `getStore`, `enterWith`, `disable`, `bind`, `snapshot` |
 | `tty` | subset | `isatty` (always false) |
 | `timers` | subset | The global `setTimeout`, `setInterval`, `setImmediate` and their `clear*`. `promises` inert |

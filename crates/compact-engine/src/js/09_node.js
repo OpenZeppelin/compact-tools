@@ -856,7 +856,11 @@
     'util/types': util.types,
     buffer: {
       Buffer: internal.Buffer,
+      atob: globalThis.atob,
+      btoa: globalThis.btoa,
       constants: { MAX_LENGTH: Number.MAX_SAFE_INTEGER },
+      kMaxLength: Number.MAX_SAFE_INTEGER,
+      INSPECT_MAX_BYTES: 50,
     },
     async_hooks: { AsyncLocalStorage: internal.AsyncLocalStorage },
     tty: { isatty: () => false },
