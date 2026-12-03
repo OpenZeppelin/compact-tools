@@ -3,6 +3,8 @@
 
 mod support;
 
+use std::time::{Duration, Instant};
+
 use compact_engine::{Arg, EngineError, Runtime};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -123,6 +125,45 @@ fn deserialize_refuses_a_cycle_and_reports_a_throwing_getter() {
     })
     .unwrap();
     assert_eq!(reason, "Error: getter");
+}
+
+#[test]
+fn deserialize_refuses_a_value_past_the_node_budget_without_walking_it() {
+    let (reason, took) = support::with_runtime(|runtime| {
+        refused::<Value>(runtime, "new Array(1_000_000)");
+        refused::<Value>(runtime, "({ a: new Array(999_999) })");
+        refused::<Value>(
+            runtime,
+            "Array.from({ length: 1002 }, () => new Array(998))",
+        );
+        let started = Instant::now();
+        let reason = match read::<Value>(runtime, "new Array(2 ** 32 - 1)") {
+            Err(EngineError::Convert { reason }) => reason,
+            other => panic!("{other:?}"),
+        };
+        Ok((reason, started.elapsed()))
+    })
+    .unwrap();
+    assert!(took < Duration::from_secs(1), "{took:?}");
+    assert_eq!(
+        reason,
+        "the value holds more than 1000000 nodes (array elements, holes included, \
+         object entries and scalars)"
+    );
+}
+
+#[test]
+fn deserialize_reads_a_value_at_the_node_budget() {
+    let (array, nested) = support::with_runtime(|runtime| {
+        Ok((
+            read::<Vec<Option<u8>>>(runtime, "new Array(999_999)")?,
+            read::<Value>(runtime, "[new Array(999_998)]")?,
+        ))
+    })
+    .unwrap();
+    assert_eq!(array.len(), 999_999);
+    assert!(array.iter().all(Option::is_none));
+    assert_eq!(nested[0].as_array().map(Vec::len), Some(999_998));
 }
 
 /// Each `Arg::Json` as `typeof:value`, plus the prototype checks for objects.

@@ -112,8 +112,9 @@ Values across the boundary:
 - `deserialize::<T>` reads through the value's JSON form and checks it against `T`: an
   integer out of range, a fraction for an integer type or a number for a `bool` is
   `Convert`, never cast. So are `NaN`, `Infinity`, a `BigInt` beyond `i64`/`u64`, a
-  symbol, a function, bytes (read them with `value_bytes`) and nesting deeper than 128. A
-  `BigInt` within `i64`/`u64` reads as an integer.
+  symbol, a function, bytes (read them with `value_bytes`), nesting deeper than 128 and
+  a value of more than 1,000,000 nodes (see [limits](#limits-and-failures)). A `BigInt`
+  within `i64`/`u64` reads as an integer.
 - The trace is advisory: the recorder is reachable from JS, so a script can add entries
   and reach a shim without one.
 
@@ -407,6 +408,7 @@ TypeScript:
 |---|---|
 | A script loops forever, or an interval never stops | `InterruptHandle::terminate()` ends the call driving it with `Terminated`, and every later call returns `Terminated`. Tested with the spin at module top level, in a dynamic import, after an `await`, in a called export, in a timer and in an interval: no queued callback ran after it |
 | A `call`'s promise never settles | `Unsettled` once the event loop is idle |
+| `deserialize` meets more than 1,000,000 nodes: array elements (holes included), object entries and scalars | `Convert`, naming the limit. An array whose length alone is over is refused before it is read, so `new Array(2 ** 32 - 1)` costs nothing. The budget holds the walk to about 200 MB; `terminate()` stops it within a few thousand nodes |
 | A throw or rejection in a `call`; an exception in a timer, immediate or `nextTick` callback; an unhandled rejection | The call driving the event loop returns `Script`, kind `Uncaught`. The runtime stays usable: the next call that drives the loop resumes the work still queued. An interval whose callback threw keeps firing. Promise jobs queued behind a throwing microtask are dropped |
 | An error before a main or side module finishes evaluating (such as a throwing microtask it queued), or a top-level await that never settles, dynamic imports included | The runtime fails. The call that meets it returns the first error `deno_core` reports (`Top-level await promise never resolved` for a stall); every later call that runs JS returns `Failed` at once, runs no JS and prints nothing. A terminate still makes them return `Terminated` |
 | A module that threw at top level is imported again | `Script`, kind `Uncaught`, on every import |
