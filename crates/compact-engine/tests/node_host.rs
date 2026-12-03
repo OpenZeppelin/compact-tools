@@ -616,6 +616,28 @@ fn process_argv_is_node_the_main_module_and_the_builder_args() {
 }
 
 #[test]
+fn process_platform_and_arch_are_node_names_for_the_build_target() {
+    let platform = if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "win32"
+    } else {
+        std::env::consts::OS
+    };
+    let arch = if cfg!(target_arch = "x86_64") {
+        "x64"
+    } else if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        std::env::consts::ARCH
+    };
+    assert_eq!(
+        eval("[process.platform, process.arch]"),
+        json!([platform, arch])
+    );
+}
+
+#[test]
 fn process_stdout_is_not_a_tty() {
     assert_eq!(
         eval("[process.stdout.isTTY, process.stderr.isTTY]"),
