@@ -1,11 +1,15 @@
-//! The public API: building, scripts, values, errors and interrupts.
+//! The public API: building, scripts, values, errors, interrupts, the console and the
+//! sealed global scope.
 
 mod support;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use compact_engine::{EngineError, ScriptErrorKind};
+use compact_engine::deno_core::extension;
+use compact_engine::{Console, ConsoleSink, EngineError, Output, ScriptErrorKind, Stream};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -239,4 +243,207 @@ fn a_js_value_dropped_after_its_runtime_is_harmless() {
         drop(value);
     })
     .unwrap();
+}
+
+#[test]
+fn a_relative_cwd_is_refused() {
+    let error = compact_engine::run(|builder| {
+        builder
+            .project_root(support::crate_dir())
+            .cwd("tests")
+            .build()
+            .map(drop)
+    })
+    .unwrap()
+    .unwrap_err();
+    assert!(
+        matches!(error, EngineError::ProjectRoot { .. }),
+        "{error:?}"
+    );
+}
+
+fn captured(source: &'static str) -> Output {
+    compact_engine::run(move |builder| {
+        let mut runtime = builder
+            .project_root(support::crate_dir())
+            .console(Console::Capture)
+            .build()?;
+        runtime.execute_script("t.js", source)?;
+        Ok::<_, EngineError>(runtime.take_output())
+    })
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn console_capture_splits_stdout_and_stderr() {
+    let output = captured(
+        "console.log('plain', 1, -0, 2n, [1, 'a'], { b: { c: { d: { e: 1 } } } });
+         console.info('info'); console.debug('debug');
+         console.warn('warn'); console.error('%s=%d %i %j %o%%', 'n', 4.5, 4.5, { a: 1 }, [1]);",
+    );
+    assert_eq!(
+        output.stdout,
+        "plain 1 -0 2n [ 1, 'a' ] { b: { c: { d: [Object] } } }\ninfo\ndebug\n"
+    );
+    assert_eq!(output.stderr, "warn\nn=4.5 4 {\"a\":1} [ 1 ]%\n");
+}
+
+#[test]
+fn take_output_empties_the_capture() {
+    let (first, second) = compact_engine::run(|builder| {
+        let mut runtime = builder
+            .project_root(support::crate_dir())
+            .console(Console::Capture)
+            .build()?;
+        runtime.execute_script("t.js", "console.log('once')")?;
+        let first = runtime.take_output();
+        Ok::<_, EngineError>((first, runtime.take_output()))
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(first.stdout, "once\n");
+    assert_eq!(second, Output::default());
+}
+
+#[test]
+fn console_trace_writes_to_stderr_with_frames() {
+    let output = captured("function where() { console.trace('here'); }\nwhere();");
+    assert!(
+        output
+            .stderr
+            .starts_with("Trace: here\n    at where (t.js:1:28)\n"),
+        "{}",
+        output.stderr
+    );
+}
+
+struct Lines(Rc<RefCell<Vec<(Stream, String)>>>);
+
+impl ConsoleSink for Lines {
+    fn write(&mut self, stream: Stream, text: &str) {
+        self.0.borrow_mut().push((stream, text.to_owned()));
+    }
+}
+
+#[test]
+fn a_custom_console_sink_receives_each_write() {
+    let lines = compact_engine::run(|builder| {
+        let lines = Rc::new(RefCell::new(Vec::new()));
+        let mut runtime = builder
+            .project_root(support::crate_dir())
+            .console(Console::Custom(Box::new(Lines(Rc::clone(&lines)))))
+            .build()?;
+        runtime.execute_script("t.js", "console.log('out'); console.error('err');")?;
+        drop(runtime);
+        Ok::<_, EngineError>(lines.take())
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        lines,
+        [
+            (Stream::Stdout, "out\n".to_owned()),
+            (Stream::Stderr, "err\n".to_owned())
+        ]
+    );
+}
+
+struct Panicking;
+
+impl ConsoleSink for Panicking {
+    fn write(&mut self, _: Stream, _: &str) {
+        panic!("sink panicked");
+    }
+}
+
+#[test]
+fn a_panicking_console_sink_becomes_a_js_error() {
+    let (caught, after) = compact_engine::run(|builder| {
+        let mut runtime = builder
+            .project_root(support::crate_dir())
+            .console(Console::Custom(Box::new(Panicking)))
+            .build()?;
+        let caught = support::eval_json(
+            &mut runtime,
+            "try { console.log('x'); 'no error' } catch (e) { [e.code, e.message] }",
+        )?;
+        Ok::<_, EngineError>((caught, support::eval_json(&mut runtime, "1 + 1")?))
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        caught,
+        json!([
+            "ERR_ENGINE_CALLBACK_PANIC",
+            "compact-engine: the console sink panicked: sink panicked"
+        ])
+    );
+    assert_eq!(after, json!(2));
+}
+
+#[test]
+fn deno_bootstrap_and_temporal_are_gone_after_build() {
+    let value = support::with_runtime(|runtime| {
+        support::eval_json(
+            runtime,
+            "const internal = globalThis[Symbol.for('compact-engine.internal')];
+             [typeof Deno, typeof globalThis.__bootstrap, typeof Temporal,
+              'ops' in internal, 'core' in internal, Object.isFrozen(internal)]",
+        )
+    })
+    .unwrap();
+    assert_eq!(
+        value,
+        json!(["undefined", "undefined", "undefined", false, false, true])
+    );
+}
+
+extension!(
+    core_probe,
+    js = ["ext:core_probe/probe.js" = {
+        source = "((core) => { const ops = core.ops; globalThis.testIsCore = (value) => value === core || value === ops; })(Deno.core);"
+    }]
+);
+
+#[test]
+fn no_property_path_from_global_this_reaches_the_ops() {
+    let report = compact_engine::run(|builder| {
+        let mut runtime = builder
+            .project_root(support::crate_dir())
+            .extension(core_probe::init())
+            .build()?;
+        support::eval_json(
+            &mut runtime,
+            "const isCore = globalThis.testIsCore;
+             delete globalThis.testIsCore;
+             const seen = new Set();
+             const queue = [[globalThis, 'globalThis']];
+             const hits = [];
+             while (queue.length > 0) {
+               const [object, path] = queue.shift();
+               if (object === null || (typeof object !== 'object' && typeof object !== 'function') || seen.has(object)) continue;
+               seen.add(object);
+               if (isCore(object)) hits.push(path);
+               let keys = [];
+               try { keys = Reflect.ownKeys(object); } catch { continue; }
+               for (const key of keys) {
+                 let descriptor;
+                 try { descriptor = Object.getOwnPropertyDescriptor(object, key); } catch { continue; }
+                 if (descriptor === undefined) continue;
+                 const name = `${path}.${String(key)}`;
+                 if (typeof key === 'string' && key.startsWith('op_')) hits.push(name);
+                 for (const next of [descriptor.value, descriptor.get, descriptor.set]) {
+                   if (next !== undefined) queue.push([next, name]);
+                 }
+               }
+               try { queue.push([Object.getPrototypeOf(object), `${path}.__proto__`]); } catch {}
+             }
+             ({ visited: seen.size, hits })",
+        )
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(report["hits"], json!([]), "{report}");
+    assert!(report["visited"].as_u64().unwrap() > 100, "{report}");
 }

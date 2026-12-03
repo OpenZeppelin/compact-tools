@@ -11,7 +11,9 @@ use deno_core::{
     error::CoreErrorKind, serde_v8, v8,
 };
 
+use crate::builder::Console;
 use crate::error::{self, EngineError, ScriptError, ScriptErrorKind};
+use crate::host::{self, ConsoleTarget, HostConfig, HostState};
 
 /// One V8 runtime on its JS thread. Every method runs to completion: it drives the event
 /// loop itself where it needs to.
@@ -23,18 +25,30 @@ pub struct Runtime {
     /// Declared after `js`: `deno_core` needs this context while the `JsRuntime` drops.
     tokio: tokio::runtime::Runtime,
     interrupt: InterruptHandle,
+    console: Rc<RefCell<ConsoleTarget>>,
 }
 
 impl Runtime {
-    pub(crate) fn new(extensions: Vec<Extension>) -> Result<Self, EngineError> {
+    pub(crate) fn new(
+        config: HostConfig,
+        console: Console,
+        extensions: Vec<Extension>,
+    ) -> Result<Self, EngineError> {
         let tokio = tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .build()
             .map_err(|error| EngineError::Create(CoreErrorKind::Io(error).into_box()))?;
+        let console = Rc::new(RefCell::new(ConsoleTarget::from(console)));
+        let host = HostState {
+            config,
+            console: Rc::clone(&console),
+        };
         let mut js = {
             let _context = tokio.enter();
             create(RuntimeOptions {
-                extensions,
+                extensions: std::iter::once(host::extension(host))
+                    .chain(extensions)
+                    .collect(),
                 ..RuntimeOptions::default()
             })
             .map_err(EngineError::Create)?
@@ -43,11 +57,16 @@ impl Runtime {
             isolate: js.v8_isolate().thread_safe_handle(),
             terminated: Arc::default(),
         };
-        Ok(Self {
+        let mut runtime = Self {
             js: Some(js),
             tokio,
             interrupt,
-        })
+            console,
+        };
+        for (name, source) in host::BOOTSTRAP {
+            runtime.execute_script(name, *source)?;
+        }
+        Ok(runtime)
     }
 
     /// Runs a classic script and returns its completion value.
@@ -161,6 +180,15 @@ impl Runtime {
                 reason: error.to_string(),
             })
         })?
+    }
+
+    /// Console output captured since the last call. Empty unless the console is
+    /// [`Console::Capture`].
+    pub fn take_output(&mut self) -> Output {
+        match self.console.try_borrow_mut().as_deref_mut() {
+            Ok(ConsoleTarget::Capture(output)) => std::mem::take(output),
+            _ => Output::default(),
+        }
     }
 
     /// Per-runtime state that ops read; consumer extensions put theirs here.
@@ -279,6 +307,13 @@ impl InterruptHandle {
         self.terminated.store(true, Ordering::SeqCst);
         self.isolate.terminate_execution();
     }
+}
+
+/// Console text captured by [`Console::Capture`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Output {
+    pub stdout: String,
+    pub stderr: String,
 }
 
 /// A JS value held for the runtime that made it. It cannot leave its JS thread, and one

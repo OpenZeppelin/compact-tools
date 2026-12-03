@@ -1,11 +1,13 @@
 //! The engine's error types and the mapping from `deno_core`'s errors onto them.
 
+use std::any::Any;
+use std::borrow::Cow;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use deno_core::error::{CoreError, CoreErrorKind, JsError, JsStackFrame};
-use deno_error::JsErrorClass;
+use deno_error::{AdditionalProperties, JsErrorClass, PropertyValue};
 use thiserror::Error;
 
 /// Why an engine call failed.
@@ -167,6 +169,65 @@ impl Frame {
                 .and_then(|column| u32::try_from(column).ok()),
             function: frame.function_name.clone(),
         }
+    }
+}
+
+/// An error JS receives with a Node-style `code` property, such as `ERR_MODULE_NOT_FOUND`.
+#[derive(Debug)]
+pub(crate) struct CodedError {
+    class: &'static str,
+    code: &'static str,
+    message: String,
+}
+
+impl CodedError {
+    pub(crate) fn new(class: &'static str, code: &'static str, message: String) -> Self {
+        Self {
+            class,
+            code,
+            message,
+        }
+    }
+
+    /// A consumer callback panicked; the panic stops at the engine.
+    pub(crate) fn callback_panic(callback: &str, payload: &(dyn Any + Send)) -> Self {
+        Self::new(
+            "Error",
+            "ERR_ENGINE_CALLBACK_PANIC",
+            format!(
+                "compact-engine: the {callback} panicked: {}",
+                crate::platform::panic_message(payload)
+            ),
+        )
+    }
+}
+
+impl fmt::Display for CodedError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for CodedError {}
+
+impl JsErrorClass for CodedError {
+    fn get_class(&self) -> Cow<'static, str> {
+        Cow::Borrowed(self.class)
+    }
+
+    fn get_message(&self) -> Cow<'static, str> {
+        Cow::Owned(self.message.clone())
+    }
+
+    fn get_additional_properties(&self) -> AdditionalProperties {
+        Box::new(std::iter::once((
+            Cow::Borrowed("code"),
+            PropertyValue::String(Cow::Borrowed(self.code)),
+        )))
+    }
+
+    fn get_ref(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+        self
     }
 }
 

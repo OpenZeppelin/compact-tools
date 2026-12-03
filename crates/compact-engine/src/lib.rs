@@ -4,7 +4,8 @@
 //! `platform` owns the process-wide V8 platform thread and spawns every JS thread.
 //! `builder` holds the settings one JS thread's runtime is built from, `runtime` is the
 //! synchronous facade over that runtime, and `error` maps `deno_core`'s errors onto the
-//! engine's.
+//! engine's. `host` holds the engine's ops and the bootstrap scripts under `src/js/`,
+//! which build the Node-like globals and then remove `Deno` from the global scope.
 //!
 //! The rules V8 imposes, which the API meets by construction: one live runtime per thread,
 //! every runtime on a thread descended from the platform thread, and V8 flags set once per
@@ -42,12 +43,13 @@
 
 mod builder;
 mod error;
+mod host;
 mod platform;
 mod runtime;
 
 pub use deno_core;
 
-pub use builder::RuntimeBuilder;
+pub use builder::{Console, ConsoleSink, RuntimeBuilder, Stream};
 pub use error::{EngineError, Frame, ScriptError, ScriptErrorKind};
 pub use platform::{JsThread, run, spawn};
-pub use runtime::{InterruptHandle, JsValue, Runtime};
+pub use runtime::{InterruptHandle, JsValue, Output, Runtime};
