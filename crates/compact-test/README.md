@@ -21,7 +21,7 @@ The test API covers what contract specs use, and no more:
 | Suites and tests | `describe`, `it`, `.each`, `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, a timeout argument |
 | Hooks | `beforeAll`, `beforeEach`, `afterEach`, `afterAll` |
 | `expect` | The matchers below, `.not`, `.rejects`, `.resolves`, `expect.any` |
-| Node | The `node:*` subset of [`compact-engine`](../compact-engine) |
+| Node | The `node:*` subset of [`compact-engine`](../compact-engine/README.md#host-surface) |
 | Imports | `vitest` as a specifier, package `imports` aliases such as `#test-utils/*`, `.js` specifiers that name `.ts` files |
 | Not covered | `vi.*` (`vi.mock` included), fake timers, snapshots, `expect.extend`, `expect.soft`, `expect.assertions`, watch mode, coverage, editor integration |
 
@@ -52,7 +52,9 @@ Measured on a prototype, against the compact-contracts unit suite under vitest 5
   cold.
 - The prototype runs one file at a time. On the whole suite that is slower than vitest's
   parallel workers.
-- Async failure locations land one line early. Sync ones are exact.
+- Async failure locations land one line early. Sync ones are exact. On
+  [`compact-engine`](../compact-engine/README.md#modules), which strips types in place,
+  both are exact.
 - Two `expect` implementations pass the same 92 files: a hand-written one, and vitest's
   own loaded from `node_modules`. An all-pass suite cannot show that a matcher is too
   lenient.
@@ -65,6 +67,18 @@ Measured on a prototype, against the compact-contracts unit suite under vitest 5
   larger Node-compat layer, or staying on vitest.
 - Parallel file execution, one isolate per worker.
 - Comparing test names that carry random values.
+- How to report an uncaught exception or unhandled rejection and keep running the file:
+  it ends the engine call running the file, and `process.on` listeners never run.
+- A spec loaded through dynamic `import()` reports every load failure as
+  `ERR_MODULE_NOT_FOUND`: import specs statically, or read the message.
+- `vi.mock`: the engine fixes built-in module sources at build time, and `require`
+  cannot receive a built-in substitute. Mocks need a pre-scan and `file:` substitutes,
+  or `vi.*` stays out.
+- The simulator package's own tests also use `toHaveProperty`, `vi.hoisted`, `vi.fn` and
+  `vi.clearAllMocks`, which the scope above leaves out.
+- A builtin the runner swaps through the engine's module hook drops out of the engine's
+  trace: the runner records its own substitutions.
+- A consumer op reaches the test API only through a global that specs can also see.
 
 ## Exit test
 

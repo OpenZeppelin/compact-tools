@@ -27,6 +27,7 @@ Tools for compiling, building, testing, and deploying Compact smart contracts. T
 - [`packages/simulator`](./packages/simulator) — TypeScript simulator to run and test Compact contracts locally
 - [`crates/compact-build`](./crates/compact-build) — Rust port of the `compact-compiler` and `compact-builder` bins, installed from a checkout with `cargo install`
 - [`crates/compact-toolchain`](./crates/compact-toolchain) — compiler-spawning code shared by the Rust crates, not published
+- [`crates/compact-engine`](./crates/compact-engine) — embedded V8 that runs compiled contracts, their runtime and TypeScript with no Node process, not published
 - [`crates/compact-lsp`](./crates/compact-lsp) — language server for Compact sources, with `compact-lint` diagnostics and fixes. Built from source only
 - [`crates/compact-analyzer`](./crates/compact-analyzer) — analysis library behind `compact-lsp`: compiler diagnostics, formatter, tree-sitter queries
 
@@ -110,6 +111,18 @@ Run tests (root runs package tests via Turbo):
 ```bash
 yarn test
 ```
+
+Rust crates: `cargo test --workspace` needs the `compact-engine` fixture installs
+first, as CI does. From the root:
+
+```bash
+for pin in pin-0.21 pin-0.19 pin-0.16; do
+  npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/$pin
+done
+cargo test --workspace
+```
+
+See [`crates/compact-engine`](./crates/compact-engine/README.md#tests).
 
 Format and lint (Biome):
 
