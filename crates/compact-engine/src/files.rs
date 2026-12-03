@@ -97,9 +97,10 @@ pub(crate) fn read_all(mut file: File) -> io::Result<Vec<u8>> {
 /// A regular file opened for reading, and its length, for any reader of a path user code
 /// chose. Opening a FIFO or a device can block where an interrupt cannot reach, so
 /// anything else is refused: a directory as `IsADirectory`, the rest as
-/// [`NotRegularFile`]. The path is checked before the open, so a device is never opened.
-/// On Unix the opened handle is checked too, so a file swapped for a FIFO after the path
-/// check is refused without blocking; elsewhere the check is by path only.
+/// [`NotRegularFile`]. The path is checked before the open, so a device the path names
+/// is never opened. On Unix the opened handle is checked too, so a FIFO or a device
+/// swapped in after the path check is opened without blocking, then refused; elsewhere
+/// the check is by path only.
 pub(crate) fn open_regular(path: &Path) -> io::Result<(File, usize)> {
     regular_len(&std::fs::metadata(path)?)?;
     open_checked(path)

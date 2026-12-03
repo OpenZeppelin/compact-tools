@@ -424,7 +424,7 @@ TypeScript:
 |---|---|
 | A script loops forever, or an interval never stops | `InterruptHandle::terminate()` ends the call driving it with `Terminated`, and every later call returns `Terminated`. Tested with the spin at module top level, in a dynamic import, after an `await`, in a called export, in a timer and in an interval: no queued callback ran after it |
 | A `call`'s promise never settles | `Unsettled` once the event loop is idle |
-| `deserialize` meets more than 1,000,000 nodes: array elements (holes included), object entries and scalars | `Convert`, naming the limit. An array whose length alone is over is refused before it is read, so `new Array(2 ** 32 - 1)` costs nothing. The budget holds the walk to about 200 MB; `terminate()` stops it within a few thousand nodes |
+| `deserialize` meets more than 1,000,000 nodes: array elements (holes included), object entries and scalars | `Convert`, naming the limit. An array whose length alone is over is refused before it is read, so `new Array(2 ** 32 - 1)` costs nothing. The budget bounds nodes, not bytes: a string is copied at every reference, so 1,000 references to one 1 MB string read as about 1 GB. `terminate()` stops the walk within 4,096 nodes |
 | A throw or rejection in a `call`; an exception in a timer, immediate or `nextTick` callback; an unhandled rejection | The call driving the event loop returns `Script`, kind `Uncaught`. The runtime stays usable: the next call that drives the loop resumes the work still queued. An interval whose callback threw keeps firing. Promise jobs queued behind a throwing microtask are dropped. A timer callback's exception is returned late: first the `nextTick` callbacks, promise jobs and immediates the thrower queued run, and so do the other timers due in that turn. If a second timer in that turn throws, its error comes from the next call that drives the loop. Node stops at the first throw |
 | An error before a main or side module finishes evaluating (such as a throwing microtask with other jobs queued behind it), or a top-level await that never settles, dynamic imports included | The runtime fails. The call that meets it returns the first error `deno_core` reports (`Top-level await promise never resolved` for a stall); every later call that runs JS returns `Failed` at once, runs no JS and prints nothing. A terminate still makes them return `Terminated` |
 | A module that threw at top level is imported again | `Script`, kind `Uncaught`, on every import |
@@ -478,8 +478,9 @@ Size and nesting:
 The caller controls `process.env`, `argv`, `cwd`, the project root, resolution
 conditions, built-in modules, the hook, and the files on disk. These settings bind a
 script only until it rewrites them: the `config` of the registry under
-`Symbol.for('compact-engine.internal')` stays writable from JS, so setting `config.cwd` moves `process.cwd()` and relative `node:fs` paths,
-and setting `config.env.TMPDIR` moves `os.tmpdir()`. From the host:
+`Symbol.for('compact-engine.internal')` stays writable from JS, so setting
+`config.cwd` moves `process.cwd()` and relative `node:fs` paths, and setting
+`config.env.TMPDIR` moves `os.tmpdir()`. From the host:
 
 | Source | Reaches JS as |
 |---|---|
