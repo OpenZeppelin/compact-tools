@@ -706,6 +706,13 @@ pub(crate) mod tests {
         assert_eq!(tree.import("#/x"), err("ERR_INVALID_MODULE_SPECIFIER"));
     }
 
+    /// Node 24 gives the same code: `#b` is looked up as a package name, once.
+    #[test]
+    fn an_imports_target_naming_another_hash_import_is_module_not_found() {
+        let tree = Tree::new(&[("package.json", r##"{"imports": {"#a": "#b", "#b": "#a"}}"##)]);
+        assert_eq!(tree.import("#a"), err("ERR_MODULE_NOT_FOUND"));
+    }
+
     #[test]
     fn a_symlinked_package_resolves_to_its_real_path() {
         let tree = Tree::new(&[("real-pkg/index.js", "")]);

@@ -14,7 +14,7 @@ and compares its output with `node.out`, then checks each error code with a stat
 | `node_modules/fallback`, `order-*`, `patterns`, `sugar` | `exports` arrays, condition order, pattern keys, conditions without `.` keys |
 | `node_modules/legacy` | `main` without an extension |
 | `node_modules/link-pkg` | a symlink to `real-pkg`: one module instance |
-| `node_modules/utf8bad` | sources with an invalid UTF-8 byte |
+| `node_modules/utf8bad` | ES module, CommonJS, JSON and TypeScript sources with an invalid UTF-8 byte |
 | `node_modules/escape`, `badjson`, `looped` | the error rows: targets leaving the package, invalid `package.json`, a symlink loop |
 
 ## Bless
