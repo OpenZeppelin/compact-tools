@@ -611,10 +611,12 @@ impl Runtime {
     }
 }
 
-/// V8's text for a module whose top-level await can never settle. `deno_core` reports it
-/// again on every later drive of the loop.
+/// V8's report of a module whose top-level await can never settle. `deno_core` reports it
+/// again on every later drive of the loop. It names the module in a frame; a script that
+/// throws the same text as a string has none.
 fn is_stalled_top_level_await(error: &JsError) -> bool {
     error.name.is_none()
+        && !error.frames.is_empty()
         && strip_uncaught(&error.exception_message) == "Top-level await promise never resolved"
 }
 
