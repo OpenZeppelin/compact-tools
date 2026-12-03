@@ -34,7 +34,10 @@
   // cannot unbalance the event loop's ref counts.
   const timeouts = new WeakSet();
   const unrefed = new WeakSet();
-  const immediates = new WeakSet();
+  // deno_core keeps an immediate's ref flag, destroyed flag and queue links on the entry
+  // it queues, and trusts them. A script gets a separate handle, mapped here to its
+  // entry, so it cannot reach that state.
+  const entries = new WeakMap();
 
   const unavailable = (name) =>
     codedError(
@@ -85,16 +88,18 @@
 
   class Immediate {
     ref() {
-      if (immediates.has(this) && this[core.kRefed] === false) {
-        this[core.kRefed] = true;
+      const entry = entries.get(this);
+      if (entry !== undefined && entry[core.kRefed] === false) {
+        entry[core.kRefed] = true;
         core.immediateRefCount(true);
       }
       return this;
     }
 
     unref() {
-      if (immediates.has(this) && this[core.kRefed] === true) {
-        this[core.kRefed] = false;
+      const entry = entries.get(this);
+      if (entry !== undefined && entry[core.kRefed] === true) {
+        entry[core.kRefed] = false;
         core.immediateRefCount(false);
       }
       return this;
@@ -102,25 +107,24 @@
 
     /** False once the immediate ran or was cleared, as in Node. */
     hasRef() {
-      return this[core.kRefed] === true;
+      return entries.get(this)?.[core.kRefed] === true;
     }
   }
 
   const queueImmediate = (onImmediate, args) => {
-    const immediate = Object.setPrototypeOf(
-      {
-        _onImmediate: onImmediate,
-        _argv: args,
-        _idleNext: null,
-        _idlePrev: null,
-        _destroyed: false,
-      },
-      Immediate.prototype,
-    );
-    immediate[core.kRefed] = true;
-    immediates.add(immediate);
+    const immediate = Object.create(Immediate.prototype);
+    const entry = {
+      _onImmediate: (...callArgs) =>
+        Reflect.apply(onImmediate, immediate, callArgs),
+      _argv: args,
+      _idleNext: null,
+      _idlePrev: null,
+      _destroyed: false,
+      [core.kRefed]: true,
+    };
+    entries.set(immediate, entry);
     core.immediateRefCount(true);
-    core.queueImmediate(immediate);
+    core.queueImmediate(entry);
     return immediate;
   };
 
@@ -171,8 +175,9 @@
   };
 
   const clearImmediate = (immediate) => {
-    if (immediate !== null && typeof immediate === 'object') {
-      core.clearImmediate(immediate);
+    const entry = entries.get(immediate);
+    if (entry !== undefined) {
+      core.clearImmediate(entry);
     }
   };
 
