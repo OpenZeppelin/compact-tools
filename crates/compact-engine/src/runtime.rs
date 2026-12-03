@@ -51,6 +51,7 @@ impl Runtime {
         let host = HostState {
             config,
             console: Rc::clone(&console),
+            started: std::time::Instant::now(),
         };
         let loader = Rc::new(loader);
         let mut js = {
@@ -103,7 +104,17 @@ impl Runtime {
                     format!("Cannot find module '{}'", path.display()),
                 ))
             })?;
+        self.set_main_path(&path.to_string_lossy())?;
         self.load_and_evaluate(Entry::Main(url))
+    }
+
+    /// `process.argv[1]`, as Node sets it for its main module.
+    fn set_main_path(&mut self, path: &str) -> Result<(), EngineError> {
+        let path = serde_json::Value::from(path);
+        let script =
+            format!("globalThis[Symbol.for('compact-engine.internal')].setMainPath({path});");
+        self.execute_script("compact-engine:main-path", script)
+            .map(drop)
     }
 
     /// As [`run_main_module`](Self::run_main_module), for source text under `specifier`,
@@ -130,6 +141,7 @@ impl Runtime {
                 format!("Invalid main specifier {specifier}: {error}"),
             ))
         })?;
+        self.set_main_path(url.as_str())?;
         self.load_and_evaluate(Entry::Code(url, module_code(source.into())))
     }
 

@@ -85,7 +85,8 @@ impl RuntimeBuilder {
         self
     }
 
-    /// Arguments after the main module path in `process.argv`.
+    /// Arguments after the main module in `process.argv`, which starts with `node` and
+    /// the main module's path (`run_main_module`) or URL (`run_main_code`).
     pub fn argv<I, S>(mut self, args: I) -> Self
     where
         I: IntoIterator<Item = S>,

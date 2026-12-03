@@ -15,8 +15,10 @@ use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Instant;
 
-use deno_core::{Extension, OpState, extension, op2};
+use deno_core::url::Url;
+use deno_core::{Extension, OpState, extension, op2, v8};
 use deno_error::JsErrorBox;
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -37,6 +39,31 @@ pub(crate) const BOOTSTRAP: &[(&str, &str)] = &[
         "compact-engine:js/01_console.js",
         include_str!("js/01_console.js"),
     ),
+    (
+        "compact-engine:js/02_encoding.js",
+        include_str!("js/02_encoding.js"),
+    ),
+    (
+        "compact-engine:js/03_buffer.js",
+        include_str!("js/03_buffer.js"),
+    ),
+    ("compact-engine:js/04_url.js", include_str!("js/04_url.js")),
+    (
+        "compact-engine:js/05_timers.js",
+        include_str!("js/05_timers.js"),
+    ),
+    (
+        "compact-engine:js/06_process.js",
+        include_str!("js/06_process.js"),
+    ),
+    (
+        "compact-engine:js/07_crypto.js",
+        include_str!("js/07_crypto.js"),
+    ),
+    (
+        "compact-engine:js/08_async.js",
+        include_str!("js/08_async.js"),
+    ),
     ("compact-engine:js/10_cjs.js", include_str!("js/10_cjs.js")),
     (
         "compact-engine:js/99_seal.js",
@@ -48,9 +75,13 @@ extension!(
     compact_engine_host,
     ops = [
         op_engine_config,
+        op_engine_hrtime,
         op_engine_print,
+        op_engine_random_fill,
         op_engine_read_source,
         op_engine_require,
+        op_engine_url_parse,
+        op_engine_utf8_decode,
     ],
     options = { host: HostState },
     state = |state, options| {
@@ -117,6 +148,112 @@ impl From<Console> for ConsoleTarget {
 pub(crate) struct HostState {
     pub config: HostConfig,
     pub console: Rc<RefCell<ConsoleTarget>>,
+    /// The origin of `process.hrtime` and `performance.now`.
+    pub started: Instant,
+}
+
+/// Nanoseconds since the runtime started, on the host's monotonic clock.
+#[op2(fast)]
+#[bigint]
+fn op_engine_hrtime(state: &mut OpState) -> u64 {
+    state.try_borrow::<HostState>().map_or(0, |host| {
+        u64::try_from(host.started.elapsed().as_nanos()).unwrap_or(u64::MAX)
+    })
+}
+
+/// Fills `bytes` from the OS entropy source.
+#[op2(fast)]
+fn op_engine_random_fill(#[buffer] bytes: &mut [u8]) -> Result<(), JsErrorBox> {
+    getrandom::fill(bytes)
+        .map_err(|error| JsErrorBox::generic(format!("compact-engine: no OS entropy: {error}")))
+}
+
+/// UTF-8 to a string: invalid sequences become U+FFFD, or a `TypeError` when `fatal`.
+#[op2]
+#[string]
+fn op_engine_utf8_decode(#[buffer] bytes: &[u8], fatal: bool) -> Result<String, JsErrorBox> {
+    if bytes.len() > v8::String::MAX_LENGTH {
+        return Err(JsErrorBox::from_err(CodedError::new(
+            "Error",
+            "ERR_STRING_TOO_LONG",
+            format!(
+                "Cannot create a string longer than {} characters",
+                v8::String::MAX_LENGTH
+            ),
+        )));
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Ok(text.to_owned()),
+        Err(_) if fatal => Err(JsErrorBox::from_err(CodedError::new(
+            "TypeError",
+            "ERR_ENCODING_INVALID_ENCODED_DATA",
+            "The encoded data was not valid for encoding utf-8".to_owned(),
+        ))),
+        Err(_) => Ok(String::from_utf8_lossy(bytes).into_owned()),
+    }
+}
+
+/// The WHATWG components of a parsed URL, as JS's `URL` returns them.
+#[derive(Debug, Serialize)]
+struct UrlParts {
+    href: String,
+    protocol: String,
+    username: String,
+    password: String,
+    host: String,
+    hostname: String,
+    port: String,
+    pathname: String,
+    search: String,
+    hash: String,
+    origin: String,
+}
+
+/// Parses `input`, against `base` when given.
+#[op2]
+#[serde]
+fn op_engine_url_parse(
+    #[string] input: &str,
+    #[string] base: Option<String>,
+) -> Result<UrlParts, JsErrorBox> {
+    let parsed = match base {
+        Some(base) => Url::parse(&base).and_then(|base| base.join(input)),
+        None => Url::parse(input),
+    }
+    .map_err(|_| {
+        JsErrorBox::from_err(CodedError::new(
+            "TypeError",
+            "ERR_INVALID_URL",
+            "Invalid URL".to_owned(),
+        ))
+    })?;
+    let non_empty = |part: Option<&str>, prefix: &str| {
+        part.filter(|part| !part.is_empty())
+            .map(|part| format!("{prefix}{part}"))
+            .unwrap_or_default()
+    };
+    let hostname = parsed.host_str().unwrap_or_default().to_owned();
+    let port = parsed
+        .port()
+        .map(|port| port.to_string())
+        .unwrap_or_default();
+    Ok(UrlParts {
+        href: parsed.as_str().to_owned(),
+        protocol: format!("{}:", parsed.scheme()),
+        username: parsed.username().to_owned(),
+        password: parsed.password().unwrap_or_default().to_owned(),
+        host: if port.is_empty() {
+            hostname.clone()
+        } else {
+            format!("{hostname}:{port}")
+        },
+        hostname,
+        port,
+        pathname: parsed.path().to_owned(),
+        search: non_empty(parsed.query(), "?"),
+        hash: non_empty(parsed.fragment(), "#"),
+        origin: parsed.origin().ascii_serialization(),
+    })
 }
 
 #[op2]
@@ -263,9 +400,13 @@ mod tests {
         "op_encode",
         "op_encode_binary_string",
         "op_engine_config",
+        "op_engine_hrtime",
         "op_engine_print",
+        "op_engine_random_fill",
         "op_engine_read_source",
         "op_engine_require",
+        "op_engine_url_parse",
+        "op_engine_utf8_decode",
         "op_error_async",
         "op_error_async_deferred",
         "op_eval_context",

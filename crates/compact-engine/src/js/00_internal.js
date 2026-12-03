@@ -23,6 +23,67 @@
       });
       return error;
     },
+    /** The `Received ...` tail of Node's argument errors. */
+    describe(value) {
+      if (value === null || value === undefined) {
+        return `Received ${value}`;
+      }
+      if (typeof value === 'function') {
+        return `Received function ${value.name}`;
+      }
+      if (typeof value === 'object') {
+        const name = value.constructor?.name;
+        return name
+          ? `Received an instance of ${name}`
+          : 'Received [Object: null prototype]';
+      }
+      const shown =
+        typeof value === 'string'
+          ? `'${value.length > 25 ? `${value.slice(0, 25)}...` : value}'`
+          : String(value);
+      return `Received type ${typeof value} (${shown})`;
+    },
+    /**
+     * A stand-in for a capability the engine does not provide: reads and `typeof` work,
+     * and so do nested reads, but a call or `new` throws `ERR_ENGINE_UNAVAILABLE`.
+     */
+    inert(path) {
+      const unavailable = () =>
+        internal.codedError(
+          Error,
+          'ERR_ENGINE_UNAVAILABLE',
+          `compact-engine: ${path} is not available`,
+        );
+      const children = new Map();
+      const thrower = function inert() {
+        throw unavailable();
+      };
+      return new Proxy(thrower, {
+        get(_, key) {
+          internal.record('inert', path);
+          if (key === 'prototype') {
+            return thrower.prototype;
+          }
+          if (typeof key === 'symbol' || key === 'then') {
+            return undefined;
+          }
+          if (!children.has(key)) {
+            children.set(key, internal.inert(`${path}.${key}`));
+          }
+          return children.get(key);
+        },
+        apply() {
+          internal.record('inert', path);
+          throw unavailable();
+        },
+        construct() {
+          internal.record('inert', path);
+          throw unavailable();
+        },
+      });
+    },
+    /** Counts one use of a capability; a no-op unless tracing is on. */
+    record() {},
   };
 
   Object.defineProperty(globalThis, Symbol.for('compact-engine.internal'), {
