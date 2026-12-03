@@ -61,3 +61,5 @@
 {"row":"events.badArguments","value":[["TypeError","ERR_INVALID_ARG_TYPE","The \"listener\" argument must be of type function. Received type number (1)"],["RangeError","ERR_OUT_OF_RANGE","The value of \"setMaxListeners\" is out of range. It must be >= 0. Received -1"],["TypeError","ERR_INVALID_ARG_TYPE","The \"setMaxListeners\" argument must be of type number. Received type string ('a')"],["RangeError","ERR_OUT_OF_RANGE","The value of \"defaultMaxListeners\" is out of range. It must be >= 0. Received -1"]]}
 {"row":"events.maxListeners","value":[10,3,0]}
 {"row":"strict.callers","value":[["asyncLocalStorage.bind",null],["asyncLocalStorage.run",null],["asyncLocalStorage.snapshot",null],["events.emit",null],["events.once",null],["nextTick",null],["setImmediate",null],["setTimeout",null]]}
+{"row":"aliases.identity","value":[true,true,true,true,true,true,true,true,true,true,true,true,true,true]}
+{"row":"aliases.calls","value":[true,"a/b",true,"x!","immediate"]}

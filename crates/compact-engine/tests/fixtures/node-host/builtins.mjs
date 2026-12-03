@@ -3,6 +3,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Buffer as BufferExport, constants } from 'node:buffer';
+import nodeConsole, { log as consoleLog } from 'node:console';
 import * as nodeCrypto from 'node:crypto';
 import events, {
   defaultMaxListeners,
@@ -12,9 +13,14 @@ import events, {
 import fs, { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import posix, { join as posixJoin } from 'node:path/posix';
+import nodeProcess, { cwd, env, nextTick } from 'node:process';
+import sys from 'node:sys';
+import timers, { setImmediate as timersSetImmediate } from 'node:timers';
 import { isatty } from 'node:tty';
 import { fileURLToPath, pathToFileURL, URL as UrlExport } from 'node:url';
 import util from 'node:util';
+import types, { isUint8Array } from 'node:util/types';
 import bareFs from 'fs';
 import required from './requires-builtins.cjs';
 
@@ -503,3 +509,28 @@ row('events.maxListeners', [
   });
   row('strict.callers', callers.sort());
 }
+
+// Builtins whose object is a global or another builtin's.
+row('aliases.identity', [
+  nodeProcess === process,
+  env === process.env,
+  cwd === process.cwd,
+  nextTick === process.nextTick,
+  nodeConsole === console,
+  consoleLog === console.log,
+  timers.setTimeout === setTimeout,
+  timers.clearInterval === clearInterval,
+  timersSetImmediate === setImmediate,
+  posix === path,
+  posixJoin === path.join,
+  types === util.types,
+  isUint8Array === util.types.isUint8Array,
+  sys === util,
+]);
+row('aliases.calls', [
+  cwd() === process.cwd(),
+  posixJoin('a', 'b'),
+  isUint8Array(Buffer.alloc(1)),
+  sys.format('%s!', 'x'),
+  await new Promise((resolve) => timersSetImmediate(resolve, 'immediate')),
+]);
