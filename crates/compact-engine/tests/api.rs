@@ -382,6 +382,60 @@ fn a_panicking_console_sink_becomes_a_js_error() {
     assert_eq!(after, json!(2));
 }
 
+/// Borrows the runtime's `OpState` from inside the sink, as a consumer's sink may.
+struct BorrowsOpState {
+    state: Rc<RefCell<Option<Rc<RefCell<compact_engine::deno_core::OpState>>>>>,
+    lines: Rc<RefCell<Vec<String>>>,
+}
+
+impl ConsoleSink for BorrowsOpState {
+    fn write(&mut self, _: Stream, text: &str) {
+        if let Some(state) = self.state.borrow().as_ref() {
+            drop(state.borrow_mut());
+        }
+        self.lines.borrow_mut().push(text.to_owned());
+    }
+}
+
+#[test]
+fn a_console_sink_may_borrow_op_state() {
+    let lines = compact_engine::run(|builder| {
+        let state = Rc::new(RefCell::new(None));
+        let lines = Rc::new(RefCell::new(Vec::new()));
+        let mut runtime = builder
+            .project_root(support::crate_dir())
+            .console(Console::Custom(Box::new(BorrowsOpState {
+                state: Rc::clone(&state),
+                lines: Rc::clone(&lines),
+            })))
+            .build()?;
+        *state.borrow_mut() = Some(runtime.op_state());
+        runtime.execute_script("t.js", "console.log('out'); console.error('err');")?;
+        Ok::<_, EngineError>(lines.take())
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(lines, ["out\n", "err\n"]);
+}
+
+#[test]
+fn an_aggregate_error_keeps_only_the_outer_error() {
+    let error = support::with_runtime(|runtime| {
+        Ok(runtime
+            .execute_script(
+                "t.js",
+                "throw new AggregateError([new Error('a'), new Error('b')], 'many');",
+            )
+            .unwrap_err())
+    })
+    .unwrap();
+    let EngineError::Script(error) = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(error.headline(), "AggregateError: many");
+    assert!(error.cause.is_none());
+}
+
 #[test]
 fn deno_bootstrap_and_temporal_are_gone_after_build() {
     let value = support::with_runtime(|runtime| {
@@ -435,6 +489,9 @@ fn no_property_path_from_global_this_reaches_the_ops() {
                  if (typeof key === 'string' && key.startsWith('op_')) hits.push(name);
                  for (const next of [descriptor.value, descriptor.get, descriptor.set]) {
                    if (next !== undefined) queue.push([next, name]);
+                 }
+                 if (descriptor.get !== undefined) {
+                   try { queue.push([descriptor.get.call(object), `${name}()`]); } catch {}
                  }
                }
                try { queue.push([Object.getPrototypeOf(object), `${path}.__proto__`]); } catch {}

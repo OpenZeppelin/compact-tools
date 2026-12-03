@@ -88,6 +88,19 @@ fn a_closure_panic_is_reported_and_the_next_spawn_works() {
 }
 
 #[test]
+fn a_closure_panic_with_a_non_string_payload_is_reported() {
+    let error = compact_engine::run(|builder| {
+        let _runtime = support::build(builder).unwrap();
+        std::panic::panic_any(42_u32);
+    })
+    .unwrap_err();
+    assert!(
+        matches!(&error, EngineError::Panicked { message } if message == "a panic payload that is not a string"),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn a_runtime_dropped_with_a_pending_timer_ends_its_thread() {
     let started = Instant::now();
     support::with_runtime(|runtime| {

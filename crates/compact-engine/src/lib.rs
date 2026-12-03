@@ -31,11 +31,21 @@
 //! assert_send::<compact_engine::InterruptHandle>();
 //! ```
 //!
-//! A module handle cannot leave its JS thread:
+//! A module handle, a JS value and a builder cannot leave their JS thread:
 //!
 //! ```compile_fail,E0277
 //! fn assert_send<T: Send>() {}
 //! assert_send::<compact_engine::ModuleHandle>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn assert_send<T: Send>() {}
+//! assert_send::<compact_engine::JsValue>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! fn assert_send<T: Send>() {}
+//! assert_send::<compact_engine::RuntimeBuilder>();
 //! ```
 //!
 //! ```
