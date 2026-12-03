@@ -93,7 +93,10 @@ fn root_message(path: &Path) -> String {
     if path.as_os_str().is_empty() {
         "no project root was set".to_owned()
     } else {
-        format!("{} is not an absolute path to a directory", path.display())
+        format!(
+            "the project root or cwd {} is not an absolute path to a directory",
+            path.display()
+        )
     }
 }
 
