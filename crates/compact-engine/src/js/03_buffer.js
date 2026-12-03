@@ -139,14 +139,51 @@
     }
   };
 
+  /** A number as Node's range errors print it: `_` groups digits past 2 ** 32. */
+  const received = (number) =>
+    Number.isInteger(number) && Math.abs(number) > 2 ** 32
+      ? String(number).replace(/\B(?=(\d{3})+$)/g, '_')
+      : internal.inspect(number);
+
   const checkSize = (size) => {
     if (typeof size !== 'number') {
       throw invalidArgType('size', 'of type number', size);
     }
     if (!(size >= 0 && size <= Number.MAX_SAFE_INTEGER)) {
-      throw outOfRange('size', `>= 0 && <= ${Number.MAX_SAFE_INTEGER}`, size);
+      throw outOfRange(
+        'size',
+        `>= 0 && <= ${Number.MAX_SAFE_INTEGER}`,
+        received(size),
+      );
     }
   };
+
+  /** Node's check of an offset, an end or a length: an integer from 0 to `max`. */
+  const checkIndex = (value, name, max = Number.MAX_SAFE_INTEGER) => {
+    if (typeof value !== 'number') {
+      throw invalidArgType(name, 'of type number', value);
+    }
+    if (!Number.isInteger(value)) {
+      throw outOfRange(name, 'an integer', received(value));
+    }
+    if (value < 0 || value > max) {
+      throw outOfRange(name, `>= 0 && <= ${max}`, received(value));
+    }
+  };
+
+  const outOfBounds = (name) =>
+    codedError(
+      RangeError,
+      'ERR_BUFFER_OUT_OF_BOUNDS',
+      `"${name}" is outside of buffer bounds`,
+    );
+
+  const invalidSource = (value) =>
+    codedError(
+      TypeError,
+      'ERR_INVALID_ARG_TYPE',
+      `The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. ${describe(value)}`,
+    );
 
   const invalidValue = (value) => {
     let received = internal.inspect(value);
@@ -302,12 +339,38 @@
     };
 
   class Buffer extends Uint8Array {
-    /** `new Buffer(string, encoding)` encodes, as Node's deprecated constructor does. */
-    constructor(...args) {
-      if (typeof args[0] === 'string') {
-        super(encode(args[0], encodingOf(args[1])));
+    /**
+     * Node's deprecated constructor: a number allocates, anything else is read as
+     * `Buffer.from` reads it, with the same checks.
+     */
+    constructor(value, encodingOrOffset, length) {
+      if (typeof value === 'number') {
+        if (typeof encodingOrOffset === 'string') {
+          throw invalidArgType('string', 'of type string', value);
+        }
+        checkSize(value);
+        super(value);
+      } else if (typeof value === 'string') {
+        super(encode(value, encodingOf(encodingOrOffset)));
+      } else if (
+        value instanceof ArrayBuffer ||
+        value instanceof SharedArrayBuffer
+      ) {
+        const offset = Number.isNaN(+encodingOrOffset) ? 0 : +encodingOrOffset;
+        const room = value.byteLength - offset;
+        if (room < 0) {
+          throw outOfBounds('offset');
+        }
+        const size = length === undefined ? room : Math.max(0, +length || 0);
+        if (size > room) {
+          throw outOfBounds('length');
+        }
+        super(value, offset, size);
+      } else if (ArrayBuffer.isView(value) || Array.isArray(value)) {
+        super(value.length);
+        this.set(value);
       } else {
-        super(...args);
+        throw invalidSource(value);
       }
     }
 
@@ -315,21 +378,10 @@
       if (typeof value === 'string') {
         return Buffer.#wrap(encode(value, encodingOf(encodingOrOffset)));
       }
-      if (value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) {
-        const offset = encodingOrOffset === undefined ? 0 : +encodingOrOffset;
-        const size = length === undefined ? value.byteLength - offset : +length;
-        return new Buffer(value, offset, size);
+      if (typeof value === 'number') {
+        throw invalidSource(value);
       }
-      if (ArrayBuffer.isView(value) || Array.isArray(value)) {
-        const buffer = new Buffer(value.length);
-        buffer.set(value);
-        return buffer;
-      }
-      throw codedError(
-        TypeError,
-        'ERR_INVALID_ARG_TYPE',
-        `The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. ${describe(value)}`,
-      );
+      return new Buffer(value, encodingOrOffset, length);
     }
 
     static #wrap(bytes) {
@@ -353,6 +405,12 @@
     static concat(list, totalLength) {
       if (!Array.isArray(list)) {
         throw invalidArgType('list', 'an instance of Array', list);
+      }
+      if (list.length === 0) {
+        return new Buffer(0);
+      }
+      if (totalLength !== undefined) {
+        checkIndex(totalLength, 'length');
       }
       for (const [index, item] of list.entries()) {
         checkBytes(item, `list[${index}]`);
@@ -483,23 +541,35 @@
     }
 
     /** A string, bytes or a number (other values coerce to one), as Node fills. */
-    fill(value, offset = 0, end = this.length, encoding = undefined) {
+    fill(value, offset, end, encoding) {
       let start = offset;
       let stop = end;
       let name = encoding;
-      if (typeof value === 'string' && typeof start === 'string') {
-        name = start;
+      if (typeof value === 'string') {
+        if (start === undefined || typeof start === 'string') {
+          name = start;
+          start = 0;
+          stop = this.length;
+        } else if (typeof stop === 'string') {
+          name = stop;
+          stop = this.length;
+        }
+        name = encodingOf(name);
+      }
+      // As in Node, an omitted offset fills the whole buffer, whatever `end` says.
+      if (start === undefined) {
         start = 0;
         stop = this.length;
-      } else if (typeof value === 'string' && typeof stop === 'string') {
-        name = stop;
-        stop = this.length;
-      }
-      if (typeof start !== 'number') {
-        throw invalidArgType('offset', 'of type number', start);
-      }
-      if (typeof stop !== 'number') {
-        throw invalidArgType('end', 'of type number', stop);
+      } else {
+        checkIndex(start, 'offset');
+        if (stop === undefined) {
+          stop = this.length;
+        } else {
+          checkIndex(stop, 'end', this.length);
+        }
+        if (start >= stop) {
+          return this;
+        }
       }
       const target = plainBytes(this).subarray(start, stop);
       if (typeof value === 'string' && value === '') {
@@ -511,9 +581,7 @@
         return this;
       }
       const pattern =
-        typeof value === 'string'
-          ? encode(value, encodingOf(name))
-          : plainBytes(value);
+        typeof value === 'string' ? encode(value, name) : plainBytes(value);
       if (pattern.length === 0) {
         throw invalidValue(value);
       }

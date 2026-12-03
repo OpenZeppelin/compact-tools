@@ -34,18 +34,19 @@
   };
   hrtime.bigint = () => ops.op_engine_hrtime();
 
-  // Node stores every `process.env` value as a string; a symbol throws.
+  // Node stores every `process.env` value as a string; a symbol, as key or value,
+  // throws. A template literal throws Node's TypeError for a symbol.
   const env = new Proxy(
     { ...config.env },
     {
       set(target, name, value) {
-        target[name] = `${value}`;
+        target[`${name}`] = `${value}`;
         return true;
       },
       defineProperty(target, name, descriptor) {
         return Reflect.defineProperty(
           target,
-          name,
+          `${name}`,
           'value' in descriptor
             ? { ...descriptor, value: `${descriptor.value}` }
             : descriptor,

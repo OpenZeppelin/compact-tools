@@ -88,6 +88,7 @@ extension!(
     compact_engine_host,
     ops = [
         op_engine_config,
+        op_engine_detachable,
         op_engine_fs_exists,
         op_engine_fs_read,
         op_engine_fs_read_text,
@@ -207,6 +208,13 @@ fn op_engine_hrtime(state: &mut OpState) -> u64 {
     state.try_borrow::<HostState>().map_or(0, |host| {
         u64::try_from(host.started.elapsed().as_nanos()).unwrap_or(u64::MAX)
     })
+}
+
+/// Whether `value` is an `ArrayBuffer` V8 lets a transfer detach. A `WebAssembly.Memory`
+/// buffer is not.
+#[op2(fast)]
+fn op_engine_detachable(value: v8::Local<v8::Value>) -> bool {
+    v8::Local::<v8::ArrayBuffer>::try_from(value).is_ok_and(|buffer| buffer.is_detachable())
 }
 
 /// Fills `bytes` from the OS entropy source.
@@ -471,6 +479,7 @@ mod tests {
         "op_encode",
         "op_encode_binary_string",
         "op_engine_config",
+        "op_engine_detachable",
         "op_engine_fs_exists",
         "op_engine_fs_read",
         "op_engine_fs_read_text",

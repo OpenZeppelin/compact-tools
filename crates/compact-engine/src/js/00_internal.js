@@ -41,10 +41,12 @@
           ? `Received an instance of ${name}`
           : 'Received [Object: null prototype]';
       }
-      const shown =
-        typeof value === 'string'
-          ? `'${value.length > 25 ? `${value.slice(0, 25)}...` : value}'`
-          : String(value);
+      let shown = String(value);
+      if (typeof value === 'string') {
+        shown = `'${value.length > 25 ? `${value.slice(0, 25)}...` : value}'`;
+      } else if (typeof value === 'bigint') {
+        shown = `${value}n`;
+      }
       return `Received type ${typeof value} (${shown})`;
     },
     /**
