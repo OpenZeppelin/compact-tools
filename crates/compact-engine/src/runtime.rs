@@ -40,7 +40,9 @@ use crate::loader::{Loader, MAIN_CODE_SCHEME};
 /// [`call`](Self::call), and an exception in a timer, an immediate or a `nextTick`
 /// callback. The next call that drives the event loop resumes the work still queued.
 /// Promise jobs queued behind a throwing microtask are dropped. A timer callback's
-/// exception surfaces after the other timers due in the same turn have run, and an
+/// exception surfaces only after the `nextTick` callbacks, promise jobs and immediates
+/// the thrower queued, and the other timers due in the same turn, have run; a second
+/// timer that throws in that turn surfaces from the next call that drives the loop. An
 /// interval whose callback threw keeps firing.
 ///
 /// Two failures leave the runtime failed, because `deno_core` can no longer drive its
@@ -493,9 +495,10 @@ impl Runtime {
     /// `Terminated`.
     ///
     /// The engine's guarantees end at this call. Never create a second `JsRuntime` on this
-    /// thread and never set V8 flags: both break every runtime in the process. Driving the
-    /// event loop from `f` is not interrupted by [`InterruptHandle::terminate`] and does
-    /// not fail the runtime on a stall (see [`Runtime`]).
+    /// thread and never set V8 flags: both break every runtime in the process. `f` must
+    /// not drive the event loop: timers fire only under the engine's own loop-driving
+    /// calls, so such a drive with a timer pending never returns, and
+    /// [`InterruptHandle::terminate`] cannot end it.
     ///
     /// # Errors
     /// `Terminated` after an interrupt, `Failed` once the runtime has failed.

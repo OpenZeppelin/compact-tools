@@ -87,7 +87,7 @@ fn main() -> Result<(), EngineError> {
 | Read console output | `Console::Capture`, then `take_output()` |
 | Stop a runaway script | `interrupt_handle()` on the JS thread, `terminate()` from any thread |
 | See what JS touched | `RuntimeBuilder::trace(true)`, then `trace()`; advisory, see below |
-| Reach `deno_core` directly | `with_js_runtime(\|js\| ...)`; the engine's guarantees end there, see its doc |
+| Reach `deno_core` directly | `with_js_runtime(\|js\| ...)`; the engine's guarantees end there, see its doc. `f` must not drive the event loop: timers fire only under the engine's own loop-driving calls, so such a drive with a timer pending never returns |
 | Handle an error | match `EngineError`; `Script(ScriptError)` carries `kind`, `name`, `message`, `code`, `stack`, `frames`, `cause` |
 
 Errors:
@@ -332,6 +332,13 @@ Host:
 - `refresh()` of a timer that already fired throws `ERR_ENGINE_UNAVAILABLE`; Node runs
   it again. A handle has no numeric id: `+handle` is `NaN` and `clearTimeout(+handle)`
   clears nothing.
+- Unref'd timers and immediates differ from Node in three cases:
+  - a top-level `await` on a promise only an unref'd timer settles waits for the timer;
+    Node exits with code 13 and runs nothing more;
+  - the same promise returned from a `call`ed export gives `Unsettled` without waiting;
+  - an unref'd immediate runs after a 5 ms timer pending beside it; Node runs it first.
+- A throwing timer callback's error is returned only after more user code has run (see
+  [limits](#limits-and-failures)); Node stops at the throw.
 - `process.on(...)` listeners never run: no `exit`, `uncaughtException` or
   `unhandledRejection` events. `process.listenerCount` is absent.
 - `process.exit`, `abort`, `kill`, `chdir` and writing `exitCode` throw
@@ -344,6 +351,8 @@ Host:
 - `Buffer` has no `ucs2` or `utf16le` encoding (`ERR_UNKNOWN_ENCODING`), and only the
   unsigned integer readers and writers. It is a class: `Buffer(...)` without `new`
   throws a `TypeError`, where Node runs it as `new Buffer(...)`.
+- `TextDecoder` keeps or drops a U+FEFF differently from Node when it directly follows
+  invalid bytes, a `fatal` throw or an unfinished stream.
 - `URL` has no setters and no `searchParams`; `URLSearchParams` is absent.
 - `crypto.subtle` is absent; `node:crypto` hashing (`createHash`, ...) is inert.
 - `node:fs` reads only. Its errors carry `ENOENT`, `EACCES`, `EISDIR`, `ENOTDIR`,
@@ -416,8 +425,8 @@ TypeScript:
 | A script loops forever, or an interval never stops | `InterruptHandle::terminate()` ends the call driving it with `Terminated`, and every later call returns `Terminated`. Tested with the spin at module top level, in a dynamic import, after an `await`, in a called export, in a timer and in an interval: no queued callback ran after it |
 | A `call`'s promise never settles | `Unsettled` once the event loop is idle |
 | `deserialize` meets more than 1,000,000 nodes: array elements (holes included), object entries and scalars | `Convert`, naming the limit. An array whose length alone is over is refused before it is read, so `new Array(2 ** 32 - 1)` costs nothing. The budget holds the walk to about 200 MB; `terminate()` stops it within a few thousand nodes |
-| A throw or rejection in a `call`; an exception in a timer, immediate or `nextTick` callback; an unhandled rejection | The call driving the event loop returns `Script`, kind `Uncaught`. The runtime stays usable: the next call that drives the loop resumes the work still queued. An interval whose callback threw keeps firing. Promise jobs queued behind a throwing microtask are dropped |
-| An error before a main or side module finishes evaluating (such as a throwing microtask it queued), or a top-level await that never settles, dynamic imports included | The runtime fails. The call that meets it returns the first error `deno_core` reports (`Top-level await promise never resolved` for a stall); every later call that runs JS returns `Failed` at once, runs no JS and prints nothing. A terminate still makes them return `Terminated` |
+| A throw or rejection in a `call`; an exception in a timer, immediate or `nextTick` callback; an unhandled rejection | The call driving the event loop returns `Script`, kind `Uncaught`. The runtime stays usable: the next call that drives the loop resumes the work still queued. An interval whose callback threw keeps firing. Promise jobs queued behind a throwing microtask are dropped. A timer callback's exception is returned late: first the `nextTick` callbacks, promise jobs and immediates the thrower queued run, and so do the other timers due in that turn. If a second timer in that turn throws, its error comes from the next call that drives the loop. Node stops at the first throw |
+| An error before a main or side module finishes evaluating (such as a throwing microtask with other jobs queued behind it), or a top-level await that never settles, dynamic imports included | The runtime fails. The call that meets it returns the first error `deno_core` reports (`Top-level await promise never resolved` for a stall); every later call that runs JS returns `Failed` at once, runs no JS and prints nothing. A terminate still makes them return `Terminated` |
 | A module that threw at top level is imported again | `Script`, kind `Uncaught`, on every import |
 | A rejection during a `call` that is not the call's own | That `call` fails, even when its own promise resolved |
 | A rejection from a script or a sync `call` | Surfaces from the next call that drives the event loop |
@@ -438,7 +447,8 @@ Process aborts, every runtime with it:
   1,000,000 terms of `1 + 1 + ...` load as `.mjs`.
 
 Memory outside V8's heap has no bound: `readFileSync` reads a file of any size whole,
-and `Console::Capture` keeps every write until `take_output`.
+so does a source map when an error's stack is mapped, and `Console::Capture` keeps
+every write until `take_output`.
 
 Size and nesting:
 
@@ -466,7 +476,10 @@ Size and nesting:
 ## Determinism
 
 The caller controls `process.env`, `argv`, `cwd`, the project root, resolution
-conditions, built-in modules, the hook, and the files on disk. From the host:
+conditions, built-in modules, the hook, and the files on disk. These settings bind a
+script only until it rewrites them: the `config` of the registry under
+`Symbol.for('compact-engine.internal')` stays writable from JS, so setting `config.cwd` moves `process.cwd()` and relative `node:fs` paths,
+and setting `config.env.TMPDIR` moves `os.tmpdir()`. From the host:
 
 | Source | Reaches JS as |
 |---|---|
