@@ -73,11 +73,15 @@ fn microtask_then(after: &str) -> String {
 
 /// What main code queues after the throwing microtask, and the error the first call
 /// returns: an immediate or a nextTick that throws in the same tick replaces the
-/// microtask's error.
+/// microtask's error. The timers never come due, so no load on the host can let one run
+/// first.
 const SHAPES: [(&str, &str); 4] = [
-    ("setTimeout(() => console.log('timer'), 5);", "in microtask"),
     (
-        "setTimeout(() => { throw new Error('in timer'); }, 5);",
+        "setTimeout(() => console.log('timer'), 60_000);",
+        "in microtask",
+    ),
+    (
+        "setTimeout(() => { throw new Error('in timer'); }, 60_000);",
         "in microtask",
     ),
     (
@@ -137,7 +141,7 @@ fn a_throwing_microtask_after_a_top_level_await_fails_the_runtime() {
 fn a_throwing_microtask_while_importing_fails_the_runtime() {
     const SIDE: &str = "queueMicrotask(() => { throw new Error('in microtask'); });
 queueMicrotask(() => console.log('second microtask'));
-setTimeout(() => console.log('timer'), 5);";
+setTimeout(() => console.log('timer'), 60_000);";
     let ((first, later), printed) = with_console(&[("side", SIDE), ("later", "")], |runtime| {
         let first = runtime.import("side").map(drop);
         (first, later_calls(runtime))
