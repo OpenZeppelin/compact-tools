@@ -88,6 +88,16 @@ fn a_closure_panic_is_reported_and_the_next_spawn_works() {
 }
 
 #[test]
+fn a_thread_name_with_a_nul_byte_is_refused_and_the_next_spawn_works() {
+    let error = compact_engine::spawn("a\0b", |_| ()).map(drop).unwrap_err();
+    assert!(
+        matches!(&error, EngineError::Spawn(io) if io.kind() == std::io::ErrorKind::InvalidInput),
+        "{error:?}"
+    );
+    assert_eq!(one_runtime().to_string(), WORKLOAD_RESULT);
+}
+
+#[test]
 fn a_closure_panic_with_a_non_string_payload_is_reported() {
     let error = compact_engine::run(|builder| {
         let _runtime = support::build(builder).unwrap();

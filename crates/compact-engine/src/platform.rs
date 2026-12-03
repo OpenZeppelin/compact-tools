@@ -6,6 +6,7 @@
 
 use std::any::Any;
 use std::io;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
@@ -37,7 +38,9 @@ fn platform() -> Option<&'static Sender<Job>> {
                 .spawn(move || {
                     init_v8();
                     for job in queue {
-                        job();
+                        // A panicking job must not end the loop: every later spawn
+                        // would fail. Its caller sees the reply channel close.
+                        let _ = panic::catch_unwind(AssertUnwindSafe(job));
                     }
                 })
                 .ok()
@@ -61,12 +64,19 @@ fn init_v8() {
 /// runtime from synchronous code in `f`, never inside another tokio runtime's `block_on`.
 ///
 /// # Errors
-/// `PlatformStopped` if the platform thread is gone, `Spawn` if the OS refuses a thread.
+/// `PlatformStopped` if the platform thread is gone; `Spawn` if the OS refuses a thread, or
+/// with `InvalidInput` if `name` holds a NUL byte.
 pub fn spawn<F, T>(name: &str, f: F) -> Result<JsThread<T>, EngineError>
 where
     F: FnOnce(RuntimeBuilder) -> T + Send + 'static,
     T: Send + 'static,
 {
+    if name.contains('\0') {
+        return Err(EngineError::Spawn(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a thread name cannot contain a NUL byte",
+        )));
+    }
     let jobs = platform().ok_or(EngineError::PlatformStopped)?;
     let (reply, handle) = mpsc::channel::<io::Result<JoinHandle<T>>>();
     let builder = thread::Builder::new()
