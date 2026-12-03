@@ -62,6 +62,7 @@ impl ExternalMaps {
     pub(crate) fn load(&self, map_url: &str) -> Option<Vec<u8>> {
         let module = self.named_by.borrow().get(map_url)?.clone();
         let path = Url::parse(map_url).ok()?.to_file_path().ok()?;
+        crate::files::regular_file_len(&path).ok()?;
         let bytes = std::fs::read(path).ok()?;
         let map = SourceMap::from_slice(&bytes).ok()?;
         let count = map.get_source_count();

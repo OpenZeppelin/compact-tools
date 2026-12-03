@@ -770,6 +770,11 @@ impl Arg {
 /// Stops a runtime from any thread: the JS running now ends within one V8 interrupt check,
 /// the call driving it returns [`EngineError::Terminated`] without running queued
 /// callbacks, and every later call on that runtime returns `Terminated`.
+///
+/// A host write that blocks is not interrupted: `process.stdout.write` under
+/// [`Console::Inherit`] into a pipe nobody reads holds the JS thread until the pipe
+/// drains. The engine's own file reads cannot block that way: they refuse anything but a
+/// regular file.
 #[derive(Clone)]
 pub struct InterruptHandle {
     isolate: v8::IsolateHandle,

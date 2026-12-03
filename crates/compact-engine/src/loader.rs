@@ -29,6 +29,7 @@ use crate::builder::{ImportKind, ModuleHook, Request, Substitution};
 use crate::builtins;
 use crate::cjs;
 use crate::error::CodedError;
+use crate::files;
 use crate::resolve::format::Format;
 use crate::resolve::{self, Mode, Resolved, Resolver};
 use crate::source_map::{self, ExternalMaps};
@@ -362,13 +363,16 @@ pub(crate) fn read_text(path: &Path) -> Result<String, CodedError> {
 }
 
 fn read_bytes(path: &Path) -> Result<Vec<u8>, CodedError> {
-    let bytes = std::fs::read(path).map_err(|error| {
+    let unreadable = |error: std::io::Error| {
         CodedError::new(
             "Error",
             "ERR_MODULE_NOT_FOUND",
             format!("Cannot read module '{}': {error}", path.display()),
         )
-    })?;
+    };
+    let length = files::regular_file_len(path).map_err(unreadable)?;
+    check_size(path, length, v8::String::MAX_LENGTH)?;
+    let bytes = std::fs::read(path).map_err(unreadable)?;
     check_size(path, bytes.len(), v8::String::MAX_LENGTH)?;
     Ok(bytes)
 }

@@ -300,6 +300,83 @@ fn every_fs_function_but_the_six_reads_throws_and_writes_nothing() {
 }
 
 #[test]
+fn each_fs_op_refuses_a_relative_path_the_shim_let_through() {
+    // A patched `startsWith` makes the shim pass `Cargo.toml` on as is; this test's host
+    // cwd is the crate directory, where that file exists.
+    let out = main_out(
+        |builder| builder,
+        "import fs from 'node:fs';
+         const original = String.prototype.startsWith;
+         const attempt = (run) => {
+           String.prototype.startsWith = () => true;
+           try { return run(); } catch (error) { return error.code; }
+           finally { String.prototype.startsWith = original; }
+         };
+         globalThis.out = [
+           attempt(() => fs.readFileSync('Cargo.toml').length),
+           attempt(() => fs.readFileSync('Cargo.toml', 'utf8').length),
+           attempt(() => fs.readdirSync('src').length),
+           attempt(() => fs.statSync('Cargo.toml').size),
+           attempt(() => fs.lstatSync('Cargo.toml').size),
+           attempt(() => fs.realpathSync('Cargo.toml')),
+           attempt(() => fs.existsSync('Cargo.toml')),
+         ];",
+    );
+    let refused = json!("ERR_INVALID_ARG_VALUE");
+    assert_eq!(
+        out,
+        json!([refused, refused, refused, refused, refused, refused, false])
+    );
+}
+
+#[test]
+fn reading_a_file_that_is_not_a_regular_file_is_refused() {
+    let out = main_out(
+        |builder| builder,
+        "import fs from 'node:fs';
+         const attempt = (run) => { try { return run(); } catch (error) { return error.code; } };
+         globalThis.out = [
+           attempt(() => fs.readFileSync('/dev/null').length),
+           attempt(() => fs.readFileSync('/dev/null', 'utf8')),
+           attempt(() => fs.readFileSync('/dev/null', 'latin1')),
+           fs.statSync('/dev/null').isFile(),
+         ];",
+    );
+    assert_eq!(out, json!(["EINVAL", "EINVAL", "EINVAL", false]));
+}
+
+#[test]
+fn a_module_or_commonjs_source_that_is_not_a_regular_file_is_refused() {
+    let (main, cjs) = node_host(|runtime| {
+        let main = runtime.run_main_module(Path::new("/dev/null")).unwrap_err();
+        let cjs = support::eval_json(
+            runtime,
+            "try {
+               globalThis[Symbol.for('compact-engine.internal')]
+                 .loadCjs('/dev/null', 'file:///dev/null');
+               'loaded';
+             } catch (error) { error.message; }",
+        )?;
+        Ok((main, cjs))
+    })
+    .unwrap();
+    let EngineError::Script(main) = main else {
+        panic!("{main:?}");
+    };
+    assert_eq!(main.code.as_deref(), Some("ERR_MODULE_NOT_FOUND"));
+    assert!(
+        main.message.ends_with("not a regular file"),
+        "{}",
+        main.message
+    );
+    assert!(
+        cjs.as_str()
+            .is_some_and(|text| text.ends_with("not a regular file")),
+        "{cjs}"
+    );
+}
+
+#[test]
 fn fs_relative_paths_resolve_from_the_configured_cwd() {
     let cwd = std::fs::canonicalize(support::fixture("node-host/files")).unwrap();
     let cwd_text = cwd.to_string_lossy().into_owned();

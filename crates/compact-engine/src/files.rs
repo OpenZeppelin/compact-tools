@@ -2,7 +2,8 @@
 //!
 //! Every op takes an absolute path: the shim resolves relative paths against the
 //! configured `process.cwd()`, so the host process's cwd is never read. Failures carry
-//! Node's errno code (`ENOENT`, `EISDIR`, ...) as `code`.
+//! Node's errno code (`ENOENT`, `EISDIR`, ...) as `code`; reading a FIFO, a socket or a
+//! device is refused with `EINVAL`, where Node would block or read it.
 
 #![deny(
     clippy::unwrap_used,
@@ -65,7 +66,9 @@ pub(crate) struct Stat {
 #[buffer]
 pub(crate) fn op_engine_fs_read(#[string] path: &str) -> Result<Vec<u8>, JsErrorBox> {
     let path = absolute(path)?;
-    std::fs::read(&path).map_err(|error| failure(&error, "open", &path))
+    regular_file_len(&path)
+        .and_then(|_| std::fs::read(&path))
+        .map_err(|error| failure(&error, "open", &path))
 }
 
 /// The file as UTF-8 text, invalid sequences as U+FFFD.
@@ -73,11 +76,33 @@ pub(crate) fn op_engine_fs_read(#[string] path: &str) -> Result<Vec<u8>, JsError
 #[string]
 pub(crate) fn op_engine_fs_read_text(#[string] path: &str) -> Result<String, JsErrorBox> {
     let path = absolute(path)?;
+    let limit = deno_core::v8::String::MAX_LENGTH;
+    let length = regular_file_len(&path).map_err(|error| failure(&error, "open", &path))?;
+    loader::check_size(&path, length, limit).map_err(JsErrorBox::from_err)?;
     let bytes = std::fs::read(&path).map_err(|error| failure(&error, "open", &path))?;
-    loader::check_size(&path, bytes.len(), deno_core::v8::String::MAX_LENGTH)
-        .map_err(JsErrorBox::from_err)?;
+    loader::check_size(&path, bytes.len(), limit).map_err(JsErrorBox::from_err)?;
     Ok(loader::lossy_utf8(bytes))
 }
+
+/// The length of a regular file, for any reader that opens a path user code chose.
+/// Opening a FIFO or a device can block where an interrupt cannot reach, so anything else
+/// is refused before it is opened: a directory as `IsADirectory`, the rest as
+/// [`NotRegularFile`]. A file swapped between this check and the open is not caught.
+pub(crate) fn regular_file_len(path: &Path) -> io::Result<usize> {
+    let metadata = std::fs::metadata(path)?;
+    if metadata.is_dir() {
+        Err(io::ErrorKind::IsADirectory.into())
+    } else if metadata.is_file() {
+        Ok(usize::try_from(metadata.len()).unwrap_or(usize::MAX))
+    } else {
+        Err(io::Error::other(NotRegularFile))
+    }
+}
+
+/// A FIFO, a socket or a device where the engine reads only regular files.
+#[derive(Debug, thiserror::Error)]
+#[error("not a regular file")]
+pub(crate) struct NotRegularFile;
 
 /// Whether anything exists at the path, following symlinks.
 #[op2(fast)]
@@ -158,7 +183,11 @@ fn absolute(path: &str) -> Result<PathBuf, JsErrorBox> {
 
 /// Node's errno code and text for an I/O failure, in Node's message format.
 fn failure(error: &io::Error, syscall: &str, path: &Path) -> JsErrorBox {
+    let not_regular = error
+        .get_ref()
+        .is_some_and(<dyn std::error::Error + Send + Sync>::is::<NotRegularFile>);
     let (code, text) = match error.kind() {
+        _ if not_regular => ("EINVAL", "compact-engine reads regular files only"),
         io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
         io::ErrorKind::PermissionDenied => ("EACCES", "permission denied"),
         io::ErrorKind::IsADirectory => ("EISDIR", "illegal operation on a directory"),
