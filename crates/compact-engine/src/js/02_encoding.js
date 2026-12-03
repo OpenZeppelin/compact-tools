@@ -106,9 +106,46 @@
     }
   }
 
+  // The second-byte range each lead byte allows, where it is narrower than 80-BF.
+  const secondByteRanges = {
+    0xe0: [0xa0, 0xbf],
+    0xed: [0x80, 0x9f],
+    0xf0: [0x90, 0xbf],
+    0xf4: [0x80, 0x8f],
+  };
+
+  /** Length of a valid but incomplete UTF-8 sequence ending `bytes`, else 0. */
+  const incompleteTail = (bytes) => {
+    for (let back = 1; back <= Math.min(3, bytes.length); back += 1) {
+      const lead = bytes[bytes.length - back];
+      if ((lead & 0xc0) === 0x80) {
+        continue;
+      }
+      let need = 0;
+      if (lead >= 0xc2 && lead <= 0xdf) {
+        need = 2;
+      } else if (lead >= 0xe0 && lead <= 0xef) {
+        need = 3;
+      } else if (lead >= 0xf0 && lead <= 0xf4) {
+        need = 4;
+      }
+      if (need <= back) {
+        return 0;
+      }
+      const [low, high] = secondByteRanges[lead] ?? [0x80, 0xbf];
+      const second = bytes[bytes.length - back + 1];
+      return back === 1 || (second >= low && second <= high) ? back : 0;
+    }
+    return 0;
+  };
+
   class TextDecoder {
     #fatal;
     #ignoreBOM;
+    // Bytes of a character split across `stream: true` calls, and whether no text has
+    // been returned since the stream began (a BOM is stripped only there).
+    #pending = new Uint8Array(0);
+    #atStart = true;
 
     constructor(label = 'utf-8', options = {}) {
       if (!utf8Labels.has(String(label).trim().toLowerCase())) {
@@ -134,17 +171,36 @@
       return this.#ignoreBOM;
     }
 
-    decode(input) {
-      if (input === undefined) {
-        return '';
+    /** With `stream: true`, a character split at the end waits for the next call. */
+    decode(input, options) {
+      const given =
+        input === undefined ? new Uint8Array(0) : bytesOf(input, 'input');
+      let bytes = given;
+      if (this.#pending.length > 0) {
+        bytes = new Uint8Array(this.#pending.length + given.length);
+        bytes.set(this.#pending);
+        bytes.set(given, this.#pending.length);
       }
-      const text = ops.op_engine_utf8_decode(
-        bytesOf(input, 'input'),
-        this.#fatal,
-      );
-      return !this.#ignoreBOM && text.charCodeAt(0) === 0xfeff
-        ? text.slice(1)
-        : text;
+      const stream = Boolean(options?.stream);
+      const held = stream ? incompleteTail(bytes) : 0;
+      let text;
+      try {
+        text = ops.op_engine_utf8_decode(
+          bytes.subarray(0, bytes.length - held),
+          this.#fatal,
+        );
+      } catch (error) {
+        this.#pending = new Uint8Array(0);
+        this.#atStart = true;
+        throw error;
+      }
+      this.#pending = bytes.slice(bytes.length - held);
+      const produced = text !== '';
+      if (this.#atStart && !this.#ignoreBOM && text.charCodeAt(0) === 0xfeff) {
+        text = text.slice(1);
+      }
+      this.#atStart = stream ? this.#atStart && !produced : true;
+      return text;
     }
   }
 
