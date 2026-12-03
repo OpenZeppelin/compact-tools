@@ -477,3 +477,29 @@ row('events.maxListeners', [
   new EventEmitter().setMaxListeners(3).getMaxListeners(),
   new EventEmitter().setMaxListeners(0).getMaxListeners(),
 ]);
+
+// What a sloppy-mode callback sees as its caller: null when the caller is strict.
+{
+  const callers = [];
+  const sloppy = new Function(
+    'push',
+    'label',
+    'return function probe() { push([label, probe.caller === null ? null : typeof probe.caller]); };',
+  );
+  const probe = (label) => sloppy((item) => callers.push(item), label);
+  const storage = new AsyncLocalStorage();
+  storage.run('s', probe('asyncLocalStorage.run'));
+  AsyncLocalStorage.bind(probe('asyncLocalStorage.bind'))();
+  AsyncLocalStorage.snapshot()(probe('asyncLocalStorage.snapshot'));
+  const emitter = new EventEmitter();
+  emitter.on('e', probe('events.emit'));
+  emitter.once('e', probe('events.once'));
+  emitter.emit('e');
+  await new Promise((resolve) => {
+    setTimeout(probe('setTimeout'), 0);
+    setImmediate(probe('setImmediate'));
+    process.nextTick(probe('nextTick'));
+    setTimeout(resolve, 5);
+  });
+  row('strict.callers', callers.sort());
+}

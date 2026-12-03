@@ -1,6 +1,9 @@
 // CommonJS: `require`, the module wrapper and the module cache. Resolution and the format
 // check run in Rust with the `require` conditions. A module is cached before its body
 // runs, so a `require` cycle sees the partial `module.exports`.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
   const cache = new Map();

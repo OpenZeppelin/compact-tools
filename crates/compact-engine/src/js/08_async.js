@@ -1,4 +1,7 @@
 // AsyncLocalStorage over deno_core's async context, structuredClone and performance.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
 

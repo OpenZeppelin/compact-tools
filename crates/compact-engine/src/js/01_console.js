@@ -1,5 +1,8 @@
 // `console`: log, info and debug write to stdout; warn, error and trace to stderr.
 // Values print through a small inspect, not Node's `util.inspect`.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((internal) => {
   const MAX_DEPTH = 2;
 

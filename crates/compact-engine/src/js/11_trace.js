@@ -1,5 +1,8 @@
 // With tracing on: count each builtin module use, each touch of an inert stand-in and
 // each read of a web global the engine does not define. Off, nothing here runs.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   if (!internal.config.trace) {
     return;

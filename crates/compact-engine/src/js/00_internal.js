@@ -1,5 +1,9 @@
 // Builds the engine's internal registry. The registry holds shim objects and helpers,
 // never deno_core itself: user code can read it, and only the closures here see `core`.
+// Every bootstrap file is strict, so a sloppy user callback reads `caller` as null.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core) => {
   const ops = core.ops;
   const config = ops.op_engine_config();
