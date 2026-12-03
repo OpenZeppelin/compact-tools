@@ -27,12 +27,43 @@
     };
   };
 
+  const queueImmediate = (onImmediate, args) => {
+    const immediate = {
+      _onImmediate: onImmediate,
+      _argv: args,
+      _idleNext: null,
+      _idlePrev: null,
+      _destroyed: false,
+    };
+    immediate[core.kRefed] = true;
+    core.immediateRefCount(true);
+    core.queueImmediate(immediate);
+    return immediate;
+  };
+
+  /**
+   * `callback` whose exception is rethrown from an immediate. Thrown inside deno_core's
+   * timer processing, it would end that processing before its bookkeeping, and no timer
+   * would fire again.
+   */
+  const reportingLater =
+    (callback) =>
+    (...args) => {
+      try {
+        return callback(...args);
+      } catch (error) {
+        queueImmediate(() => {
+          throw error;
+        }, undefined);
+      }
+    };
+
   const timer =
     (repeat) =>
     (callback, delay, ...args) => {
       checkCallback(callback);
       return core.createTimer(
-        inContext(callback),
+        reportingLater(inContext(callback)),
         delay,
         args.length > 0 ? args : undefined,
         repeat,
@@ -49,17 +80,7 @@
 
   const setImmediate = (callback, ...args) => {
     checkCallback(callback);
-    const immediate = {
-      _onImmediate: inContext(callback),
-      _argv: args.length > 0 ? args : undefined,
-      _idleNext: null,
-      _idlePrev: null,
-      _destroyed: false,
-    };
-    immediate[core.kRefed] = true;
-    core.immediateRefCount(true);
-    core.queueImmediate(immediate);
-    return immediate;
+    return queueImmediate(inContext(callback), args.length > 0 ? args : undefined);
   };
 
   const clearImmediate = (immediate) => {

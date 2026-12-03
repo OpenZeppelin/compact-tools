@@ -1,7 +1,8 @@
 //! [`Runtime`]: a synchronous facade over one `JsRuntime` and its tokio runtime.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::path::Path;
@@ -19,7 +20,7 @@ use deno_core::{
 };
 
 use crate::builder::Console;
-use crate::error::{self, CodedError, EngineError, ScriptError, ScriptErrorKind};
+use crate::error::{self, CodedError, EngineError, ScriptError, ScriptErrorKind, strip_uncaught};
 use crate::host::{self, ConsoleTarget, HostConfig, HostState};
 use crate::loader::{Loader, MAIN_CODE_SCHEME};
 
@@ -29,6 +30,27 @@ use crate::loader::{Loader, MAIN_CODE_SCHEME};
 /// Not `Send`: it lives and dies on the thread that built it.
 ///
 /// Exhausting the JS heap is a V8 fatal error: it ends the process, every runtime with it.
+///
+/// # After a script error
+///
+/// Most script errors leave the runtime usable: a throw or a rejection in a
+/// [`call`](Self::call), and an exception in a timer, an immediate or a `nextTick`
+/// callback. The next call that drives the event loop resumes the work still queued.
+/// Promise jobs queued behind a throwing microtask are dropped. A timer callback's
+/// exception surfaces after the other timers due in the same turn have run, and an
+/// interval whose callback threw keeps firing.
+///
+/// Two failures leave the runtime failed, because `deno_core` can no longer drive its
+/// event loop:
+/// - an error that surfaces before a main or side module finishes evaluating, such as an
+///   exception in a microtask that module queued;
+/// - a top-level await that never settles, in any module, dynamic imports included.
+///
+/// The call that meets the failure returns the first error `deno_core` reports: an
+/// immediate or a `nextTick` that throws in the same turn replaces a microtask's error.
+/// Every later call that runs JS returns [`EngineError::Failed`] at once, runs no JS and
+/// prints nothing. A runtime that was also terminated returns
+/// [`EngineError::Terminated`].
 pub struct Runtime {
     /// `None` only inside `drop`.
     js: Option<JsRuntime>,
@@ -37,6 +59,11 @@ pub struct Runtime {
     interrupt: InterruptHandle,
     console: Rc<RefCell<ConsoleTarget>>,
     loader: Rc<Loader>,
+    /// Set when `deno_core` can no longer drive the event loop.
+    failed: bool,
+    /// Modules whose evaluation threw. `deno_core` reports a later load of one with the
+    /// same exception, which is still an uncaught error, not a load failure.
+    threw: HashSet<Url>,
 }
 
 impl Runtime {
@@ -83,6 +110,8 @@ impl Runtime {
             interrupt,
             console,
             loader,
+            failed: false,
+            threw: HashSet::new(),
         };
         for (name, source) in host::BOOTSTRAP {
             runtime.execute_script(name, *source)?;
@@ -98,8 +127,10 @@ impl Runtime {
     /// `Script` with kind `Load` if the module or an import of it cannot be resolved, read,
     /// parsed or linked; kind `Uncaught` if evaluation throws, a top-level await never
     /// settles, or a callback throws or a rejection goes unhandled before the loop is idle;
-    /// `Terminated` after an interrupt.
+    /// `Terminated` after an interrupt; `Failed` once the runtime has failed (see
+    /// [`Runtime`]).
     pub fn run_main_module(&mut self, path: &Path) -> Result<ModuleHandle, EngineError> {
+        self.usable()?;
         let path = self.loader.project_root().join(path);
         let url = std::fs::canonicalize(&path)
             .ok()
@@ -135,6 +166,7 @@ impl Runtime {
         specifier: &str,
         source: impl Into<Cow<'static, str>>,
     ) -> Result<ModuleHandle, EngineError> {
+        self.usable()?;
         let prefix = format!("{MAIN_CODE_SCHEME}:");
         let specifier = if specifier.starts_with(&prefix) {
             specifier.to_owned()
@@ -159,6 +191,7 @@ impl Runtime {
     /// # Errors
     /// As [`run_main_module`](Self::run_main_module).
     pub fn import(&mut self, specifier: &str) -> Result<ModuleHandle, EngineError> {
+        self.usable()?;
         let url = self
             .loader
             .resolve_from_root(specifier)
@@ -174,7 +207,8 @@ impl Runtime {
     /// `NoSuchExport` or `NotCallable` for a bad export; `Convert` for an argument V8
     /// refuses; `Script` with kind `Uncaught` if the call throws or rejects, or another
     /// rejection goes unhandled meanwhile; `Unsettled` if the loop goes idle with the
-    /// promise pending; `Terminated` after an interrupt.
+    /// promise pending; `Terminated` after an interrupt; `Failed` as for
+    /// [`run_main_module`](Self::run_main_module).
     pub fn call(
         &mut self,
         module: &ModuleHandle,
@@ -191,7 +225,7 @@ impl Runtime {
         })?;
         result
             .map(JsValue)
-            .map_err(|core| self.core_error(ScriptErrorKind::Uncaught, core))
+            .map_err(|core| self.loop_error(ScriptErrorKind::Uncaught, core))
     }
 
     fn load_and_evaluate(&mut self, entry: Entry) -> Result<ModuleHandle, EngineError> {
@@ -205,10 +239,22 @@ impl Runtime {
                 }
             })
         })?;
-        let id = loaded.map_err(|core| self.core_error(ScriptErrorKind::Load, core))?;
+        let kind = if self.threw.contains(&url) {
+            ScriptErrorKind::Uncaught
+        } else {
+            ScriptErrorKind::Load
+        };
+        let id = loaded.map_err(|core| self.loop_error(kind, core))?;
+        let settled = Rc::new(Cell::new(false));
+        let evaluation_settled = Rc::clone(&settled);
         let evaluated = self.block_on(|js| {
             Box::pin(async move {
-                let evaluation = Box::pin(js.mod_evaluate(id));
+                let evaluation = js.mod_evaluate(id);
+                let evaluation = Box::pin(async move {
+                    let result = evaluation.await;
+                    evaluation_settled.set(true);
+                    result
+                });
                 // Never `with_event_loop_future`: it drops the loop's result, so a top-level
                 // await that never settles would hang.
                 js.with_event_loop_promise(evaluation, PollEventLoopOptions::default())
@@ -216,7 +262,15 @@ impl Runtime {
                 js.run_event_loop(PollEventLoopOptions::default()).await
             })
         })?;
-        evaluated.map_err(|core| self.core_error(ScriptErrorKind::Uncaught, core))?;
+        if let Err(core) = evaluated {
+            // An error before the evaluation settled means its settling job was dropped
+            // or never comes: `deno_core` then retries a pending evaluation forever.
+            if !settled.get() {
+                self.failed = true;
+            }
+            self.threw.insert(url);
+            return Err(self.loop_error(ScriptErrorKind::Uncaught, core));
+        }
         Ok(ModuleHandle {
             id,
             url,
@@ -229,7 +283,8 @@ impl Runtime {
     /// relative.
     ///
     /// # Errors
-    /// `Script` with kind `Uncaught` if it throws, `Terminated` after an interrupt.
+    /// `Script` with kind `Uncaught` if it throws, `Terminated` after an interrupt, `Failed`
+    /// once the runtime has failed.
     pub fn execute_script(
         &mut self,
         name: &str,
@@ -242,16 +297,19 @@ impl Runtime {
             .map_err(|js_error| self.script_error(&js_error))
     }
 
-    /// Drives the event loop until no timer, op or dynamic import is pending.
+    /// Drives the event loop until no timer, op or dynamic import is pending. After an
+    /// uncaught error, the next call resumes the work still queued (see [`Runtime`]).
     ///
     /// # Errors
-    /// `Script` with kind `Uncaught` for an exception in a callback or an unhandled
-    /// rejection; `Terminated` after an interrupt.
+    /// `Script` with kind `Uncaught` for an exception in a callback, an unhandled rejection
+    /// or a top-level await that never settles; `Terminated` after an interrupt; `Failed`
+    /// once the runtime has failed (see [`Runtime`]); `Core` for a `deno_core` failure with
+    /// no JS error behind it.
     pub fn run_event_loop(&mut self) -> Result<(), EngineError> {
         let result = self.block_on(|js| {
             Box::pin(async move { js.run_event_loop(PollEventLoopOptions::default()).await })
         })?;
-        result.map_err(|core| self.core_error(ScriptErrorKind::Uncaught, core))
+        result.map_err(|core| self.loop_error(ScriptErrorKind::Uncaught, core))
     }
 
     /// The value as JSON, through `JSON.stringify`: `undefined` gives `null`.
@@ -415,12 +473,22 @@ impl Runtime {
         self.interrupt.shared.is_terminated()
     }
 
-    /// Runs `f` inside the tokio context, unless the runtime was terminated. A terminate
-    /// that lands inside `f` wins over whatever `f` returned: the JS it ran was cut short.
-    fn enter<R>(&mut self, f: impl FnOnce(&mut JsRuntime) -> R) -> Result<R, EngineError> {
+    /// `Terminated` or `Failed` when the runtime may run no more JS.
+    fn usable(&self) -> Result<(), EngineError> {
         if self.terminated() {
-            return Err(EngineError::Terminated);
+            Err(EngineError::Terminated)
+        } else if self.failed {
+            Err(EngineError::Failed)
+        } else {
+            Ok(())
         }
+    }
+
+    /// Runs `f` inside the tokio context, unless the runtime was terminated or failed. A
+    /// terminate that lands inside `f` wins over whatever `f` returned: the JS it ran was
+    /// cut short.
+    fn enter<R>(&mut self, f: impl FnOnce(&mut JsRuntime) -> R) -> Result<R, EngineError> {
+        self.usable()?;
         let js = self.js.as_mut().expect("the JsRuntime lives until drop");
         let result = {
             let _context = self.tokio.enter();
@@ -432,7 +500,8 @@ impl Runtime {
         Ok(result)
     }
 
-    /// Drives the future `f` builds to completion, unless the runtime was terminated.
+    /// Drives the future `f` builds to completion, unless the runtime was terminated or
+    /// failed.
     ///
     /// The flag is checked around every poll, and `terminate` wakes the poll: V8 resumes
     /// JS once a terminated callback unwinds, so the loop must not be driven again.
@@ -440,9 +509,7 @@ impl Runtime {
         &mut self,
         f: impl for<'js> FnOnce(&'js mut JsRuntime) -> Pin<Box<dyn Future<Output = R> + 'js>>,
     ) -> Result<R, EngineError> {
-        if self.terminated() {
-            return Err(EngineError::Terminated);
-        }
+        self.usable()?;
         let shared = Arc::clone(&self.interrupt.shared);
         let js = self.js.as_mut().expect("the JsRuntime lives until drop");
         let mut future = f(js);
@@ -480,12 +547,29 @@ impl Runtime {
         ScriptError::from_js(ScriptErrorKind::Uncaught, js_error).into()
     }
 
-    fn core_error(&self, kind: ScriptErrorKind, core: CoreError) -> EngineError {
+    /// Maps an error from a call that drove the event loop, and marks the runtime failed
+    /// when `deno_core` will report the same stall on every later drive.
+    fn loop_error(&mut self, kind: ScriptErrorKind, core: CoreError) -> EngineError {
         if self.terminated() {
             return EngineError::Terminated;
         }
+        match &*core.0 {
+            CoreErrorKind::ModuleEvaluationDeadlock => {
+                self.failed = true;
+                return EngineError::Failed;
+            }
+            CoreErrorKind::Js(js) if is_stalled_top_level_await(js) => self.failed = true,
+            _ => {}
+        }
         error::from_core(kind, core)
     }
+}
+
+/// V8's text for a module whose top-level await can never settle. `deno_core` reports it
+/// again on every later drive of the loop.
+fn is_stalled_top_level_await(error: &JsError) -> bool {
+    error.name.is_none()
+        && strip_uncaught(&error.exception_message) == "Top-level await promise never resolved"
 }
 
 impl Drop for Runtime {
