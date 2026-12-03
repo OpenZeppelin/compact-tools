@@ -83,6 +83,8 @@ fn analyze(path: &Path, source: &str) -> Option<(Vec<String>, BTreeSet<String>)>
     if nesting::exceeds(source, nesting::LIMIT) {
         return None;
     }
+    // A debug build of `deno_ast` panics on a leading BOM; Node skips it.
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let parsed = deno_ast::parse_program(deno_ast::ParseParams {
         specifier: Url::from_file_path(path).ok()?,
         text: source.into(),

@@ -11,12 +11,18 @@
     return slash <= 0 ? '/' : path.slice(0, slash);
   };
 
+  /** The source at `path` without a leading BOM, which Node skips. */
+  const readSource = (path) => {
+    const source = ops.op_engine_read_source(path);
+    return source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
+  };
+
   const loadJson = (path) => {
     const cached = cache.get(path);
     if (cached) {
       return cached.exports;
     }
-    const source = ops.op_engine_read_source(path);
+    const source = readSource(path);
     let exports;
     try {
       exports = JSON.parse(source);
@@ -46,7 +52,7 @@
     if (cached) {
       return cached.exports;
     }
-    let source = ops.op_engine_read_source(path);
+    let source = readSource(path);
     if (source.startsWith('#!')) {
       // A comment of the same length keeps every position.
       source = `//${source.slice(2)}`;
