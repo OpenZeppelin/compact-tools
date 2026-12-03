@@ -1,4 +1,7 @@
 // TextEncoder and TextDecoder (UTF-8 only), atob, btoa and DOMException.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
 

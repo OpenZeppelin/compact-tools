@@ -1,6 +1,9 @@
 // process: what the builder configured, the build target, a fixed Node version, and
 // stream writes through the console. Listeners are accepted and never fire; exiting and
 // signalling belong to the embedder.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
   const { config } = internal;

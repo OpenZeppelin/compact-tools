@@ -1,5 +1,8 @@
 // URL: WHATWG parsing in Rust, read-only components here. No setters and no
 // `searchParams`.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
 

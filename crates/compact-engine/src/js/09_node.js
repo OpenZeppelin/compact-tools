@@ -1,6 +1,9 @@
 // The node:* shims and the module objects the builtin facades and `require` return. A
 // shim has only the members the host table lists; every other Node export name of the
 // module is an inert stand-in that throws when called.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
   const { codedError, config, describe } = internal;

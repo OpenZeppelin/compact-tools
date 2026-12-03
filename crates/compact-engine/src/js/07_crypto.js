@@ -1,6 +1,9 @@
 // The `crypto` global: getRandomValues and randomUUID from OS entropy. `subtle` is
 // absent. The engine's own callers use the captured `fillRandom`, so a script that
 // wraps `crypto.getRandomValues` sees only the calls Node would make through it.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
   const { DOMException } = internal;

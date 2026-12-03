@@ -1,5 +1,8 @@
 // Timers and immediates on deno_core's own queues. Each callback runs in the async
 // context it was scheduled from, so AsyncLocalStorage stores survive them.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const { codedError, describe } = internal;
 

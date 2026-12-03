@@ -1,5 +1,8 @@
 // Buffer: the Node subset compact-runtime, simulators and specs use. A Buffer is a
 // Uint8Array; `subarray` and `slice` share its memory.
+// biome-ignore lint/suspicious/noRedundantUseStrict: the engine runs this file as a classic script
+'use strict';
+
 ((core, internal) => {
   const ops = core.ops;
   const { codedError, describe } = internal;
