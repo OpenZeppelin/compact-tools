@@ -57,7 +57,8 @@ fn init_v8() {
 /// Runs `f` on a new JS thread descended from the V8 platform thread. `f` receives the
 /// thread's only [`RuntimeBuilder`], so the thread can hold at most one runtime.
 ///
-/// Do not block a JS thread on another JS thread's result from inside an op.
+/// Do not block a JS thread on another JS thread's result from inside an op. Drive the
+/// runtime from synchronous code in `f`, never inside another tokio runtime's `block_on`.
 ///
 /// # Errors
 /// `PlatformStopped` if the platform thread is gone, `Spawn` if the OS refuses a thread.

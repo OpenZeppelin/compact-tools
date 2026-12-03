@@ -553,7 +553,7 @@ mod tests {
                 .project_root(env!("CARGO_MANIFEST_DIR"))
                 .build()
                 .unwrap();
-            let mut names = runtime.js_runtime().op_names();
+            let mut names = runtime.with_js_runtime(|js| js.op_names()).unwrap();
             names.sort_unstable();
             names
         })

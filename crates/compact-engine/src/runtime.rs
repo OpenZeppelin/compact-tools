@@ -27,7 +27,9 @@ use crate::loader::{Loader, MAIN_CODE_SCHEME};
 /// One V8 runtime on its JS thread. Every method runs to completion: it drives the event
 /// loop itself where it needs to.
 ///
-/// Not `Send`: it lives and dies on the thread that built it.
+/// Not `Send`: it lives and dies on the thread that built it. Drive it from synchronous
+/// code: a call that drives the event loop while another tokio runtime's context is entered
+/// returns [`EngineError::NestedRuntime`].
 ///
 /// Exhausting the JS heap is a V8 fatal error: it ends the process, every runtime with it.
 ///
@@ -54,8 +56,9 @@ use crate::loader::{Loader, MAIN_CODE_SCHEME};
 pub struct Runtime {
     /// `None` only inside `drop`.
     js: Option<JsRuntime>,
-    /// Declared after `js`: `deno_core` needs this context while the `JsRuntime` drops.
-    tokio: tokio::runtime::Runtime,
+    /// `deno_core` needs this context while the `JsRuntime` drops. `None` only inside
+    /// `drop`.
+    tokio: Option<tokio::runtime::Runtime>,
     interrupt: InterruptHandle,
     console: Rc<RefCell<ConsoleTarget>>,
     loader: Rc<Loader>,
@@ -106,7 +109,7 @@ impl Runtime {
         };
         let mut runtime = Self {
             js: Some(js),
-            tokio,
+            tokio: Some(tokio),
             interrupt,
             console,
             loader,
@@ -455,18 +458,26 @@ impl Runtime {
         self.interrupt.clone()
     }
 
-    /// The underlying `JsRuntime`. Never create a second `JsRuntime` on this thread and
-    /// never set V8 flags: both break every runtime in the process.
-    pub fn js_runtime(&mut self) -> &mut JsRuntime {
-        self.js_mut()
+    /// Runs `f` on the underlying `JsRuntime`, inside this runtime's tokio context, so JS
+    /// it runs may create timers. A terminate that lands inside `f` makes the call return
+    /// `Terminated`.
+    ///
+    /// The engine's guarantees end at this call. Never create a second `JsRuntime` on this
+    /// thread and never set V8 flags: both break every runtime in the process. Driving the
+    /// event loop from `f` is not interrupted by [`InterruptHandle::terminate`] and does
+    /// not fail the runtime on a stall (see [`Runtime`]).
+    ///
+    /// # Errors
+    /// `Terminated` after an interrupt, `Failed` once the runtime has failed.
+    pub fn with_js_runtime<R>(
+        &mut self,
+        f: impl FnOnce(&mut JsRuntime) -> R,
+    ) -> Result<R, EngineError> {
+        self.enter(f)
     }
 
     fn js_ref(&self) -> &JsRuntime {
         self.js.as_ref().expect("the JsRuntime lives until drop")
-    }
-
-    fn js_mut(&mut self) -> &mut JsRuntime {
-        self.js.as_mut().expect("the JsRuntime lives until drop")
     }
 
     fn terminated(&self) -> bool {
@@ -491,7 +502,7 @@ impl Runtime {
         self.usable()?;
         let js = self.js.as_mut().expect("the JsRuntime lives until drop");
         let result = {
-            let _context = self.tokio.enter();
+            let _context = tokio_runtime(self.tokio.as_ref()).enter();
             f(js)
         };
         if self.terminated() {
@@ -510,10 +521,15 @@ impl Runtime {
         f: impl for<'js> FnOnce(&'js mut JsRuntime) -> Pin<Box<dyn Future<Output = R> + 'js>>,
     ) -> Result<R, EngineError> {
         self.usable()?;
+        // Inside another runtime's `block_on` or task, tokio panics; tokio cannot tell
+        // that apart from a bare `enter` guard, so both are refused.
+        if tokio::runtime::Handle::try_current().is_ok() {
+            return Err(EngineError::NestedRuntime);
+        }
         let shared = Arc::clone(&self.interrupt.shared);
         let js = self.js.as_mut().expect("the JsRuntime lives until drop");
         let mut future = f(js);
-        self.tokio.block_on(std::future::poll_fn(|context| {
+        tokio_runtime(self.tokio.as_ref()).block_on(std::future::poll_fn(|context| {
             shared.register(context.waker());
             if shared.is_terminated() {
                 return Poll::Ready(Err(EngineError::Terminated));
@@ -572,11 +588,22 @@ fn is_stalled_top_level_await(error: &JsError) -> bool {
         && strip_uncaught(&error.exception_message) == "Top-level await promise never resolved"
 }
 
+fn tokio_runtime(tokio: Option<&tokio::runtime::Runtime>) -> &tokio::runtime::Runtime {
+    tokio.expect("the tokio runtime lives until drop")
+}
+
 impl Drop for Runtime {
     fn drop(&mut self) {
         JS_THREAD_ISOLATE.with_borrow_mut(|slot| *slot = None);
-        let _context = self.tokio.enter();
-        drop(self.js.take());
+        let Some(tokio) = self.tokio.take() else {
+            return;
+        };
+        {
+            let _context = tokio.enter();
+            drop(self.js.take());
+        }
+        // A plain drop blocks, and panics inside another runtime's async context.
+        tokio.shutdown_background();
     }
 }
 
