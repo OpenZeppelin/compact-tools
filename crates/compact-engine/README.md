@@ -86,20 +86,43 @@ fn main() -> Result<(), EngineError> {
 | Read a value back | `value_json`, `value_string`, `value_bytes`, `deserialize::<T>` |
 | Read console output | `Console::Capture`, then `take_output()` |
 | Stop a runaway script | `interrupt_handle()` on the JS thread, `terminate()` from any thread |
-| See what JS touched | `RuntimeBuilder::trace(true)`, then `trace()` |
+| See what JS touched | `RuntimeBuilder::trace(true)`, then `trace()`; advisory, see below |
+| Reach `deno_core` directly | `with_js_runtime(\|js\| ...)`; the engine's guarantees end there, see its doc |
 | Handle an error | match `EngineError`; `Script(ScriptError)` carries `kind`, `name`, `message`, `code`, `stack`, `frames`, `cause` |
 
-`ScriptError.kind` is `Load` when resolving, reading, transforming, parsing, linking or
-compiling a module failed, and `Uncaught` for anything JS threw or rejected after that.
-`code` holds an engine or resolver code such as `ERR_MODULE_NOT_FOUND`; a `code` that
-user code assigned is not carried. An `AggregateError` keeps only its outer error.
+Errors:
+
+- `ScriptError.kind` is `Load` when resolving, reading, transforming, parsing, linking or
+  compiling a module failed, and `Uncaught` for anything JS threw or rejected after that.
+- `code` holds an engine or resolver code such as `ERR_MODULE_NOT_FOUND`. A `code` set by
+  plain assignment is not carried; one listed under the shared
+  `Symbol.for('errorAdditionalPropertyKeys')` key is. So a `code` does not prove the
+  engine raised the error.
+- An `AggregateError` keeps only its outer error.
+- `Failed`: an earlier script error left the runtime unable to run; see
+  [limits](#limits-and-failures).
+- `NestedRuntime`: a call that drives the event loop ran inside another tokio runtime's
+  context; see [threads](#threads).
+
+Values across the boundary:
+
+- `Arg::Json` objects and arrays arrive as ordinary JS objects and arrays. An integer
+  within 2^53 - 1 either way, and any float, arrives as a `Number`; a larger integer
+  arrives as an exact `BigInt`.
+- `deserialize::<T>` reads through the value's JSON form and checks it against `T`: an
+  integer out of range, a fraction for an integer type or a number for a `bool` is
+  `Convert`, never cast. So are `NaN`, `Infinity`, a `BigInt` beyond `i64`/`u64`, a
+  symbol, a function, bytes (read them with `value_bytes`) and nesting deeper than 128. A
+  `BigInt` within `i64`/`u64` reads as an integer.
+- The trace is advisory: the recorder is reachable from JS, so a script can add entries
+  and reach a shim without one.
 
 Builder settings:
 
 | Setting | Default | Rule |
 |---|---|---|
 | `project_root` | none: `build` fails | Absolute directory. Relative main paths and bare imports from built-in modules resolve from it |
-| `cwd` | the project root | Absolute. `process.cwd()` and the base of relative `node:fs` paths |
+| `cwd` | the project root | Absolute, an existing directory. `process.cwd()` and the base of relative `node:fs` paths |
 | `env` | empty | The whole of `process.env`; the host environment is never read |
 | `argv` | empty | `process.argv` is `node`, the main module, then these |
 | `conditions` | none | Added to Node's `node`, `import` or `require`, `module-sync` and `default` |
@@ -148,8 +171,14 @@ Extensions and ops:
 - A `JsValue` dropped after its runtime is harmless.
 - A panic in the `spawn` closure reaches `JsThread::join` as `EngineError::Panicked`;
   the next `spawn` works.
+- A thread name with a NUL byte is refused with `EngineError::Spawn`; the next `spawn`
+  works.
 - JS threads have a 64 MiB stack: swc's recursion needs it.
 - Each runtime has its own resolver, `package.json` cache, conditions and host state.
+- Drive a runtime from synchronous code on its JS thread. `run_main_*`, `import`, `call`
+  and `run_event_loop` return `NestedRuntime` while another tokio runtime's context is
+  entered (inside its `block_on`, or under an `enter` guard). `execute_script` still
+  works there, and dropping a runtime there does not panic.
 - Inside an op, never wait on another JS thread's result.
 
 ## Modules
@@ -164,8 +193,12 @@ Resolution follows Node:
 - Without `exports`: `main`, then `index`, with Node's extension probes.
 - `#` imports through the nearest `package.json`.
 - Every resolved file is canonicalised: a symlinked package is one module instance. A
-  symlink loop is `ERR_MODULE_NOT_FOUND`. An unparsable `package.json` is
+  symlink loop is not found. An unparsable `package.json` is
   `ERR_INVALID_PACKAGE_CONFIG`.
+- Not found is `ERR_MODULE_NOT_FOUND` for `import` and `MODULE_NOT_FOUND` for `require`,
+  as in Node.
+- A file to load must be a regular file: a FIFO or a device is refused with
+  `ERR_MODULE_NOT_FOUND` ("not a regular file"), before it is opened.
 - A relative ESM specifier names an exact file. The one fallback: `x.js` loads `x.ts`
   when `x.js` does not exist (`.mjs` to `.mts`), for relative, absolute and `#` targets.
 - `file:`, `node:`, `engine:` (built-in modules) and `engine-main:` (main code) are the
@@ -189,8 +222,9 @@ TypeScript:
   position and no source map is needed.
 - Fallback for enums, runtime namespaces and parameter properties: swc's transform. Its
   source map is kept, and frames in that file map back to the `.ts` file.
-- Class fields keep define semantics in both passes (`x!: T` is an own property), as
-  under vitest.
+- Class fields keep define semantics in both passes (`x!: T` is an own property). That
+  is vitest's behaviour when the project's tsconfig `target` is ES2022 or later; the
+  engine reads no tsconfig.
 - No import elision: a type imported without `type` fails at link with V8's error.
 - Decorators, and any other syntax swc cannot parse, are a load error with code
   `ERR_INVALID_TYPESCRIPT_SYNTAX` and the `file:line:col` of each diagnostic.
@@ -228,35 +262,40 @@ Globals:
 | Global | State | Members |
 |---|---|---|
 | ECMAScript built-ins, `WebAssembly`, `queueMicrotask` | V8 | `Temporal` is removed |
-| `structuredClone` | real | |
-| `console` | subset | `log`, `info`, `debug` to stdout; `warn`, `error`, `trace` to stderr |
-| `process` | subset | `env`, `argv`, `platform`, `arch`, `version` (`v24.15.0`), `versions.node`, `release.name`, `cwd()`, `nextTick`, `hrtime`, `hrtime.bigint`, `memoryUsage` (zeros), `emitWarning`, `stdout.write`, `stderr.write` (`isTTY` false). `on`, `once`, `off` accept listeners that never run; `emit` returns false. `exit`, `abort`, `kill`, `chdir` inert; `exitCode` reads `undefined`, a write throws |
-| `Buffer` | subset | `from`, `alloc`, `allocUnsafe`, `concat`, `isBuffer`, `byteLength`, `compare`; `toString`, `equals`, `compare`, `copy`, `slice`, `write`, `fill`, `toJSON`, unsigned 8, 16, 32 and 64-bit reads and writes. Encodings `utf8`, `hex`, `base64`, `base64url`, `latin1`/`binary`, `ascii` |
-| `TextEncoder`, `TextDecoder` | subset | UTF-8 only; `fatal` and `ignoreBOM` |
-| `atob`, `btoa`, `DOMException` | real | |
+| `structuredClone` | real | V8's serializer. `transfer` takes `ArrayBuffer`s: they are copied into the clone, then detached. Failures are `DOMException` `DataCloneError` |
+| `console` | subset | `log`, `info`, `debug` to stdout; `warn`, `error`, `trace` to stderr. Format `%s %d %i %f %j %o %O %c %%` |
+| `process` | subset | `env` (values stored as strings), `argv`, `platform`, `arch`, `version` (`v24.15.0`), `versions.node`, `release.name`, `cwd()`, `nextTick`, `hrtime`, `hrtime.bigint`, `memoryUsage` (zeros), `emitWarning`, `stdout.write`, `stderr.write` (`isTTY` false). `on`, `once`, `off` accept listeners that never run; `emit` returns false. `exit`, `abort`, `kill`, `chdir` inert; `exitCode` reads `undefined`, a write throws |
+| `Buffer` | subset | `from`, `alloc`, `allocUnsafe`, `concat`, `isBuffer`, `byteLength`, `compare`, `new Buffer(...)`; `toString`, `toLocaleString`, `equals`, `compare`, `copy`, `slice`, `write`, `fill`, `indexOf`, `lastIndexOf`, `includes`, `toJSON`, unsigned 8, 16, 32 and 64-bit reads and writes. Node's argument checks and codes. Encodings `utf8`, `hex`, `base64`, `base64url`, `latin1`/`binary`, `ascii` |
+| `TextEncoder`, `TextDecoder` | subset | UTF-8 only; `fatal`, `ignoreBOM` and `decode(chunk, { stream: true })` |
+| `atob`, `btoa` | real | |
+| `DOMException` | real | Legacy `code` and the 25 `*_ERR` constants |
 | `URL` | subset | constructor, `canParse`, read-only `href`, `protocol`, `username`, `password`, `host`, `hostname`, `port`, `pathname`, `search`, `hash`, `origin`, `toString`, `toJSON`. No setters, no `searchParams` |
 | `crypto` | subset | `getRandomValues` (65,536 bytes at most), `randomUUID`. No `subtle` |
-| `setTimeout`, `setInterval`, `setImmediate`, their `clear*` | subset | Handles have no `ref`, `unref` or `hasRef` |
+| `setTimeout`, `setInterval`, `setImmediate`, their `clear*` | subset | A timer handle is a `Timeout` with `ref`, `unref`, `hasRef`, `refresh`, `close`; an immediate is an `Immediate` with `ref`, `unref`, `hasRef`. An unref'd one does not keep the event loop running. A callback's `this` is its handle |
 | `performance` | subset | `now`, `timeOrigin` |
 | `global` | real | Same object as `globalThis` |
 | `fetch`, `navigator`, `URLSearchParams`, `EventTarget`, `Event`, `AbortController`, `Blob`, streams, `WebSocket` and the other web classes Node has | absent | `undefined`. With tracing on, 24 of them become counting getters that return `undefined`, so `name in globalThis` is true |
 
 `node:*` modules. A shim exports Node's full list of names; each name it does not
-implement is an inert stand-in.
+implement is an inert stand-in. Where Node gives two names one object, so does the
+engine.
 
 | Module | State | Implemented |
 |---|---|---|
-| `fs` | subset | `readFileSync`, `existsSync`, `readdirSync` (`withFileTypes`), `statSync`, `lstatSync`, `realpathSync`. Every other export, writes and `fs.promises` included, is inert |
-| `path` | subset | POSIX: `sep`, `delimiter`, `normalize`, `join`, `resolve`, `dirname`, `basename`, `extname`, `isAbsolute`, `relative`, `parse`, `format`, `posix`. `win32` inert |
+| `fs` | subset | `readFileSync`, `existsSync`, `readdirSync` (`withFileTypes`, `recursive`; a `Dirent` has `parentPath`), `statSync`, `lstatSync` (`size`, `mtimeMs`, `mtime`, the `is*` checks, `throwIfNoEntry`), `realpathSync`. `bigint: true` and `encoding: 'buffer'` throw `ERR_ENGINE_UNAVAILABLE`. Every other export, writes and `fs.promises` included, is inert |
+| `path`, `path/posix` | subset | One object. POSIX: `sep`, `delimiter`, `normalize`, `join`, `resolve`, `dirname`, `basename`, `extname`, `isAbsolute`, `relative`, `parse`, `format`, `posix`. `win32` inert |
 | `url` | subset | `URL`, `fileURLToPath`, `pathToFileURL` |
 | `crypto` | subset | `getRandomValues`, `randomBytes`, `randomUUID`, `webcrypto` |
 | `os` | subset | `EOL`, `platform`, `tmpdir` (builder `TMPDIR`, else `/tmp`), `homedir` (builder `HOME`, else `''`) |
-| `util` | subset | `inspect` (the console's), `inherits`, `promisify`, `deprecate` (no warning), `debuglog` (no-op), `format`, `TextEncoder`, `TextDecoder`, `types.isUint8Array` |
+| `util`, `sys` | subset | One object. `inspect` (the console's), `inherits`, `promisify`, `deprecate` (no warning), `debuglog` (no-op), `format`, `TextEncoder`, `TextDecoder`, `types` |
+| `util/types` | subset | `util.types`: `isUint8Array` |
 | `events` | subset | The module is `EventEmitter`. Listed in the comment above its section in `src/js/09_node.js`. `once`, `on`, `getEventListeners`, `addAbortListener`, `EventEmitterAsyncResource` inert |
 | `buffer` | subset | `Buffer`, `constants.MAX_LENGTH` |
-| `async_hooks` | subset | `AsyncLocalStorage`: `run`, `exit`, `getStore`, `enterWith`, `disable`, `bind`, `snapshot` |
+| `async_hooks` | subset | `AsyncLocalStorage` (options `defaultValue`, `name`): `run`, `exit`, `getStore`, `enterWith`, `disable`, `bind`, `snapshot` |
 | `tty` | subset | `isatty` (always false) |
-| every other builtin | inert | `process`, `timers`, `path/posix`, `util/types`, `assert`, `stream`, `fs/promises`, `module`, `worker_threads`, `http` and the rest of Node 24's list |
+| `timers` | subset | The global `setTimeout`, `setInterval`, `setImmediate` and their `clear*`. `promises` inert |
+| `process`, `console` | subset | The globals themselves. A name the global lacks is inert as a named import and absent on the default export |
+| every other builtin | inert | `timers/promises`, `assert`, `stream`, `string_decoder`, `fs/promises`, `module`, `worker_threads`, `http` and the rest of Node 24's list: 56 of its 72 names |
 
 Inert means: importable and readable, `typeof` works, nested reads work. A call or `new`
 throws `compact-engine: <name> is not available` with code `ERR_ENGINE_UNAVAILABLE`. An
@@ -264,17 +303,28 @@ inert module's default is a plain object, so `class X extends require('stream')`
 throws; an inert named export is a function, so `extends` on it works. An unknown
 `node:x` is `ERR_UNKNOWN_BUILTIN_MODULE`.
 
-No property path from `globalThis` reaches `Deno.core` or an op. The engine's own code
-writes no file, opens no socket and spawns no process; the `clippy.toml` bans enforce
-this, not a runtime check.
+No property path reaches `Deno.core` or an op from `globalThis`, a builtin module,
+`import.meta`, a timer or immediate handle, a shim instance, a CommonJS `require` or an
+error the engine throws. The bootstrap scripts are strict, so a sloppy callback's
+`caller` is `null`, as in Node.
+
+The engine's own code writes no file, opens no socket and spawns no process. No runtime
+check enforces this: the `clippy.toml` bans cover the std, tokio and `deno_core` calls
+they list.
 
 ## Differences from Node
 
 Each holds in the code today; a spec relying on the Node side will fail.
 
-- `node:process`, `node:timers`, `node:path/posix` and the other unshimmed builtins are
-  inert, although `process`, `setTimeout` and `path.posix` work.
-- Timer and immediate handles have no `ref`, `unref` or `hasRef`.
+Host:
+
+- `node:process` and `node:console` are the globals, so the default export lacks what
+  the global lacks (`process.umask`, `console.table`); a named import of such a name is
+  an inert stand-in. Node's objects have every member. `node:sys` prints no deprecation
+  warning, and neither does `new Buffer(...)`.
+- `refresh()` of a timer that already fired throws `ERR_ENGINE_UNAVAILABLE`; Node runs
+  it again. A handle has no numeric id: `+handle` is `NaN` and `clearTimeout(+handle)`
+  clears nothing.
 - `process.on(...)` listeners never run: no `exit`, `uncaughtException` or
   `unhandledRejection` events. `process.listenerCount` is absent.
 - `process.exit`, `abort`, `kill`, `chdir` and writing `exitCode` throw
@@ -284,25 +334,72 @@ Each holds in the code today; a spec relying on the Node side will fail.
 - `console` has no `table`, `dir`, `group`, `time`, `count` or `assert`. Values print
   through a small inspect, not Node's `util.inspect`. `util.inspect('s')` gives `s`,
   unquoted.
-- `require` of an ES module or a `.ts` file throws `ERR_REQUIRE_ESM`; Node 24 loads
-  both.
-- A CommonJS frame names its file by `file:` URL; Node prints the plain path.
-- A failed dynamic `import()` always reaches JS with code `ERR_MODULE_NOT_FOUND`; the
-  message keeps the real reason. A static import keeps the real code.
-- TypeScript loads where Node 24's strip-only mode refuses: enums, runtime namespaces
-  and parameter properties work. Against vitest, as against Node: no import elision and
-  no decorators.
-- Source maps never apply under `node_modules`; Node's `--enable-source-maps` maps the
-  runtime's frames too.
 - `Buffer` has no `ucs2` or `utf16le` encoding (`ERR_UNKNOWN_ENCODING`), and only the
   unsigned integer readers and writers.
 - `URL` has no setters and no `searchParams`; `URLSearchParams` is absent.
 - `crypto.subtle` is absent; `node:crypto` hashing (`createHash`, ...) is inert.
-- `node:fs` reads only. Its errors carry `ENOENT`, `EACCES`, `EISDIR`, `ENOTDIR` or
-  `EIO`; a symlink loop is `EIO`, not `ELOOP`.
+- `node:fs` reads only. Its errors carry `ENOENT`, `EACCES`, `EISDIR`, `ENOTDIR`,
+  `EINVAL` or `EIO`:
+  - a symlink loop is `EIO`, not `ELOOP`;
+  - a path holding a NUL byte is `EIO`; Node throws `ERR_INVALID_ARG_VALUE`;
+  - a file that is not a regular file is `EINVAL`; Node blocks on a FIFO and reads
+    `/dev/null` as empty;
+  - a file name that is not UTF-8, given as a `Buffer`, is `ENOENT`; Node reads it;
+  - a file descriptor number is `ERR_INVALID_ARG_TYPE`; Node reads the descriptor.
 - `events`: listeners live under a symbol (no `_events`), the leak warning has no
   `(node:PID)` prefix, and `captureRejections` cannot be turned on.
 - `globalThis` has one extra own key, `Symbol(compact-engine.internal)`.
+
+Modules:
+
+- A `.js` file with `import`, `export` or top-level `await` and no `"type"` in scope is
+  a `SyntaxError`; Node detects the syntax and loads it as an ES module, with a warning.
+- An extensionless file inside a `"type": "module"` scope fails to load; Node loads it
+  as an ES module.
+- A package cannot import or require itself by its own name through `exports`; Node
+  resolves it.
+- A query or fragment does not make a new instance: `./q.mjs?a=1` and `./q.mjs?a=2` are
+  one module; in Node, two.
+- `require('pkg/lib/x')` stops at the nearest `node_modules/pkg`, even when it lacks the
+  file, with `MODULE_NOT_FOUND`; Node walks on to an outer `node_modules`.
+- An `imports` target naming a builtin (`"#fs": "fs"`), also under a condition, fails
+  to load; Node gives the builtin.
+- A package under `node_modules` with no `package.json` takes an outer
+  `"type": "module"`; Node stops the scope at `node_modules` and loads CommonJS.
+- `import.meta.resolve` throws a `TypeError` with no `code` for a missing file or
+  package; Node returns the URL of a missing file and throws `ERR_MODULE_NOT_FOUND` for
+  a missing package.
+- Percent escapes in a subpath matched by an `exports` pattern are not decoded:
+  `pkg/%61` does not find `a`; Node does.
+- `"type": 5` or `"main": 7` in a `package.json` loads; Node refuses it with
+  `ERR_INVALID_PACKAGE_CONFIG`.
+- `require` of an ES module or a `.ts` file throws `ERR_REQUIRE_ESM`; Node 24 loads
+  both.
+- `module` has no `children`, `paths` or `require`, and `require` of a non-string or an
+  empty string fails with a resolver error, not Node's argument codes.
+- The CommonJS export analysis can find names Node's does not:
+  `module.exports = { kind: 'cjs' }` gives a named `kind` export here, not in Node.
+- A CommonJS frame names its file by `file:` URL; Node prints the plain path.
+- A failed dynamic `import()` always reaches JS with code `ERR_MODULE_NOT_FOUND`; the
+  message keeps the real reason. A static import keeps the real code.
+- Source maps never apply under `node_modules`; Node's `--enable-source-maps` maps the
+  runtime's frames too.
+
+TypeScript:
+
+- It loads where Node 24's strip-only mode refuses: enums, runtime namespaces and
+  parameter properties work.
+- Against vitest, as against Node: no import elision and no decorators.
+- Against vitest (4.1.10 measured for this item and the next), which loads each of
+  these:
+  - `export = x` and `import fs = require('node:fs')` pass the transform and then throw
+    `ReferenceError: module is not defined` or `require is not defined`;
+  - `import './helper'` with no extension is `ERR_MODULE_NOT_FOUND`;
+  - `import data from './data.json'` without `with { type: 'json' }` is
+    `ERR_IMPORT_ATTRIBUTE_MISSING`.
+- Class fields always keep define semantics. With a tsconfig `target` below ES2022,
+  vitest erases `x!: number` and `y?: number`, so a subclass sees the values a base
+  constructor set; the engine redefines them as `undefined`.
 
 ## Limits and failures
 
@@ -310,12 +407,16 @@ Each holds in the code today; a spec relying on the Node side will fail.
 |---|---|
 | A script loops forever, or an interval never stops | `InterruptHandle::terminate()` ends the call driving it with `Terminated`, and every later call returns `Terminated`. Tested with the spin at module top level, in a dynamic import, after an `await`, in a called export, in a timer and in an interval: no queued callback ran after it |
 | A `call`'s promise never settles | `Unsettled` once the event loop is idle |
-| A top-level await never settles | `Script`, kind `Uncaught`, message `Top-level await promise never resolved` |
-| An exception in a callback, or an unhandled rejection | The call driving the event loop returns `Script`, kind `Uncaught`, before later timers run. The runtime stays usable: `run_event_loop` resumes them |
+| A throw or rejection in a `call`; an exception in a timer, immediate or `nextTick` callback; an unhandled rejection | The call driving the event loop returns `Script`, kind `Uncaught`. The runtime stays usable: the next call that drives the loop resumes the work still queued. An interval whose callback threw keeps firing. Promise jobs queued behind a throwing microtask are dropped |
+| An error before a main or side module finishes evaluating (such as a throwing microtask it queued), or a top-level await that never settles, dynamic imports included | The runtime fails. The call that meets it returns the first error `deno_core` reports (`Top-level await promise never resolved` for a stall); every later call that runs JS returns `Failed` at once, runs no JS and prints nothing. A terminate still makes them return `Terminated` |
+| A module that threw at top level is imported again | `Script`, kind `Uncaught`, on every import |
 | A rejection during a `call` that is not the call's own | That `call` fails, even when its own promise resolved |
 | A rejection from a script or a sync `call` | Surfaces from the next call that drives the event loop |
+| 100,000 or more rejections left unhandled in one turn | One `Script` error, `RangeError: Maximum call stack size exceeded` with no frames; the other rejections are dropped. 10,000 report the first rejection |
 | A `ModuleHook` or `ConsoleSink` panics | JS error with code `ERR_ENGINE_CALLBACK_PANIC`; the process lives |
 | The `spawn` closure panics | `EngineError::Panicked` from `join` |
+| A loop-driving call inside another tokio runtime's context | `NestedRuntime` |
+| `process.stdout.write` under `Console::Inherit` into a pipe nobody reads | Blocks the JS thread until the pipe drains; `terminate()` does not interrupt it. The engine's own file reads cannot block: they refuse anything but a regular file |
 
 Process aborts, every runtime with it:
 
@@ -323,9 +424,13 @@ Process aborts, every runtime with it:
 - A consumer op blocks on the tokio runtime while the engine drives it.
 - An op meets an `op_state()` borrow the caller still holds.
 - The JS heap is exhausted: V8's fatal out-of-memory error.
-- A TypeScript or CommonJS file with a long flat operator chain (`1 + 1 + ...`)
-  overflows swc's stack. In a debug build, 100,000 terms load and 300,000 abort. Plain
-  JavaScript is not affected: V8 runs 1,000,000 terms.
+- swc overflows the JS thread's stack on a TypeScript or CommonJS file nested deeply
+  without brackets (below). An ES module in plain JavaScript does not pass through swc:
+  1,000,000 terms of `1 + 1 + ...` load as `.mjs`.
+
+Memory outside V8's heap has no bound: `readFileSync` reads a file of any size whole,
+and `Console::Capture` keeps every write until `take_output`. Neither ends in V8's
+out-of-memory error.
 
 Size and nesting:
 
@@ -334,6 +439,21 @@ Size and nesting:
 - TypeScript nested deeper than 2,500 brackets is a load error,
   `ERR_ENGINE_NESTING_TOO_DEEP`. A CommonJS file that deep keeps only its default
   export. The count runs over raw bytes, strings and comments included.
+- Nesting without brackets is not counted. Measured in a debug build, each shape as
+  `.ts` and as `.cjs` alike (`.ts` only where marked); "RangeError" is V8's catchable
+  load error, "abort" is a stack overflow that ends the process:
+
+| Shape | 3,000 levels | 10,000 | 50,000 |
+|---|---|---|---|
+| `a => a => ... 1` | RangeError | abort | abort |
+| `type N = Array<Array<...>>` (`.ts`) | loads | abort | abort |
+| `l0: l1: ... {}` | loads | abort | abort |
+| `t ? 1 : t ? 1 : ... 0` | loads | loads | abort |
+| `v0 = v1 = ... = 1` | loads | RangeError | abort |
+| `else if` chain; member chain and template (`.ts`) | loads | RangeError | RangeError |
+| unary chain | loads | loads | RangeError |
+| comma chain; type union (`.ts`) | loads | loads | loads |
+| `1 + 1 + ...` | 100,000 terms load, 300,000 abort | | |
 
 ## Determinism
 
@@ -363,8 +483,15 @@ runtimes, and one runtime prints the same bytes on four concurrent threads.
 | `v8` | 150.4.0, from `Cargo.lock` | V8 15.0.245.2, the version `deno_core` 0.413.0 selects |
 
 The `v8` crate downloads a prebuilt V8 archive from github.com at build time, unless
-`RUSTY_V8_ARCHIVE` names a local copy. Only Linux x86_64 is tested; macOS, Windows and
-aarch64 are not.
+`RUSTY_V8_ARCHIVE` names a local copy. That download is the `v8` crate's own and is not
+verified: its build script records the URL, not a hash. CI checks the archive's SHA-256
+against the hash `.github/workflows/rust.yml` holds for each `v8` version before using
+it. Only Linux x86_64 is tested; macOS, Windows and aarch64 are not.
+
+`cargo test --workspace` builds `serde_json` with `preserve_order`, `float_roundtrip` and
+`raw_value`, which this crate's dependencies enable; a `cargo build -p` of a crate that
+does not depend on the engine builds it without them, so a test can pass on a map key
+order the shipped binary does not produce.
 
 Moving the `deno_core` pin:
 
