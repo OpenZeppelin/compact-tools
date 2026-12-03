@@ -423,6 +423,17 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn every_bootstrap_script_starts_with_use_strict() {
+        for (name, source) in BOOTSTRAP {
+            let first = source
+                .lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty() && !line.starts_with("//"));
+            assert_eq!(first, Some("'use strict';"), "{name}");
+        }
+    }
+
     struct Failing;
 
     impl Write for Failing {
