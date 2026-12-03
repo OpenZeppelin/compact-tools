@@ -624,3 +624,59 @@ row('path.parseEdges', [
   path.parse('a//b.c//'),
   path.extname('/..'),
 ]);
+
+// Values Node coerces or defaults where a shim used to pass them through.
+{
+  const env = process.env;
+  env.ROW_NUMBER = 5;
+  env.ROW_UNDEFINED = undefined;
+  env.ROW_OBJECT = {};
+  Object.defineProperty(env, 'ROW_DEFINED', {
+    value: 7,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+  row('process.envCoercion', [
+    typeof env.ROW_NUMBER,
+    env.ROW_NUMBER,
+    env.ROW_UNDEFINED,
+    env.ROW_OBJECT,
+    typeof env.ROW_DEFINED,
+    thrown(() => {
+      env.ROW_SYMBOL = Symbol('s');
+    }),
+    delete env.ROW_NUMBER,
+    'ROW_NUMBER' in env,
+  ]);
+  for (const name of ['ROW_UNDEFINED', 'ROW_OBJECT', 'ROW_DEFINED']) {
+    delete env[name];
+  }
+}
+row('util.formatFloat', [
+  util.format('%f', '1.5'),
+  util.format('%f', 2),
+  util.format('%f', 'x'),
+  util.format('%f', 5n),
+  util.format('%f', Symbol('s')),
+  util.format('%f'),
+  util.format('%f %s', '1e3', 'a'),
+]);
+{
+  const storage = new AsyncLocalStorage({ defaultValue: 'd', name: 'n' });
+  const seen = [storage.getStore(), storage.name];
+  storage.run('r', () => seen.push(storage.getStore()));
+  storage.run(undefined, () => seen.push(storage.getStore()));
+  storage.exit(() => seen.push(storage.getStore()));
+  seen.push(storage.getStore());
+  storage.enterWith('e');
+  seen.push(storage.getStore());
+  storage.disable();
+  seen.push(storage.getStore());
+  const plain = new AsyncLocalStorage();
+  seen.push(plain.getStore(), plain.name);
+  row('asyncLocalStorage.defaultValue', [
+    seen,
+    thrown(() => new AsyncLocalStorage(5)),
+  ]);
+}

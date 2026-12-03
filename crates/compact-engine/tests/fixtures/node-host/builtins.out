@@ -71,3 +71,6 @@
 {"row":"path.basenameEdges","value":[".hidden","b.txt","b.txt","b.","a/","a/","./","","aaa","//","","a.js","a","x.js"]}
 {"row":"path.dirnameEdges","value":["//","/","/","//x","//","/","x/","//a/","//"]}
 {"row":"path.parseEdges","value":[{"root":"/","dir":"/","base":"..","ext":".","name":"."},{"root":"/","dir":"/","base":"..","ext":".","name":"."},{"root":"/","dir":"/","base":"..","ext":"","name":".."},{"root":"/","dir":"/a","base":"..","ext":"","name":".."},{"root":"","dir":"","base":"..","ext":"","name":".."},{"root":"","dir":"","base":"...","ext":".","name":".."},{"root":"/","dir":"/","base":"..a","ext":".a","name":"."},{"root":"/","dir":"/","base":"a","ext":"","name":"a"},{"root":"","dir":"a/","base":"b.c","ext":".c","name":"b"},""]}
+{"row":"process.envCoercion","value":["string","5","undefined","[object Object]","string",["TypeError",null],true,false]}
+{"row":"util.formatFloat","value":["1.5","2","NaN","5","NaN","%f","1000 a"]}
+{"row":"asyncLocalStorage.defaultValue","value":[["d","n","r",null,null,"d","e","d",null,""],["TypeError","ERR_INVALID_ARG_TYPE"]]}

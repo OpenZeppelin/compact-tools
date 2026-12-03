@@ -16,8 +16,28 @@
     }
   };
 
+  // Stores are held as `{ value }`, so a store set to undefined differs from no store,
+  // which reads as `defaultValue`.
   class AsyncLocalStorage {
     #variable = new core.AsyncVariable();
+    #defaultValue;
+    #name;
+
+    constructor(options = {}) {
+      if (options === null || typeof options !== 'object') {
+        throw internal.codedError(
+          TypeError,
+          'ERR_INVALID_ARG_TYPE',
+          `The "options" argument must be of type object. ${internal.describe(options)}`,
+        );
+      }
+      this.#defaultValue = options.defaultValue;
+      this.#name = String(options.name ?? '');
+    }
+
+    get name() {
+      return this.#name;
+    }
 
     static bind(callback) {
       const snapshot = core.getAsyncContext();
@@ -30,11 +50,12 @@
     }
 
     getStore() {
-      return this.#variable.get();
+      const entry = this.#variable.get();
+      return entry === undefined ? this.#defaultValue : entry.value;
     }
 
     run(store, callback, ...args) {
-      const previous = this.#variable.enter(store);
+      const previous = this.#variable.enter({ value: store });
       try {
         return callback(...args);
       } finally {
@@ -47,7 +68,7 @@
     }
 
     enterWith(store) {
-      this.#variable.enter(store);
+      this.#variable.enter({ value: store });
     }
 
     disable() {

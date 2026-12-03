@@ -98,12 +98,14 @@
     s: formatString,
     d: (arg) => formatNumber(arg, Number),
     i: (arg) => formatNumber(arg, (n) => Number.parseInt(n, 10)),
+    f: (arg) =>
+      typeof arg === 'symbol' ? 'NaN' : String(Number.parseFloat(arg)),
     j: (arg) => JSON.stringify(arg),
     o: (arg) => inspect(arg, 1),
     O: (arg) => inspect(arg, 1),
   };
 
-  /** Applies `%s %d %i %j %o %O %c %%` to a leading string, then appends the rest. */
+  /** Applies `%s %d %i %f %j %o %O %c %%` to a leading string, then appends the rest. */
   const format = (args) => {
     if (args.length === 0) {
       return '';
@@ -112,7 +114,7 @@
     let head = '';
     if (typeof args[0] === 'string') {
       let next = 1;
-      head = args[0].replace(/%([sdijoOc%])/g, (match, letter) => {
+      head = args[0].replace(/%([sdifjoOc%])/g, (match, letter) => {
         if (letter === '%') {
           return '%';
         }
