@@ -257,7 +257,8 @@ impl Runtime {
     /// The value as JSON, through `JSON.stringify`: `undefined` gives `null`.
     ///
     /// # Errors
-    /// `Convert` if `JSON.stringify` throws, as it does on a `BigInt` or a cycle.
+    /// `Convert` if `JSON.stringify` throws, as it does on a `BigInt` or a cycle;
+    /// `Terminated` after an interrupt, also one that lands inside a `toJSON` or a getter.
     pub fn value_json(&mut self, value: &JsValue) -> Result<serde_json::Value, EngineError> {
         let text = self.with_value(value, |scope, local| {
             v8::tc_scope!(let scope, scope);
@@ -320,7 +321,8 @@ impl Runtime {
     /// The value as `T`, through `serde_v8`.
     ///
     /// # Errors
-    /// `Convert` if the value does not fit `T` or a getter throws.
+    /// `Convert` if the value does not fit `T` or a getter throws; `Terminated` after an
+    /// interrupt, also one that lands inside a getter.
     pub fn deserialize<T: serde::de::DeserializeOwned>(
         &mut self,
         value: &JsValue,
@@ -413,14 +415,21 @@ impl Runtime {
         self.interrupt.shared.is_terminated()
     }
 
-    /// Runs `f` inside the tokio context, unless the runtime was terminated.
+    /// Runs `f` inside the tokio context, unless the runtime was terminated. A terminate
+    /// that lands inside `f` wins over whatever `f` returned: the JS it ran was cut short.
     fn enter<R>(&mut self, f: impl FnOnce(&mut JsRuntime) -> R) -> Result<R, EngineError> {
         if self.terminated() {
             return Err(EngineError::Terminated);
         }
         let js = self.js.as_mut().expect("the JsRuntime lives until drop");
-        let _context = self.tokio.enter();
-        Ok(f(js))
+        let result = {
+            let _context = self.tokio.enter();
+            f(js)
+        };
+        if self.terminated() {
+            return Err(EngineError::Terminated);
+        }
+        Ok(result)
     }
 
     /// Drives the future `f` builds to completion, unless the runtime was terminated.
