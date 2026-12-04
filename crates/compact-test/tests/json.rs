@@ -88,6 +88,16 @@ fn json_to_stdout_prints_only_the_report() {
         .clone();
     let json: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(json["numTotalTests"], 2);
+
+    // A spec that prints to the console: stdout still holds the report alone.
+    let output = support::binary(&support::fixture("filter"))
+        .args(["--json", "-"])
+        .assert()
+        .code(0)
+        .get_output()
+        .clone();
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["numPassedTests"], 2);
 }
 
 #[test]
