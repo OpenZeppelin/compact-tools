@@ -1,6 +1,6 @@
 // The test tree: built while the spec loads, then run in declaration order. Every
 // result leaves through the internal ops as soon as it is known.
-import { display, formatTitle } from 'compact-test/internal/format';
+import { diffKey, display, formatTitle } from 'compact-test/internal/format';
 
 const internal = globalThis[Symbol.for('compact-test.internal')];
 const ErrorCtor = Error;
@@ -28,7 +28,23 @@ const state = {
   tests: [],
   describes: 0,
   hasOnly: false,
+  /** Where `.rejects` and `.resolves` assertions are recorded; null between tests. */
+  tracked: null,
+  /** Assertions created with no test or hook running. */
+  loose: [],
 };
+
+/**
+ * Records an asynchronous assertion: `settled` resolves to `{ ok, error }`, `awaited`
+ * turns true once its result is read. Each one is checked when its test or hook ends.
+ */
+export function track(record) {
+  if (state.tracked === null) {
+    state.loose.push(record);
+  } else {
+    state.tracked.push(record);
+  }
+}
 
 /** The argument a test function receives; vitest's context is not supported. */
 const context = new ProxyCtor(
@@ -267,6 +283,10 @@ export function toPayload(error) {
     const stack = error.stack;
     if (typeof stack === 'string') payload.stack = stack;
   } catch {}
+  try {
+    const diff = error[diffKey];
+    if (typeof diff === 'string') payload.diff = diff;
+  } catch {}
   return payload;
 }
 
@@ -290,6 +310,8 @@ export function begin(options) {
   state.tests = [];
   state.describes = 0;
   state.hasOnly = false;
+  state.tracked = null;
+  state.loose = [];
   state.step = 'collect';
   if (typeof options.namePattern === 'string') {
     state.pattern = new RegExpCtor(options.namePattern);
@@ -402,6 +424,36 @@ async function invoke(fn, args, testId, timeout, hook) {
   return outcome;
 }
 
+/**
+ * Waits for every recorded assertion. One never awaited fails with its own error if it
+ * failed, else with vitest's "not awaited" error; an awaited one already reached the code
+ * that awaited it.
+ */
+async function settleTracked(records) {
+  let unawaited = null;
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    const result = await record.settled;
+    if (!record.awaited) {
+      if (!result.ok) throw result.error;
+      if (unawaited === null) unawaited = record;
+    }
+  }
+  if (unawaited !== null) {
+    const text = unawaited.text;
+    const message = `Promise returned by \`${text}\` was not awaited. This assertion is asynchronous and must be awaited; otherwise, it is not guaranteed to complete before the test finishes:\n\nawait ${text}\n`;
+    throw new ErrorCtor(message);
+  }
+}
+
+/** Settles `records` under `timeout`; the first error fails only a test that passed. */
+async function drain(records, testId, timeout, failures) {
+  if (records.length === 0) return;
+  const args = [records];
+  const outcome = await invoke(settleTracked, args, testId, timeout, false);
+  if (!outcome.ok && failures.length === 0) failures.push(outcome.error);
+}
+
 function callHook(hook, testId) {
   const timeout = hook.timeout ?? state.options.hookTimeout;
   return invoke(hook.fn, [], testId, timeout, true);
@@ -477,14 +529,17 @@ async function runTest(entry, chain) {
   }
   const failures = [];
   const cleanups = [];
+  const timeout = entry.timeout ?? state.options.testTimeout;
   let duration = 0;
+  state.tracked = [];
   await runBeforeEach(entry, chain, failures, cleanups);
   if (failures.length === 0) {
-    const timeout = entry.timeout ?? state.options.testTimeout;
     const outcome = await invoke(entry.fn, [context], entry.id, timeout, false);
     duration = outcome.elapsed;
     if (!outcome.ok) failures.push(outcome.error);
   }
+  await drain(state.tracked, entry.id, timeout, failures);
+  state.tracked = [];
   for (const suite of chain.slice().reverse()) {
     for (const hook of suite.afterEach.slice().reverse()) {
       const outcome = await callHook(hook, entry.id);
@@ -492,14 +547,21 @@ async function runTest(entry, chain) {
     }
   }
   await runCleanups(cleanups, entry.id, failures);
+  await drain(state.tracked, entry.id, state.options.hookTimeout, failures);
+  state.tracked = null;
   report(entry, failures.length > 0 ? 'failed' : 'passed', failures, duration);
 }
 
 async function runAllHooks(suite, hooks, cleanups) {
   for (const hook of hooks) {
+    state.tracked = [];
     const outcome = await callHook(hook, -1);
-    if (!outcome.ok) {
-      reportSuiteError(suite, outcome.error);
+    const failures = outcome.ok ? [] : [outcome.error];
+    const timeout = hook.timeout ?? state.options.hookTimeout;
+    await drain(state.tracked, -1, timeout, failures);
+    state.tracked = null;
+    if (failures.length > 0) {
+      reportSuiteError(suite, failures[0]);
       return false;
     }
     if (typeof outcome.value === 'function') cleanups.push(outcome.value);
@@ -548,5 +610,8 @@ export async function run() {
   if (state.step !== 'planned') return;
   state.step = 'running';
   await runSuite(state.root, []);
+  const failures = [];
+  await drain(state.loose, -1, state.options.hookTimeout, failures);
+  for (const failure of failures) reportSuiteError(state.root, failure);
   state.step = 'done';
 }

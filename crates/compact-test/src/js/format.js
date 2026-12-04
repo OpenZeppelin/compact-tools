@@ -30,6 +30,66 @@ const SPECIFIER = /%([sdifjo#$%])/g;
 const VARIABLE = /\$([$\w.]+)/g;
 const DIGITS = /^\d+$/;
 
+/** The key a failure's expected-against-received diff is stored under. */
+export const diffKey = Symbol('compact-test.diff');
+
+/** Multi-line rendering of a value for a diff; never throws. */
+export function pretty(value) {
+  try {
+    return prettyAt(value, '', []);
+  } catch {
+    return '<unprintable value>';
+  }
+}
+
+function prettyAt(value, indent, seen) {
+  if (typeof value === 'string') return stringify(value);
+  if (typeof value === 'number') return ObjectIs(value, -0) ? '-0' : `${value}`;
+  if (!isObjectLikeValue(value) || isAsymmetric(value)) {
+    return show(value, [], 0);
+  }
+  if (seen.includes(value)) return '[Circular]';
+  if (value instanceof ErrorCtor || value instanceof DateCtor) {
+    return show(value, [], 0);
+  }
+  if (value instanceof RegExpCtor) return StringCtor(value);
+  const inner = `${indent}  `;
+  const next = [...seen, value];
+  const item = (member) => prettyAt(member, inner, next);
+  const lines = [];
+  let open = '';
+  if (isArray(value) || (isView(value) && !(value instanceof DataViewCtor))) {
+    open = `${isArray(value) ? 'Array' : className(value)} [`;
+    for (let index = 0; index < value.length; index += 1) {
+      lines.push(item(value[index]));
+    }
+  } else if (value instanceof MapCtor) {
+    open = 'Map {';
+    for (const [key, member] of value) {
+      lines.push(`${item(key)} => ${item(member)}`);
+    }
+  } else if (value instanceof SetCtor) {
+    open = 'Set {';
+    for (const member of value) lines.push(item(member));
+  } else {
+    open = `${className(value) || 'Object'} {`;
+    for (const key of ownKeys(value)) {
+      if (getOwnPropertyDescriptor(value, key)?.enumerable) {
+        const name = typeof key === 'symbol' ? key.toString() : stringify(key);
+        lines.push(`${name}: ${item(value[key])}`);
+      }
+    }
+  }
+  const close = open.endsWith('[') ? ']' : '}';
+  if (lines.length === 0) return `${open}${close}`;
+  const body = lines.map((line) => `${inner}${line},\n`).join('');
+  return `${open}\n${body}${indent}${close}`;
+}
+
+function isObjectLikeValue(value) {
+  return value !== null && typeof value === 'object';
+}
+
 /** One-line display of any value; never throws. */
 export function display(value) {
   try {
