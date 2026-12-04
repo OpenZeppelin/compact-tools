@@ -127,6 +127,16 @@ fn a_tracked_assertion_failing_late_fails_its_test() {
 }
 
 #[test]
+fn an_unawaited_assertion_at_the_top_level_fails_its_file() {
+    let report = support::run("loose");
+    let loose = &report.files[0];
+    assert_eq!(loose.tests[0].status, TestStatus::Passed);
+    assert_eq!(loose.unhandled.len(), 1, "{:?}", loose.unhandled);
+    assert_eq!(loose.status(), FileStatus::Failed);
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
 fn an_unsupported_api_throws_naming_it() {
     let report = support::run("unsupported");
     let names = &report.files[0];

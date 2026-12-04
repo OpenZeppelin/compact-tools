@@ -223,3 +223,25 @@ describe('toThrow a thrown non-error', () => {
     expect(throwing(42)).not.toThrow('42');
   });
 });
+
+describe('sizes and signs', () => {
+  it('toEqual with one more expected key', () => {
+    expect({ a: 1 }).toEqual({ a: 1, b: 2 });
+  });
+  it('toStrictEqual with one more expected key', () => {
+    expect({ a: 1 }).toStrictEqual({ a: 1, b: 2 });
+  });
+  it('toMatchObject with one more expected key', () => {
+    expect({ a: 1 }).toMatchObject({ a: 1, b: 2 });
+  });
+  it('a set against a superset', () => {
+    expect(new Set([1])).toEqual(new Set([1, 2]));
+  });
+  it('a Float64Array 0 against -0', () => {
+    expect(new Float64Array([0])).toEqual(new Float64Array([-0]));
+  });
+  it('a Float64Array NaN against NaN', () => {
+    const nan = new Float64Array([Number.NaN]);
+    expect(nan).toEqual(new Float64Array([Number.NaN]));
+  });
+});
