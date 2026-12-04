@@ -20,6 +20,14 @@ pub struct Cli {
     #[arg(value_name = "FILTER")]
     pub filters: Vec<String>,
 
+    /// Where `compact.toml` discovery starts [default: the current directory].
+    #[arg(long, value_name = "DIR")]
+    pub root: Option<PathBuf>,
+
+    /// Exit 0 when no file matches, or no test matches `--test-name-pattern`.
+    #[arg(long)]
+    pub pass_with_no_tests: bool,
+
     /// When to colour the output.
     #[arg(long, value_enum, default_value_t = ColorWhen::Auto, value_name = "WHEN")]
     pub color: ColorWhen,
@@ -55,7 +63,11 @@ impl Cli {
     /// The run these arguments ask for on `host`.
     #[must_use]
     pub fn options(&self, host: Host) -> RunOptions {
-        let mut options = RunOptions::new(host.cwd.clone(), host.cwd, host.temp_dir);
+        let start = match &self.root {
+            Some(root) => host.cwd.join(root),
+            None => host.cwd.clone(),
+        };
+        let mut options = RunOptions::new(start, host.cwd, host.temp_dir);
         options.ci = is_ci(&host.env);
         options.color = match self.color {
             ColorWhen::Always => true,

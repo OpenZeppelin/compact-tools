@@ -1,0 +1,2 @@
+# No [test] table: discovery from a fixture directory stops here, so a compact.toml
+# above the checkout cannot change which files the tests run.

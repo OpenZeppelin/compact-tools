@@ -1,0 +1,5 @@
+[test]
+include = ["specs/**/*.test.ts"]
+
+[test.env]
+OVERRIDE = "config"

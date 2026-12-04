@@ -24,6 +24,33 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// `compact.toml` cannot be read.
+    #[error("cannot read config {}", path.display())]
+    ConfigRead {
+        /// The file.
+        path: PathBuf,
+        /// What the OS said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// `compact.toml` is not valid TOML, or its `[test]` table has an unknown key or a
+    /// value of the wrong type.
+    #[error("cannot parse config {}", path.display())]
+    ConfigParse {
+        /// The file.
+        path: PathBuf,
+        /// The key and line `toml` names.
+        #[source]
+        source: Box<toml::de::Error>,
+    },
+    /// A `[test]` value is out of range or malformed.
+    #[error("config {}: {reason}", path.display())]
+    ConfigInvalid {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong.
+        reason: String,
+    },
     /// A glob does not compile.
     #[error("invalid glob \"{glob}\"")]
     Glob {

@@ -13,6 +13,7 @@
 #![warn(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
 pub mod cli;
+mod config;
 mod discover;
 mod error;
 mod file;
@@ -108,32 +109,39 @@ pub trait Listener {
 /// A listener that ignores every event.
 impl Listener for () {}
 
-/// Discovers the spec files and runs each in its own runtime.
+/// Reads the `[test]` table, discovers the spec files and runs each in its own runtime.
 ///
 /// # Errors
-/// [`Error`] when the run cannot start: a relative or unreadable root, or an invalid glob.
-/// A failing spec is a result in the report, never an error.
+/// [`Error`] when the run cannot start: a relative or unreadable start directory, an
+/// invalid `compact.toml`, or an invalid glob. Nothing has run then. A failing spec is a
+/// result in the report, never an error.
 pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunReport, Error> {
     let start = SystemTime::now();
     let clock = Instant::now();
-    let root = canonical_dir(&options.start)?;
-    let include: Vec<String> = discover::DEFAULT_INCLUDE
-        .iter()
-        .map(|g| (*g).to_owned())
-        .collect();
-    let exclude: Vec<String> = discover::DEFAULT_EXCLUDE
-        .iter()
-        .map(|g| (*g).to_owned())
-        .collect();
-    let files = discover::discover(&root, &include, &exclude, &options.filters)?;
-    listener.started(&root);
+    let config = config::discover(&canonical_dir(&options.start)?)?;
+    let files = discover::discover(
+        &config.root,
+        &config.include,
+        &config.exclude,
+        &options.filters,
+    )?;
+    listener.started(&config.root);
+    // `[test.env]` goes on top: the engine keeps the last value given for a name.
+    let mut env = options.env.clone();
+    env.extend(config.env);
     let context = Arc::new(file::Context {
-        root,
+        root: config.root,
         cwd: options.cwd.clone(),
-        env: options.env.clone(),
+        env,
         ci: options.ci,
-        test_timeout: options.test_timeout.unwrap_or(DEFAULT_TEST_TIMEOUT_MS),
-        hook_timeout: options.hook_timeout.unwrap_or(DEFAULT_HOOK_TIMEOUT_MS),
+        test_timeout: options
+            .test_timeout
+            .or(config.test_timeout)
+            .unwrap_or(DEFAULT_TEST_TIMEOUT_MS),
+        hook_timeout: options
+            .hook_timeout
+            .or(config.hook_timeout)
+            .unwrap_or(DEFAULT_HOOK_TIMEOUT_MS),
         name_pattern: options.test_name_pattern.clone(),
         builtins: options.builtins.clone(),
     });
@@ -160,8 +168,16 @@ fn canonical_dir(dir: &Path) -> Result<PathBuf, Error> {
             path: dir.to_owned(),
         });
     }
-    std::fs::canonicalize(dir).map_err(|source| Error::Root {
+    let root = std::fs::canonicalize(dir).map_err(|source| Error::Root {
         path: dir.to_owned(),
         source,
-    })
+    })?;
+    if root.is_dir() {
+        Ok(root)
+    } else {
+        Err(Error::Root {
+            path: dir.to_owned(),
+            source: std::io::Error::from(std::io::ErrorKind::NotADirectory),
+        })
+    }
 }
