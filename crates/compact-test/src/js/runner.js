@@ -15,6 +15,7 @@ const isArray = Array.isArray;
 const NumberIsFinite = Number.isFinite;
 const setTimer = setTimeout;
 const clearTimer = clearTimeout;
+const setImmediateFn = setImmediate;
 
 /** `setTimeout`'s largest delay. */
 const MAX_TIMEOUT = 2147483647;
@@ -372,6 +373,13 @@ export function finish() {
   }
 }
 
+/** Resolves after one immediate: one turn of the event loop. */
+function nextTurn() {
+  return new PromiseCtor((resolve) => {
+    setImmediateFn(resolve);
+  });
+}
+
 function timeoutError(timeout, hook) {
   const what = hook ? 'Hook' : 'Test';
   const error = new ErrorCtor(`${what} timed out in ${timeout}ms.`);
@@ -416,6 +424,10 @@ async function invoke(fn, args, testId, timeout, hook) {
   } catch (error) {
     outcome = { ok: false, error };
   }
+  // The engine reports a timer's exception after the timers due with it have run, and a
+  // floating rejection after the microtasks. One turn lets both arrive while this test
+  // is still the one they are attributed to.
+  await nextTurn();
   const elapsed = internal.leave();
   if (outcome.ok && elapsed > timeout) {
     outcome = { ok: false, error: timeoutError(timeout, hook) };
@@ -612,6 +624,7 @@ export async function run() {
   await runSuite(state.root, []);
   const failures = [];
   await drain(state.loose, -1, state.options.hookTimeout, failures);
-  for (const failure of failures) reportSuiteError(state.root, failure);
+  for (const failure of failures) internal.unhandled(failure, 'rejection');
+  await nextTurn();
   state.step = 'done';
 }
