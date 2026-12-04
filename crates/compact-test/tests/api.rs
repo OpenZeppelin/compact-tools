@@ -28,6 +28,11 @@ fn a_failing_hook_skips_or_fails_tests_as_vitest_recorded() {
 }
 
 #[test]
+fn modifiers_skip_and_todo_as_vitest_recorded() {
+    lifecycle("modifiers", "modifiers.test.ts").check();
+}
+
+#[test]
 fn skip_wins_over_only_at_any_depth() {
     Case {
         differences: &[Difference::Test {
@@ -59,6 +64,11 @@ fn each_titles_render_as_vitest_recorded() {
 #[test]
 fn a_file_of_skipped_and_todo_tests_passes() {
     lifecycle("all-skipped", "all-skipped.test.ts").check();
+}
+
+#[test]
+fn a_todo_describe_reports_its_tests_todo() {
+    lifecycle("describe-todo", "describe-todo.test.ts").check();
 }
 
 #[test]

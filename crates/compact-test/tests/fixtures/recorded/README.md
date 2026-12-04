@@ -39,10 +39,12 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 |---|---|---|---|
 | `hooks-order` | `lifecycle` | `hooks-order.test.ts` | |
 | `hook-throws` | `lifecycle` | `hook-throws.test.ts` | |
+| `modifiers` | `lifecycle` | `modifiers.test.ts` | |
 | `combos` | `lifecycle` | `combos.test.ts` | |
 | `combos-pattern` | `lifecycle` | `combos-pattern.test.ts` | `-t match` |
 | `each` | `lifecycle` | `each.test.ts` | |
 | `all-skipped` | `lifecycle` | `all-skipped.test.ts` | |
+| `describe-todo` | `lifecycle` | `describe-todo.test.ts` | |
 | `no-rows` | `lifecycle` | `no-rows.test.ts` | |
 | `tracked-hooks` | `lifecycle` | `tracked-hooks.test.ts` | |
 | `timeouts` | `lifecycle` | `timeouts.test.ts` | `--testTimeout=40` |

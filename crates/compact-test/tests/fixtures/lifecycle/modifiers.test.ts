@@ -36,5 +36,5 @@ describe.runIf(false)('describe.runIf false', () => {
 });
 
 describe.todo('describe.todo', () => {
-  it('is never registered', mustNotRun);
+  it('is todo', mustNotRun);
 });

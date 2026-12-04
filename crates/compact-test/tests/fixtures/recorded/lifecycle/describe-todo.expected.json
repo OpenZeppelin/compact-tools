@@ -1,0 +1,23 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "describe-todo.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "planned > is todo",
+          "status": "todo",
+          "message": null
+        },
+        {
+          "name": "planned > nested > is todo too",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}
