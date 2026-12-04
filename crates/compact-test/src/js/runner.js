@@ -1,20 +1,33 @@
 // The test tree: built while the spec loads, then run in declaration order. Every
 // result leaves through the internal ops as soon as it is known.
-import { display } from 'compact-test/internal/format';
+import { display, formatTitle } from 'compact-test/internal/format';
 
 const internal = globalThis[Symbol.for('compact-test.internal')];
 const ErrorCtor = Error;
 const TypeErrorCtor = TypeError;
 const ProxyCtor = Proxy;
+const PromiseCtor = Promise;
+const RegExpCtor = RegExp;
 const StringCtor = String;
+const defineProperty = Object.defineProperty;
+const hasOwn = Object.hasOwn;
+const isArray = Array.isArray;
+const NumberIsFinite = Number.isFinite;
+const setTimer = setTimeout;
+const clearTimer = clearTimeout;
+
+/** `setTimeout`'s largest delay. */
+const MAX_TIMEOUT = 2147483647;
 
 const state = {
   step: 'idle',
   options: null,
+  pattern: null,
   root: null,
   stack: [],
   tests: [],
   describes: 0,
+  hasOnly: false,
 };
 
 /** The argument a test function receives; vitest's context is not supported. */
@@ -39,11 +52,13 @@ function isThenable(value) {
   return isObjectLike(value) && typeof value.then === 'function';
 }
 
-function newSuite(name, parent) {
+function newSuite(name, parent, mode, timeout) {
   return {
     kind: 'suite',
     name,
     parent,
+    mode,
+    timeout,
     children: [],
     beforeAll: [],
     afterAll: [],
@@ -73,6 +88,17 @@ function nameOf(api, name) {
   throw new TypeErrorCtor(message);
 }
 
+/** A timeout must be a number of milliseconds `setTimeout` accepts. */
+function checkTimeout(what, timeout) {
+  if (timeout === undefined) return;
+  const valid = typeof timeout === 'number' && NumberIsFinite(timeout);
+  if (valid && timeout >= 1 && timeout <= MAX_TIMEOUT) return;
+  const shown =
+    typeof timeout === 'number' ? StringCtor(timeout) : display(timeout);
+  const message = `compact-test: the timeout of ${what} must be 1 to ${MAX_TIMEOUT} ms, got ${shown}`;
+  throw new TypeErrorCtor(message);
+}
+
 /** `(fn)`, `(fn, timeout)`, `(fn, { timeout })` or `({ timeout }, fn)`. */
 function parseArgs(api, first, second) {
   const optionsFirst = first !== null && typeof first === 'object';
@@ -90,12 +116,15 @@ function parseArgs(api, first, second) {
   throw new TypeErrorCtor(message);
 }
 
-function addSuite(name, first, second) {
+function addSuite(mode, name, first, second) {
   collecting('describe');
   const title = nameOf('describe', name);
-  const { fn } = parseArgs('describe', first, second);
+  const { fn, timeout } = parseArgs('describe', first, second);
+  checkTimeout(`describe("${title}")`, timeout);
+  if (mode === 'todo') return;
+  if (mode === 'only') state.hasOnly = true;
   const parent = current();
-  const suite = newSuite(title, parent);
+  const suite = newSuite(title, parent, mode, timeout ?? parent.timeout);
   parent.children.push(suite);
   state.describes += 1;
   if (fn === undefined) return;
@@ -112,10 +141,12 @@ function addSuite(name, first, second) {
   }
 }
 
-function addTest(name, first, second) {
+function addTest(mode, name, first, second) {
   collecting('it');
   const title = nameOf('it', name);
-  const { fn } = parseArgs('it', first, second);
+  const { fn, timeout } = parseArgs('it', first, second);
+  checkTimeout(`"${title}"`, timeout);
+  if (mode === 'only') state.hasOnly = true;
   const parent = current();
   const entry = {
     kind: 'test',
@@ -123,44 +154,88 @@ function addTest(name, first, second) {
     title,
     fn,
     suite: parent,
-    status: fn === undefined ? 'todo' : 'run',
+    mode: fn === undefined ? 'todo' : mode,
+    timeout: timeout ?? parent.timeout,
+    status: 'run',
   };
   state.tests.push(entry);
   parent.children.push(entry);
 }
 
-function addHook(kind, fn) {
+function addHook(kind, fn, timeout) {
   collecting(kind);
   if (typeof fn !== 'function') {
     throw new TypeErrorCtor(`compact-test: ${kind} expects a function`);
   }
-  current()[kind].push({ fn });
+  checkTimeout(kind, timeout);
+  current()[kind].push({ fn, timeout });
 }
 
-export function describe(name, first, second) {
-  addSuite(name, first, second);
+function unsupported(name) {
+  return () => {
+    throw new ErrorCtor(`compact-test: ${name} is not supported`);
+  };
 }
 
-export function it(name, first, second) {
-  addTest(name, first, second);
+/** `table.each(rows)(name, fn)`: one suite or test per row. */
+function eachOf(api, add, mode, table) {
+  if (!isArray(table) || hasOwn(table, 'raw')) {
+    const message = `compact-test: ${api}.each supports an array of rows only`;
+    throw new TypeErrorCtor(message);
+  }
+  return (name, first, second) => {
+    const template = nameOf(api, name);
+    const { fn, timeout } = parseArgs(api, first, second);
+    for (let index = 0; index < table.length; index += 1) {
+      const row = table[index];
+      const args = isArray(row) ? row : [row];
+      const title = formatTitle(template, args, index);
+      const body = fn === undefined ? undefined : () => fn(...args);
+      add(mode, title, { timeout }, body);
+    }
+  };
 }
 
+/** `describe` or `it` in one mode, with the modifiers that lead to the others. */
+function makeApi(api, add, mode) {
+  const call = (name, first, second) => add(mode, name, first, second);
+  const modes = {
+    skip: 'skip',
+    only: mode === 'skip' ? 'skip' : 'only',
+    todo: 'todo',
+  };
+  for (const key of ['skip', 'only', 'todo']) {
+    defineProperty(call, key, {
+      get: () => makeApi(api, add, modes[key]),
+    });
+  }
+  call.skipIf = (condition) => makeApi(api, add, condition ? 'skip' : mode);
+  call.runIf = (condition) => makeApi(api, add, condition ? mode : 'skip');
+  call.each = (table) => eachOf(api, add, mode, table);
+  for (const key of ['concurrent', 'sequential', 'fails', 'extend', 'for']) {
+    call[key] = unsupported(`${api}.${key}`);
+  }
+  return call;
+}
+
+export const describe = makeApi('describe', addSuite, 'run');
+export const it = makeApi('it', addTest, 'run');
 export const test = it;
 
-export function beforeAll(fn) {
-  addHook('beforeAll', fn);
+export function beforeAll(fn, timeout) {
+  addHook('beforeAll', fn, timeout);
 }
 
-export function afterAll(fn) {
-  addHook('afterAll', fn);
+export function afterAll(fn, timeout) {
+  addHook('afterAll', fn, timeout);
 }
 
-export function beforeEach(fn) {
-  addHook('beforeEach', fn);
+export function beforeEach(fn, timeout) {
+  addHook('beforeEach', fn, timeout);
 }
 
-export function afterEach(fn) {
-  addHook('afterEach', fn);
+export function afterEach(fn, timeout) {
+  addHook('afterEach', fn, timeout);
 }
 
 /** The names of `suite` and its ancestors, outermost first, the file excluded. */
@@ -203,14 +278,22 @@ function reportSuiteError(suite, error) {
   });
 }
 
-/** Starts collecting a spec file into a fresh tree. */
+/**
+ * Starts collecting a spec file into a fresh tree. A test name pattern compiles here,
+ * before the spec is imported, so an invalid one runs no spec code.
+ */
 export function begin(options) {
   state.options = options;
-  state.root = newSuite('', null);
+  state.pattern = null;
+  state.root = newSuite('', null, 'run', undefined);
   state.stack = [];
   state.tests = [];
   state.describes = 0;
+  state.hasOnly = false;
   state.step = 'collect';
+  if (typeof options.namePattern === 'string') {
+    state.pattern = new RegExpCtor(options.namePattern);
+  }
 }
 
 /** The spec failed to load: no test of it is reported. */
@@ -228,10 +311,33 @@ function countTests(suite) {
   return count;
 }
 
+/**
+ * Whether a test runs. Skip wins over only at any depth, `.only` limits its own file,
+ * and the name pattern applies on top. Under CI a `.only` test fails without running.
+ */
+function statusOf(entry) {
+  if (entry.mode === 'todo') return 'todo';
+  let skipped = entry.mode === 'skip';
+  let only = entry.mode === 'only';
+  for (let at = entry.suite; at !== null; at = at.parent) {
+    if (at.mode === 'skip') skipped = true;
+    if (at.mode === 'only') only = true;
+  }
+  if (skipped) return 'skip';
+  if (state.hasOnly && !only) return 'skip';
+  if (state.pattern !== null) {
+    const name = [...pathOf(entry.suite), entry.title].join(' > ');
+    if (!state.pattern.test(name)) return 'skip';
+  }
+  if (only && state.options.ci) return 'only-under-ci';
+  return 'run';
+}
+
 /** Ends collection and sends the plan: every test, in declaration order. */
 export function finish() {
   state.step = 'planned';
   countTests(state.root);
+  for (const entry of state.tests) entry.status = statusOf(entry);
   const tests = state.tests.map((entry) => ({
     ancestors: pathOf(entry.suite),
     title: entry.title,
@@ -244,22 +350,61 @@ export function finish() {
   }
 }
 
+function timeoutError(timeout, hook) {
+  const what = hook ? 'Hook' : 'Test';
+  const error = new ErrorCtor(`${what} timed out in ${timeout}ms.`);
+  error.name = hook ? 'HookTimeoutError' : 'TestTimeoutError';
+  return error;
+}
+
+/**
+ * Settles with the outcome of `value`, or a timeout error after `timeout` ms. A handler
+ * stays attached, so a late rejection is never reported as unhandled.
+ */
+function race(value, timeout, hook) {
+  return new PromiseCtor((resolve) => {
+    const timer = setTimer(() => {
+      resolve({ ok: false, error: timeoutError(timeout, hook) });
+    }, timeout);
+    const settle = (outcome) => {
+      clearTimer(timer);
+      resolve(outcome);
+    };
+    PromiseCtor.resolve(value).then(
+      (result) => settle({ ok: true, value: result }),
+      (error) => settle({ ok: false, error }),
+    );
+  });
+}
+
+/**
+ * Calls a test body or hook under its timeout. The elapsed time comes from Rust, so a
+ * spec that stubs the clock neither trips nor hides a timeout.
+ */
 async function invoke(fn, args, testId, timeout, hook) {
   internal.enter(testId, timeout, hook);
-  const outcome = { ok: true, value: undefined, error: undefined, elapsed: 0 };
+  let outcome;
   try {
     const value = fn(...args);
-    outcome.value = isThenable(value) ? await value : value;
+    if (isThenable(value)) {
+      outcome = await race(value, timeout, hook);
+    } else {
+      outcome = { ok: true, value };
+    }
   } catch (error) {
-    outcome.ok = false;
-    outcome.error = error;
+    outcome = { ok: false, error };
   }
-  outcome.elapsed = internal.leave();
+  const elapsed = internal.leave();
+  if (outcome.ok && elapsed > timeout) {
+    outcome = { ok: false, error: timeoutError(timeout, hook) };
+  }
+  outcome.elapsed = elapsed;
   return outcome;
 }
 
-function callHook(fn, testId) {
-  return invoke(fn, [], testId, state.options.hookTimeout, true);
+function callHook(hook, testId) {
+  const timeout = hook.timeout ?? state.options.hookTimeout;
+  return invoke(hook.fn, [], testId, timeout, true);
 }
 
 function hasRunnable(suite) {
@@ -280,20 +425,32 @@ function report(entry, status, failures, duration) {
   });
 }
 
-/** Reports every test under `suite` as skipped, or todo for a todo test. */
-function reportNotRun(suite) {
+/** Reports a test that does not run: skipped, todo, or a `.only` under CI. */
+function reportNotRun(entry, skipped) {
+  if (entry.status === 'todo') {
+    report(entry, 'todo', [], 0);
+  } else if (entry.status === 'only-under-ci' && !skipped) {
+    const message = '[compact-test] Unexpected .only modifier. Remove it';
+    report(entry, 'failed', [new ErrorCtor(message)], 0);
+  } else {
+    report(entry, 'skipped', [], 0);
+  }
+}
+
+/** Reports every test under `suite` as not run; `skipped` overrides a CI `.only`. */
+function reportSuiteNotRun(suite, skipped) {
   for (const child of suite.children) {
     if (child.kind === 'suite') {
-      reportNotRun(child);
+      reportSuiteNotRun(child, skipped);
     } else {
-      report(child, child.status === 'todo' ? 'todo' : 'skipped', [], 0);
+      reportNotRun(child, skipped);
     }
   }
 }
 
 async function runCleanups(cleanups, testId, failures) {
   for (const cleanup of cleanups.slice().reverse()) {
-    const outcome = await callHook(cleanup, testId);
+    const outcome = await callHook({ fn: cleanup }, testId);
     if (!outcome.ok) failures.push(outcome.error);
   }
 }
@@ -301,7 +458,7 @@ async function runCleanups(cleanups, testId, failures) {
 async function runBeforeEach(entry, chain, failures, cleanups) {
   for (const suite of chain) {
     for (const hook of suite.beforeEach) {
-      const outcome = await callHook(hook.fn, entry.id);
+      const outcome = await callHook(hook, entry.id);
       if (!outcome.ok) {
         failures.push(outcome.error);
         return;
@@ -315,7 +472,7 @@ async function runBeforeEach(entry, chain, failures, cleanups) {
 
 async function runTest(entry, chain) {
   if (entry.status !== 'run') {
-    report(entry, entry.status === 'todo' ? 'todo' : 'skipped', [], 0);
+    reportNotRun(entry, false);
     return;
   }
   const failures = [];
@@ -323,14 +480,14 @@ async function runTest(entry, chain) {
   let duration = 0;
   await runBeforeEach(entry, chain, failures, cleanups);
   if (failures.length === 0) {
-    const timeout = state.options.testTimeout;
+    const timeout = entry.timeout ?? state.options.testTimeout;
     const outcome = await invoke(entry.fn, [context], entry.id, timeout, false);
     duration = outcome.elapsed;
     if (!outcome.ok) failures.push(outcome.error);
   }
   for (const suite of chain.slice().reverse()) {
     for (const hook of suite.afterEach.slice().reverse()) {
-      const outcome = await callHook(hook.fn, entry.id);
+      const outcome = await callHook(hook, entry.id);
       if (!outcome.ok) failures.push(outcome.error);
     }
   }
@@ -340,7 +497,7 @@ async function runTest(entry, chain) {
 
 async function runAllHooks(suite, hooks, cleanups) {
   for (const hook of hooks) {
-    const outcome = await callHook(hook.fn, -1);
+    const outcome = await callHook(hook, -1);
     if (!outcome.ok) {
       reportSuiteError(suite, outcome.error);
       return false;
@@ -365,7 +522,7 @@ async function runSuite(suite, outer) {
     return;
   }
   if (!hasRunnable(suite)) {
-    reportNotRun(suite);
+    reportSuiteNotRun(suite, false);
     return;
   }
   const chain = [...outer, suite];
@@ -378,7 +535,7 @@ async function runSuite(suite, outer) {
       }
     }
   } else {
-    reportNotRun(suite);
+    reportSuiteNotRun(suite, true);
   }
   await runAllHooks(suite, afterAll, []);
   const failures = [];

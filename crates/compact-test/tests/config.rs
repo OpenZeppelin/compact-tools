@@ -94,13 +94,24 @@ fn a_root_that_is_missing_or_a_file_exits_two() {
 }
 
 #[test]
-fn an_unknown_flag_exits_two() {
-    support::binary(&support::fixture("basic"))
-        .arg("--no-such-flag")
-        .assert()
-        .code(2);
-    support::binary(&support::fixture("basic"))
-        .args(["--color", "sometimes"])
-        .assert()
-        .code(2);
+fn every_invalid_flag_exits_two_before_any_spec_runs() {
+    let invalid: [&[&str]; 7] = [
+        &["--no-such-flag"],
+        &["--color", "sometimes"],
+        &["--test-timeout", "0"],
+        &["--test-timeout", "2147483648"],
+        &["--hook-timeout", "0"],
+        &["--hook-timeout", "-1"],
+        &["--root"],
+    ];
+    for args in invalid {
+        let output = support::binary(&support::fixture("filter"))
+            .args(args)
+            .assert()
+            .code(2)
+            .get_output()
+            .clone();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(!stdout.contains("SPEC RAN"), "{args:?}: {stdout}");
+    }
 }

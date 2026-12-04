@@ -144,6 +144,7 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
             .unwrap_or(DEFAULT_HOOK_TIMEOUT_MS),
         name_pattern: options.test_name_pattern.clone(),
         builtins: options.builtins.clone(),
+        collect_deadline: options.collect_deadline,
     });
     let mut reports = Vec::with_capacity(files.len());
     for spec in &files {

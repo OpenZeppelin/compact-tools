@@ -1,0 +1,115 @@
+//! Timeouts and the deadline that stops a file whose code never yields. No assertion
+//! compares durations: bodies never settle or never yield.
+
+mod support;
+
+use std::time::Duration;
+
+use compact_test::{FileErrorKind, TestStatus};
+
+use support::{file, first_messages};
+
+fn messages(report: &compact_test::FileReport) -> Vec<String> {
+    first_messages(report)
+        .into_iter()
+        .map(Option::unwrap_or_default)
+        .collect()
+}
+
+#[test]
+fn the_most_specific_timeout_wins() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("timeouts", temp.path());
+    options.test_timeout = Some(40);
+    let report = support::run_with(&options);
+    let timeouts = file(&report, "timeouts.test.ts");
+    assert_eq!(
+        messages(timeouts),
+        [
+            "TestTimeoutError: Test timed out in 40ms.",
+            "TestTimeoutError: Test timed out in 50ms.",
+            "",
+            "TestTimeoutError: Test timed out in 60ms.",
+            "TestTimeoutError: Test timed out in 70ms.",
+            "TestTimeoutError: Test timed out in 80ms.",
+            "HookTimeoutError: Hook timed out in 90ms.",
+        ]
+    );
+    assert_eq!(timeouts.tests[2].status, TestStatus::Passed);
+    assert!(timeouts.errors.is_empty(), "{:?}", timeouts.errors);
+}
+
+#[test]
+fn a_test_api_timeout_out_of_range_is_refused() {
+    let report = support::run("timeouts-invalid");
+    let zero = &report.files[0];
+    assert!(zero.tests.is_empty());
+    assert_eq!(zero.errors[0].kind, FileErrorKind::Load);
+    assert_eq!(
+        zero.errors[0].failure.headline(),
+        "TypeError: compact-test: the timeout of \"zero\" must be 1 to 2147483647 ms, got 0"
+    );
+}
+
+#[test]
+fn a_test_that_never_yields_stops_its_file_and_fails_the_rest() {
+    let report = support::run("stop");
+    let spin = &report.files[0];
+    assert!(
+        spin.tests
+            .iter()
+            .all(|test| test.status == TestStatus::Failed)
+    );
+    assert_eq!(
+        spin.tests[0].failures[0].headline(),
+        "TestTimeoutError: Test timed out in 50ms.\ncompact-test stopped the file: the test did not yield"
+    );
+    assert_eq!(
+        messages(spin)[1..],
+        [
+            "Error: not run: the file was stopped after \"spins\" timed out",
+            "Error: not run: the file was stopped after \"spins\" timed out",
+        ]
+    );
+    assert_eq!(spin.errors.len(), 1);
+    assert_eq!(spin.errors[0].kind, FileErrorKind::Stopped);
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
+fn a_hook_that_never_yields_stops_its_file() {
+    let report = support::run("stop-hook");
+    let spin = &report.files[0];
+    assert_eq!(spin.tests[0].status, TestStatus::Failed);
+    assert_eq!(
+        spin.errors[0].failure.message,
+        "compact-test stopped the file: a hook or a callback between tests did not yield"
+    );
+    assert_eq!(spin.errors[0].kind, FileErrorKind::Stopped);
+}
+
+#[test]
+fn a_spec_that_never_finishes_loading_is_stopped() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("stop-load", temp.path());
+    options.collect_deadline = Duration::from_millis(200);
+    let report = support::run_with(&options);
+    let spin = &report.files[0];
+    assert!(spin.tests.is_empty());
+    assert_eq!(spin.errors[0].kind, FileErrorKind::Stopped);
+    assert_eq!(
+        spin.errors[0].failure.message,
+        "compact-test stopped the file: loading the spec did not yield"
+    );
+}
+
+#[test]
+fn a_stubbed_clock_neither_trips_nor_hides_a_timeout() {
+    let report = support::run("clock");
+    let stubbed = &report.files[0];
+    assert_eq!(
+        messages(stubbed),
+        ["TestTimeoutError: Test timed out in 50ms.", ""]
+    );
+    assert_eq!(stubbed.tests[1].status, TestStatus::Passed);
+}
