@@ -65,17 +65,29 @@ fn pending_timers_do_not_keep_a_file_running() {
     assert_eq!(report.files[0].status(), FileStatus::Passed);
 }
 
-#[test]
-fn patching_globals_never_turns_a_failure_into_a_pass() {
-    let report = support::run("sabotage");
+/// Each `sabotage` file with the verdicts its tests must keep.
+fn sabotage_verdicts() -> [(&'static str, Vec<Verdict>); 8] {
     let timeout = s("TestTimeoutError: Test timed out in 50ms.");
     let fails = s("AssertionError: expected 1 to be 2 // Object.is equality");
-    let cases: [(&str, Vec<Verdict>); 7] = [
+    [
         (
             "promise.test.ts",
             vec![
                 (TestStatus::Failed, Some(timeout.clone())),
                 (TestStatus::Failed, Some(fails.clone())),
+                (TestStatus::Passed, None),
+            ],
+        ),
+        (
+            "promise-statics.test.ts",
+            vec![
+                (TestStatus::Failed, Some(timeout.clone())),
+                (TestStatus::Failed, Some(s("Error: boom"))),
+                (
+                    TestStatus::Failed,
+                    Some(s("Error: expected 2 to be undefined // Object.is equality")),
+                ),
+                (TestStatus::Failed, None),
                 (TestStatus::Passed, None),
             ],
         ),
@@ -126,8 +138,13 @@ fn patching_globals_never_turns_a_failure_into_a_pass() {
             "polyfill-first.test.ts",
             vec![(TestStatus::Failed, Some(fails))],
         ),
-    ];
-    for (name, expected) in cases {
+    ]
+}
+
+#[test]
+fn patching_globals_never_turns_a_failure_into_a_pass() {
+    let report = support::run("sabotage");
+    for (name, expected) in sabotage_verdicts() {
         let patched = file(&report, name);
         let got: Vec<Verdict> = patched
             .tests

@@ -7,6 +7,7 @@ const ErrorCtor = Error;
 const TypeErrorCtor = TypeError;
 const ProxyCtor = Proxy;
 const PromiseCtor = Promise;
+const promiseResolve = Promise.resolve.bind(Promise);
 const RegExpCtor = RegExp;
 const StringCtor = String;
 const defineProperty = Object.defineProperty;
@@ -421,7 +422,7 @@ function race(value, timeout, hook) {
       clearTimer(timer);
       resolve(outcome);
     };
-    PromiseCtor.resolve(value).then(
+    promiseResolve(value).then(
       (result) => settle({ ok: true, value: result }),
       (error) => settle({ ok: false, error }),
     );

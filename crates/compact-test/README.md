@@ -569,9 +569,9 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 - Heap exhaustion: V8's fatal out-of-memory error kills the process (signal 5, exit
   133 on Linux). No report and no JSON file; every file's result is lost.
 - Patching globals:
-  - Replacing `Promise`, `setTimeout`, `clearTimeout`, `Date.now`, `performance.now`,
-    `Object.is`, `Object.keys`, `Symbol.for`, `console` or the runner's internal global
-    changes no verdict.
+  - Replacing `Promise`, `Promise.resolve`, `Promise.reject`, `setTimeout`,
+    `clearTimeout`, `Date.now`, `performance.now`, `Object.is`, `Object.keys`,
+    `Symbol.for`, `console` or the runner's internal global changes no verdict.
   - Replacing a prototype method the runner calls is not guarded: `RegExp.prototype`,
     `Array.prototype`, `Promise.prototype.then`, `Function.prototype.call` and
     `apply`. After `RegExp.prototype.test = () => true`, a failing `toMatch` passes.
