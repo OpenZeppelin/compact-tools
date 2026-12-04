@@ -95,17 +95,19 @@ fn a_root_that_is_missing_or_a_file_exits_two() {
 
 #[test]
 fn every_invalid_flag_exits_two_before_any_spec_runs() {
-    let invalid: [&[&str]; 7] = [
+    let invalid: [&[&str]; 9] = [
         &["--no-such-flag"],
         &["--color", "sometimes"],
         &["--test-timeout", "0"],
         &["--test-timeout", "2147483648"],
         &["--hook-timeout", "0"],
         &["--hook-timeout", "-1"],
+        &["--jobs", "0"],
+        &["--jobs", "-1"],
         &["--root"],
     ];
     for args in invalid {
-        let output = support::binary(&support::fixture("filter"))
+        let output = support::bare_binary(&support::fixture("filter"))
             .args(args)
             .assert()
             .code(2)

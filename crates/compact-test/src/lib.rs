@@ -21,6 +21,7 @@ mod mock;
 mod ops;
 pub mod report;
 mod result;
+mod schedule;
 
 use std::borrow::Cow;
 use std::num::NonZeroUsize;
@@ -149,11 +150,15 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
         temp_dir: options.temp_dir.clone(),
     });
     let mut reports = Vec::with_capacity(files.len());
-    for spec in &files {
-        let report = file::run_file(&context, spec);
-        listener.file_done(&report);
-        reports.push(report);
-    }
+    schedule::schedule(
+        files,
+        options.jobs,
+        |spec| file::run_file(&context, spec),
+        |report| {
+            listener.file_done(&report);
+            reports.push(report);
+        },
+    );
     reports.sort_by(|a, b| a.relative.cmp(&b.relative));
     Ok(RunReport {
         files: reports,
