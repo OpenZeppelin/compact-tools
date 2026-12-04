@@ -339,9 +339,11 @@ Matcher arguments:
 - `expect(actual, message)`: `message: ` prefixes every failure.
 - `.not` inverts the verdict. A second `.not` on one chain throws `compact-test: .not.not
   is not supported`.
-- `.resolves` and `.rejects` take a promise, or a function they call. The settled value,
-  or the rejection reason, is the actual: `rejects.toThrow('x')` matches a rejected
-  string too. A function that throws at once fails the test with that error.
+- `.resolves` takes a promise. `.rejects` takes a promise, or a function it calls. Any
+  other value throws `You must provide a Promise to expect() when using .<mode>, not
+  '<type>'.`, and `.resolves` never calls a function. The settled value, or the
+  rejection reason, is the actual: `rejects.toThrow('x')` matches a rejected string
+  too. A function that throws at once fails the test with that error.
 - An assertion through `.resolves` or `.rejects` returns a thenable. One never awaited
   fails its test: with its own error when it failed, else with vitest's "was not
   awaited" error.
@@ -562,7 +564,6 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `toContain(undefined)` on an array with a hole | Fails: `indexOf` skips holes | Passes |
 | One `RegExp` with the `g` flag given to `toThrow` twice | Matches from index 0 both times | The second use starts at the `lastIndex` the first left, and fails |
 | `.not.not` | Throws `TypeError: compact-test: .not.not is not supported` | Treats a repeated `.not` as one: `expect(1).not.not.toBe(2)` passes |
-| `expect(fn).resolves` | Calls `fn` and judges what its promise resolves to | `TypeError: You must provide a Promise to expect() when using .resolves, not 'function'` |
 | Mock calls between tests | Cleared before each test, always | Cleared by the default `clearMocks: true`, which a config can turn off |
 | End of a test body or hook | One event-loop turn after it settles: an immediate or a floating rejection it left is reported under it. An error from a 0 ms timer it left is reported under the test running when the timer fires, or on the file | Ends when it settles (not recorded) |
 | Options object of a test or suite | `timeout` only; `fails`, `skip`, `retry` or any other key fails the file at load | Honoured |

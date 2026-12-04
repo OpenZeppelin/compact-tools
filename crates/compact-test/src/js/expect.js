@@ -462,7 +462,8 @@ function assertionText(state, name, args) {
 function settle(state, name, args) {
   const { actual, mode } = state;
   let source = actual;
-  if (typeof actual === 'function') {
+  // vitest calls a function under `.rejects` only.
+  if (mode === 'rejects' && typeof actual === 'function') {
     try {
       source = actual();
     } catch (error) {

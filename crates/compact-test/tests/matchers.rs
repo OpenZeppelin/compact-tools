@@ -32,6 +32,18 @@ fn equality_and_to_throw_judge_structures_as_vitest_recorded() {
 }
 
 #[test]
+fn resolves_and_rejects_take_promises_as_vitest_recorded() {
+    Case {
+        group: "matchers",
+        name: "settle",
+        filter: "settle.test.ts",
+        configure: pinned,
+        differences: &[],
+    }
+    .check();
+}
+
+#[test]
 fn argument_kinds_and_not_forms_fail_as_vitest_recorded() {
     Case {
         group: "matchers",
