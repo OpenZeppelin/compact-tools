@@ -3,6 +3,7 @@
 import { equals } from 'compact-test/internal/equals';
 import { addMatchers } from 'compact-test/internal/expect';
 import { display } from 'compact-test/internal/format';
+import { beforeEveryTest } from 'compact-test/internal/runner';
 
 const internal = globalThis[Symbol.for('compact-test.internal')];
 const TypeErrorCtor = TypeError;
@@ -105,6 +106,9 @@ function clearAllMocks() {
     state.results.length = 0;
   }
 }
+
+// vitest's default `clearMocks`: each test starts with no recorded calls.
+beforeEveryTest(clearAllMocks);
 
 function isBare(specifier) {
   if (typeof specifier !== 'string' || specifier === '') return false;
