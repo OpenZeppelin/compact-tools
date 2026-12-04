@@ -224,8 +224,9 @@ supported` when called.
   4. `-t`, on top.
 - A `describe` with no test under it is a suite error, `No test found in suite <name>`,
   even when every test beside it is skipped or filtered out by `-t`; its `beforeAll` and
-  `afterAll` still run. A `.skip` or `.todo` above it, or a `.only` elsewhere in its
-  file, hides it. A file that registers nothing fails with `No test suite found in file
+  `afterAll` still run. A `.skip` or `.todo` above it, its own `.todo`, or a `.only`
+  elsewhere in its file, hides it. Its own `.skip` does not, nor does leaving out the
+  function. A file that registers nothing fails with `No test suite found in file
   <path>`.
 
 ### Hooks
@@ -336,10 +337,10 @@ Matcher arguments:
 ### `expect` modifiers
 
 - `expect(actual, message)`: `message: ` prefixes every failure.
-- `.not` inverts the verdict.
+- `.not` inverts the verdict; `.not.not` inverts it twice.
 - `.resolves` and `.rejects` take a promise, or a function they call. The settled value,
   or the rejection reason, is the actual: `rejects.toThrow('x')` matches a rejected
-  string too. A function that throws at once counts as a rejection.
+  string too. A function that throws at once fails the test with that error.
 - An assertion through `.resolves` or `.rejects` returns a thenable. One never awaited
   fails its test: with its own error when it failed, else with vitest's "was not
   awaited" error.
@@ -546,11 +547,21 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | A timeout of `0` or `Infinity` | Refused: test API, CLI and `[test]` take 1 to 2147483647 ms | No timeout |
 | `.only` with `CI` set | Every test under a `.only`, its own or a `describe.only`, fails without running: `[compact-test] Unexpected .only modifier. Remove it` | `it.only` fails with a `[Vitest]` message (recorded) |
 | `.only` with `CI` set, left out by `-t` | Still fails; exit 1 | Still fails; exit 0 when `-t` selected no other test (recorded) |
+| `describe.only` holding an `it.only` | Every test in the `describe` runs | Only the `it.only` runs; the others are `skipped` |
+| `it.todo` left out by `-t` | `todo` | `skipped` |
+| `describe.skip(name, fn)` with no test in it, `describe(name)` with no function | Suite error: `No test found in suite <name>` | No error |
 | `-t` selecting no test | Exit 1, unless `--pass-with-no-tests` | Exit 0 (recorded) |
 | A spec file or directory reached through a symlink | Skipped, nothing printed | Run |
 | A sync test that never returns | The file is stopped; its remaining tests fail as not run | Hangs |
 | A spec that never finishes loading | Stopped after 60 s | Waits |
 | A matcher argument of the wrong kind | Throws, so the test fails, under `.not` too | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` pass (recorded); other wrong kinds fail with chai's message |
+| `toBeInstanceOf` of an object with `Symbol.hasInstance` | Fails: needs a constructor | Uses `Symbol.hasInstance` |
+| `toEqual` of an `Array` subclass instance and `[]` | Fails: not the same constructor | Passes |
+| `toHaveProperty` with a path that starts with a bracket (`'[0]'`) | Fails | Reads index `0` |
+| `toContain(undefined)` on an array with a hole | Fails: `indexOf` skips holes | Passes |
+| One `RegExp` with the `g` flag given to `toThrow` twice | Matches from index 0 both times | The second use starts at the `lastIndex` the first left, and fails |
+| `.not.not` | Inverts twice: `expect(1).not.not.toBe(1)` passes | Inverts once: fails, `expected 1 not to be 1` |
+| `expect(fn).resolves` | Calls `fn` and judges what its promise resolves to | `TypeError: You must provide a Promise to expect() when using .resolves, not 'function'` |
 | Mock calls between tests | Cleared before each test, always | Cleared by the default `clearMocks: true`, which a config can turn off |
 | End of a test body or hook | One event-loop turn after it settles: an immediate or a floating rejection it left is reported under it. An error from a 0 ms timer it left is reported under the test running when the timer fires, or on the file | Ends when it settles (not recorded) |
 | Options object of a test or suite | `timeout` only; `fails`, `skip`, `retry` or any other key fails the file at load | Honoured |
@@ -582,8 +593,10 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
     `clearTimeout`, `Date.now`, `performance.now`, `Object.is`, `Object.keys`,
     `Symbol.for`, `console` or the runner's internal global changes no verdict.
   - Replacing a prototype method the runner calls is not guarded: `RegExp.prototype`,
-    `Array.prototype`, `Promise.prototype.then`, `Function.prototype.call` and
-    `apply`. After `RegExp.prototype.test = () => true`, a failing `toMatch` passes.
+    `Array.prototype`, `String.prototype`, `Promise.prototype.then`,
+    `Function.prototype.call` and `apply`. After `RegExp.prototype.test = () => true`,
+    a failing `toMatch` passes; after `String.prototype.includes = () => true`, a
+    failing `toThrow('other')`, `toContain('x')` or `toMatch('x')` passes.
   - The runner's internals sit on `globalThis[Symbol.for('compact-test.internal')]`,
     readable by specs. It is not a security boundary.
   - A spec or its source importing `compact-test/internal/*` fails: `Cannot find
