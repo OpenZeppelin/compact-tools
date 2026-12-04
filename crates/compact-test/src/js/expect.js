@@ -19,7 +19,8 @@ const internal = globalThis[Symbol.for('compact-test.internal')];
 const ErrorCtor = Error;
 const TypeErrorCtor = TypeError;
 const ProxyCtor = Proxy;
-const PromiseCtor = Promise;
+const promiseResolve = Promise.resolve.bind(Promise);
+const promiseReject = Promise.reject.bind(Promise);
 const RegExpCtor = RegExp;
 const MapCtor = Map;
 const SetCtor = Set;
@@ -465,7 +466,7 @@ function settle(state, name, args) {
     try {
       source = actual();
     } catch (error) {
-      return PromiseCtor.reject(error);
+      return promiseReject(error);
     }
   }
   if (!isThenable(source)) {
@@ -473,7 +474,7 @@ function settle(state, name, args) {
     throw new TypeErrorCtor(message);
   }
   const settled = (value, rejected) => ({ ...state, actual: value, rejected });
-  return PromiseCtor.resolve(source).then(
+  return promiseResolve(source).then(
     (value) => {
       if (mode === 'rejects') {
         const message = `promise resolved "${display(value)}" instead of rejecting`;

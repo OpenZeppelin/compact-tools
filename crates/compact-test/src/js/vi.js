@@ -8,7 +8,7 @@ import { beforeEveryTest } from 'compact-test/internal/runner';
 const internal = globalThis[Symbol.for('compact-test.internal')];
 const TypeErrorCtor = TypeError;
 const ErrorCtor = Error;
-const PromiseCtor = Promise;
+const promiseResolve = Promise.resolve.bind(Promise);
 const ProxyCtor = Proxy;
 const StringCtor = String;
 const defineProperty = Object.defineProperty;
@@ -75,11 +75,11 @@ function fn(impl) {
     return spy;
   };
   spy.mockResolvedValue = (value) => {
-    state.impl = () => PromiseCtor.resolve(value);
+    state.impl = () => promiseResolve(value);
     return spy;
   };
   spy.mockResolvedValueOnce = (value) => {
-    state.once.push(() => PromiseCtor.resolve(value));
+    state.once.push(() => promiseResolve(value));
     return spy;
   };
   for (const name of UNSUPPORTED_METHODS) {
