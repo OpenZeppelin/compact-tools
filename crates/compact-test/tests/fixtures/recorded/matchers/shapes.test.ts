@@ -13,6 +13,16 @@ class Bag {
   }
 }
 
+class OtherBag {
+  #items: number[];
+  constructor(items: number[]) {
+    this.#items = items;
+  }
+  *[Symbol.iterator]() {
+    yield* this.#items;
+  }
+}
+
 function* counter(limit: number) {
   for (let index = 0; index < limit; index += 1) yield index;
 }
@@ -97,6 +107,9 @@ describe('array keys', () => {
   it('toEqual set with an extra key', () => {
     expect(Object.assign(new Set(), { extra: 1 })).toEqual(new Set());
   });
+  it('toEqual array with a key one past the largest index', () => {
+    expect(Object.assign([1], { '4294967295': 1 })).toEqual([1]);
+  });
 });
 
 describe('urls', () => {
@@ -138,6 +151,9 @@ describe('iterables', () => {
   });
   it('toEqual custom iterables of different lengths', () => {
     expect(new Bag([1])).toEqual(new Bag([1, 2]));
+  });
+  it('toEqual custom iterables of different classes', () => {
+    expect(new Bag([1])).toEqual(new OtherBag([1]));
   });
   it('toEqual generators with different members', () => {
     expect(counter(1)).toEqual(counter(2));
