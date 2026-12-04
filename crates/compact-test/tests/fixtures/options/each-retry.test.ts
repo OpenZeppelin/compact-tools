@@ -1,3 +1,3 @@
 import { it } from 'vitest';
 
-it.each([1])('row %i', () => {}, { retry: 2 });
+it.each([1])('row %i', { retry: 2 }, () => {});

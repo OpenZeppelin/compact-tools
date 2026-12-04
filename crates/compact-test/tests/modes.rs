@@ -2,7 +2,7 @@
 
 mod support;
 
-use compact_test::{FileErrorKind, TestStatus};
+use compact_test::{FileErrorKind, RunReport, TestStatus};
 
 use support::{file, first_messages, statuses};
 
@@ -42,26 +42,42 @@ fn an_option_other_than_timeout_fails_the_file_at_load() {
         ("describe-skip.test.ts", "skip"),
         ("each-retry.test.ts", "retry"),
         ("fails.test.ts", "fails"),
+        ("inherited.test.ts", "fails"),
         ("only-repeats.test.ts", "repeats"),
     ];
     for (relative, key) in refused {
-        let refused = file(&report, relative);
-        assert!(refused.tests.is_empty(), "{relative}: {:?}", refused.tests);
-        let errors: Vec<_> = refused
-            .errors
-            .iter()
-            .map(|error| (error.kind, error.failure.headline()))
-            .collect();
         let message = format!("Error: compact-test: test option '{key}' is not supported");
-        assert_eq!(errors, [(FileErrorKind::Load, message)], "{relative}");
+        assert_eq!(load_errors(&report, relative), [message], "{relative}");
     }
     assert_eq!(
         statuses(file(&report, "timeout.test.ts")),
         [
             (s("timeouts > takes an options object"), TestStatus::Passed),
-            (s("timeouts > takes options last"), TestStatus::Passed),
+            (s("timeouts > takes a timeout last"), TestStatus::Passed),
         ]
     );
+}
+
+#[test]
+fn options_after_the_function_fail_the_file_at_load() {
+    let report = support::run("options");
+    let message = "TypeError: compact-test: it(name, fn, options) is not supported; \
+                   pass options as the second argument";
+    assert_eq!(load_errors(&report, "options-last.test.ts"), [message]);
+}
+
+/// The headlines of a file that failed to load and reported no test.
+fn load_errors(report: &RunReport, relative: &str) -> Vec<String> {
+    let refused = file(report, relative);
+    assert!(refused.tests.is_empty(), "{relative}: {:?}", refused.tests);
+    refused
+        .errors
+        .iter()
+        .map(|error| {
+            assert_eq!(error.kind, FileErrorKind::Load, "{relative}");
+            error.failure.headline()
+        })
+        .collect()
 }
 
 #[test]
