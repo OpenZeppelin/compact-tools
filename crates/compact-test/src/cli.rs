@@ -8,6 +8,9 @@ use clap::{Parser, ValueEnum};
 
 use crate::RunOptions;
 
+/// The default worker count's ceiling: each runtime costs tens of MiB.
+const MAX_DEFAULT_JOBS: NonZeroUsize = NonZeroUsize::new(8).expect("8 is not zero");
+
 /// `compact-test [OPTIONS] [FILTER]...`
 #[derive(Debug, Parser)]
 #[command(
@@ -23,6 +26,10 @@ pub struct Cli {
     /// Run only tests whose `ancestor > title` matches this JS regular expression.
     #[arg(short = 't', long, value_name = "REGEX")]
     pub test_name_pattern: Option<String>,
+
+    /// Files run at once [default: the CPU count, at most 8].
+    #[arg(short = 'j', long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub jobs: Option<u32>,
 
     /// Test timeout in ms, over `[test] test_timeout`.
     #[arg(long, value_name = "MS", value_parser = timeout)]
@@ -81,6 +88,10 @@ impl Cli {
         };
         let mut options = RunOptions::new(start, host.cwd, host.temp_dir);
         options.ci = is_ci(&host.env);
+        options.jobs = self
+            .jobs
+            .and_then(|jobs| NonZeroUsize::new(usize::try_from(jobs).ok()?))
+            .unwrap_or_else(|| host.cpus.min(MAX_DEFAULT_JOBS));
         options.color = match self.color {
             ColorWhen::Always => true,
             ColorWhen::Never => false,
@@ -167,6 +178,19 @@ mod tests {
                 .color
         );
         assert!(!parse(&["--color", "never"]).options(host(&[], true)).color);
+    }
+
+    #[test]
+    fn jobs_default_to_the_cpu_count_at_most_eight() {
+        let with_cpus = |cpus: usize, args: &[&str]| {
+            let mut host = host(&[], false);
+            host.cpus = NonZeroUsize::new(cpus).unwrap();
+            parse(args).options(host).jobs.get()
+        };
+        assert_eq!(with_cpus(16, &[]), 8);
+        assert_eq!(with_cpus(2, &[]), 2);
+        assert_eq!(with_cpus(16, &["-j", "12"]), 12);
+        assert!(Cli::try_parse_from(["compact-test", "--jobs", "0"]).is_err());
     }
 
     #[test]

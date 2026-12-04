@@ -81,11 +81,14 @@ pub fn first_messages(file: &FileReport) -> Vec<Option<String>> {
 /// The binary with an empty environment, no colour and one job, so the host (such as
 /// `CI=true` on GitHub) cannot change its behaviour.
 pub fn binary(cwd: &Path) -> assert_cmd::Command {
-    let mut command = assert_cmd::Command::cargo_bin("compact-test").unwrap();
+    let mut command = bare_binary(cwd);
+    command.args(["--color", "never", "--jobs", "1"]);
     command
-        .env_clear()
-        .current_dir(cwd)
-        .arg("--color")
-        .arg("never");
+}
+
+/// The binary with an empty environment and no arguments.
+pub fn bare_binary(cwd: &Path) -> assert_cmd::Command {
+    let mut command = assert_cmd::Command::cargo_bin("compact-test").unwrap();
+    command.env_clear().current_dir(cwd);
     command
 }
