@@ -13,6 +13,8 @@ const StringCtor = String;
 const defineProperty = Object.defineProperty;
 const hasOwn = Object.hasOwn;
 const ownKeys = Reflect.ownKeys;
+const objectKeys = Object.keys;
+const getPrototypeOf = Object.getPrototypeOf;
 const isArray = Array.isArray;
 const NumberIsFinite = Number.isFinite;
 const setTimer = setTimeout;
@@ -126,8 +128,9 @@ function checkTimeout(what, timeout) {
 }
 
 /**
- * `(fn)`, `(fn, timeout)`, `(fn, { timeout })` or `({ timeout }, fn)`. Any other option
- * key throws: ignoring `fails` or `skip` would change a verdict.
+ * `(fn)`, `(fn, timeout)` or `({ timeout }, fn)`. Options after the function throw, as
+ * in vitest. Any option key but `timeout`, own or inherited, throws: ignoring `fails`
+ * or `skip` would change a verdict.
  */
 function parseArgs(api, first, second) {
   const optionsFirst = first !== null && typeof first === 'object';
@@ -138,8 +141,16 @@ function parseArgs(api, first, second) {
   }
   if (typeof options === 'number') return { fn, timeout: options };
   if (options === undefined) return { fn, timeout: undefined };
+  if (!optionsFirst && options !== null && typeof options === 'object') {
+    const message = `compact-test: ${api}(name, fn, options) is not supported; pass options as the second argument`;
+    throw new TypeErrorCtor(message);
+  }
   if (options !== null && typeof options === 'object') {
-    for (const key of ownKeys(options)) {
+    const keys = ownKeys(options);
+    for (let at = getPrototypeOf(options); at; at = getPrototypeOf(at)) {
+      keys.push(...objectKeys(at));
+    }
+    for (const key of keys) {
       if (key === 'timeout') continue;
       const message = `compact-test: test option '${StringCtor(key)}' is not supported`;
       throw new ErrorCtor(message);

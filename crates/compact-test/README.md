@@ -207,12 +207,13 @@ supported` when called.
 
 | Form | Rule |
 |---|---|
-| `describe(name, fn)`, `(name, fn, timeout)`, `(name, { timeout }, fn)`, `(name, fn, { timeout })` | The same four forms for `it` and its alias `test`. A name is a string, or a function standing for its `name` |
+| `describe(name, fn)`, `(name, fn, timeout)`, `(name, { timeout }, fn)` | The same three forms for `it` and its alias `test`. A name is a string, or a function standing for its `name` |
 | `.skip`, `.only`, `.todo`, `.skipIf(cond)`, `.runIf(cond)`, `.each(rows)` | On `describe` and `it`, chainable: `describe.skipIf(c).each(rows)` |
 | `it(name)` with no function | `todo` |
 
-- An options object takes `timeout` only. Any other key fails the file at load:
-  `compact-test: test option '<key>' is not supported`.
+- An options object takes `timeout` only. Any other key, own or inherited, fails the
+  file at load: `compact-test: test option '<key>' is not supported`. An options object
+  after the function fails it too, as in vitest.
 - A `describe` callback must be synchronous. One that returns a promise is a suite
   error; its tests still run.
 - A test function receives a context that throws on any read.
