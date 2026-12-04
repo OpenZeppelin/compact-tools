@@ -5,9 +5,11 @@
 //! count, colour and the temp directory are [`RunOptions`] fields that only the binary
 //! fills from the host.
 //!
-//! `discover` lists the spec files, `file` runs one file on its own JS thread and assembles
-//! its report from what the `ops` received, `result` holds the report types and `report`
-//! renders them. The test API itself is JavaScript under `src/js/`.
+//! `config` reads the `[test]` table and `discover` lists the spec files. `schedule` runs
+//! them on worker threads; `file` runs one file on its own JS thread and assembles its
+//! report from what the `ops` received, and `mock` serves `vi.mock` facades through the
+//! engine's module hook. `result` holds the report types and `report` renders them. The
+//! test API itself is JavaScript under `src/js/`.
 
 #![forbid(unsafe_code)]
 #![warn(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
