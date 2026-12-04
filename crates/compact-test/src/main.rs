@@ -4,7 +4,7 @@
 
 use std::io::{self, IsTerminal, Write};
 use std::num::NonZeroUsize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
@@ -37,7 +37,7 @@ fn run(cli: &Cli) -> Result<u8> {
             .collect(),
         stdout_is_terminal: io::stdout().is_terminal(),
         cpus: std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN),
-        temp_dir: std::env::temp_dir(),
+        temp_dir: temp_dir(),
     };
     let options = cli.options(host);
     let json_to_stdout = cli.json.as_deref() == Some(Path::new("-"));
@@ -56,6 +56,17 @@ fn run(cli: &Cli) -> Result<u8> {
         write_json(path, &report, cli.pass_with_no_tests)?;
     }
     Ok(report.exit_code(cli.pass_with_no_tests))
+}
+
+/// The OS temp directory. An empty or relative `TMPDIR` is ignored for `/tmp`, std's own
+/// default: it would put generated files in the working directory, usually the project.
+fn temp_dir() -> PathBuf {
+    let dir = std::env::temp_dir();
+    if dir.is_absolute() {
+        dir
+    } else {
+        PathBuf::from("/tmp")
+    }
 }
 
 /// Why no test ran, when no file failed and the filters or `-t` selected nothing.

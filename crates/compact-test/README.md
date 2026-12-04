@@ -175,7 +175,9 @@ Environment:
   [differences](#differences-from-vitest)).
 - `process.cwd()` is the invocation directory.
 - `vi.mock` writes its generated modules under the OS temp directory, one directory per
-  file, removed when the file ends. Nothing is written into the project.
+  file, removed when the file ends. The temp directory is `TMPDIR`, or `/tmp` when
+  `TMPDIR` is empty or relative. Nothing is written into the project unless `TMPDIR`
+  is inside it, which is not refused.
 
 ## Test API
 
