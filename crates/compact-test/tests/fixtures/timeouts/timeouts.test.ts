@@ -9,7 +9,7 @@ describe('timeouts', () => {
 
   it('runs after the timed-out test', () => {
     expect(1).toBe(1);
-  });
+  }, 60_000);
 });
 
 describe('describe timeout', { timeout: 60 }, () => {
