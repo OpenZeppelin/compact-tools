@@ -68,7 +68,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
 | `missing-import` | the file | the engine's resolution error names the absolute path |
 
-## Ruled differences
+## Deliberate differences
 
 Asserted as compact-test's behaviour in the Rust tests, with vitest's verdict kept here.
 

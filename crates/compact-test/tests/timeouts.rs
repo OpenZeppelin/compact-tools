@@ -173,3 +173,76 @@ fn a_spec_flooding_the_console_is_still_stopped() {
     let written: usize = flood.console.iter().map(|chunk| chunk.text.len()).sum();
     assert!(written >= 10_000_000, "{written}");
 }
+
+/// A temp directory holding one spec per `(name, source)`.
+fn specs(sources: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, source) in sources {
+        let body = format!("import {{ beforeEach, describe, it }} from 'vitest';\n{source}\n");
+        std::fs::write(dir.path().join(format!("{name}.test.ts")), body).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn every_test_api_timeout_out_of_range_is_refused() {
+    let dir = specs(&[
+        ("negative", "it('t', () => {}, -1);"),
+        ("infinite", "it('t', () => {}, Infinity);"),
+        ("nan", "it('t', () => {}, NaN);"),
+        ("string", "it('t', () => {}, '50' as never);"),
+        ("too-large", "it('t', () => {}, 2 ** 31);"),
+        (
+            "describe",
+            "describe('d', { timeout: 0 }, () => { it('t', () => {}); });",
+        ),
+        ("hook", "beforeEach(() => {}, 0);\nit('t', () => {});"),
+    ]);
+    let temp = tempfile::tempdir().unwrap();
+    let options = compact_test::RunOptions::new(dir.path(), dir.path(), temp.path());
+    let report = support::run_with(&options);
+    assert_eq!(report.files.len(), 7);
+    for refused in &report.files {
+        assert!(refused.tests.is_empty(), "{}", refused.relative);
+        assert_eq!(
+            refused.errors[0].kind,
+            FileErrorKind::Load,
+            "{}",
+            refused.relative
+        );
+        // A string is refused as a wrong argument kind, the rest for their range.
+        let message = &refused.errors[0].failure.message;
+        assert!(
+            message.contains("must be 1 to 2147483647 ms")
+                || message.contains("expects a timeout or an options object"),
+            "{}: {:?}",
+            refused.relative,
+            refused.errors[0].failure
+        );
+    }
+}
+
+#[test]
+fn every_load_that_never_finishes_is_stopped() {
+    let dir = specs(&[
+        ("describe-spin", "describe('d', () => { for (;;) {} });"),
+        (
+            "long-timer",
+            "await new Promise((resolve) => setTimeout(resolve, 2 ** 31 - 1));",
+        ),
+    ]);
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = compact_test::RunOptions::new(dir.path(), dir.path(), temp.path());
+    options.collect_deadline = Duration::from_millis(200);
+    let report = support::run_with(&options);
+    assert_eq!(report.files.len(), 2);
+    for stopped in &report.files {
+        assert!(stopped.tests.is_empty(), "{}", stopped.relative);
+        assert_eq!(
+            stopped.errors[0].failure.message,
+            "compact-test stopped the file: loading the spec did not yield",
+            "{}",
+            stopped.relative
+        );
+    }
+}

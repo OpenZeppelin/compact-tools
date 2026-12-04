@@ -38,7 +38,7 @@ pub struct Case<'a> {
     pub name: &'a str,
     pub filter: &'a str,
     pub configure: fn(&mut RunOptions),
-    /// Ruled differences from vitest, each listed in the fixtures README.
+    /// Deliberate differences from vitest, each listed in the fixtures README.
     pub differences: &'a [Difference<'a>],
 }
 
