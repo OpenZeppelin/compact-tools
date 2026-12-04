@@ -11,5 +11,5 @@ describe('a stubbed clock', () => {
     Date.now = () => 1e15;
     performance.now = () => 1e15;
     expect(1).toBe(1);
-  }, 50);
+  }, 60_000);
 });
