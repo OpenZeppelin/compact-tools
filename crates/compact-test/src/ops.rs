@@ -20,7 +20,7 @@ use deno_core::{Extension, OpState, extension, op2};
 use serde::Deserialize;
 
 use crate::mock::op_ct_mock;
-use crate::result::TestStatus;
+use crate::result::{TestStatus, UnhandledKind};
 
 /// The file state, shared by the ops and the console sink on the file's JS thread.
 pub(crate) type Shared = Rc<RefCell<FileState>>;
@@ -32,6 +32,8 @@ pub(crate) struct FileState {
     /// One slot per planned test, by id.
     pub outcomes: Vec<Option<Outcome>>,
     pub suite_errors: Vec<SuiteError>,
+    /// Uncaught errors, each with the test running when it arrived.
+    pub unhandled: Vec<(ErrorPayload, UnhandledKind, Option<u32>)>,
     pub console: Vec<(Stream, Option<u32>, String)>,
     /// Ops the runner should never have sent: a second plan, an unknown or repeated id.
     pub violations: Vec<String>,
@@ -238,6 +240,19 @@ fn op_ct_suite_error(state: &mut OpState, #[serde] error: SuiteError) {
 }
 
 #[op2]
+fn op_ct_unhandled(state: &mut OpState, #[serde] error: ErrorPayload, #[string] kind: &str) {
+    let kind = if kind == "rejection" {
+        UnhandledKind::Rejection
+    } else {
+        UnhandledKind::Exception
+    };
+    with_state(state, |file| {
+        let running = file.current;
+        file.unhandled.push((error, kind, running));
+    });
+}
+
+#[op2]
 #[string]
 fn op_ct_diff(#[string] expected: &str, #[string] received: &str) -> String {
     line_diff(expected, received)
@@ -279,7 +294,8 @@ extension!(
         op_ct_mock,
         op_ct_plan,
         op_ct_result,
-        op_ct_suite_error
+        op_ct_suite_error,
+        op_ct_unhandled
     ],
     js = [dir "src/js", "ext:compact_test/capture.js" = "capture.js"],
 );

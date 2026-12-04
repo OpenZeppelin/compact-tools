@@ -18,6 +18,7 @@ use crate::ops::{
 };
 use crate::result::{
     ConsoleChunk, Failure, FileError, FileErrorKind, FileReport, TestReport, TestStatus,
+    UnhandledError, UnhandledKind,
 };
 
 /// The runner's built-in modules: specifier and source.
@@ -79,6 +80,7 @@ pub(crate) struct Parts {
     pub plan: Option<Plan>,
     pub outcomes: Vec<Option<Outcome>>,
     pub suite_errors: Vec<ops::SuiteError>,
+    pub unhandled: Vec<(ErrorPayload, UnhandledKind, Option<u32>)>,
     pub console: Vec<(compact_engine::Stream, Option<u32>, String)>,
     pub violations: Vec<String>,
 }
@@ -89,6 +91,7 @@ impl From<FileState> for Parts {
             plan: state.plan,
             outcomes: state.outcomes,
             suite_errors: state.suite_errors,
+            unhandled: state.unhandled,
             console: state.console,
             violations: state.violations,
         }
@@ -303,6 +306,15 @@ pub(crate) fn assemble(
         engine_error(Failure::new("Error", format!("compact-test: {violation}")))
     }));
     errors.extend(assembly.ending_error(ending, missing));
+    let unhandled = parts
+        .unhandled
+        .into_iter()
+        .map(|(error, kind, test)| UnhandledError {
+            kind,
+            failure: assembly.failure(error),
+            test: test.and_then(|id| assembly.name(id).map(str::to_owned)),
+        })
+        .collect();
     let console = parts
         .console
         .into_iter()
@@ -317,7 +329,7 @@ pub(crate) fn assemble(
         relative: spec.relative.clone(),
         tests,
         errors,
-        unhandled: Vec::new(),
+        unhandled,
         console,
         describes: plan.describes,
         start,
