@@ -49,3 +49,26 @@ fn the_library_reads_no_process_state() {
     }
     assert!(hits.is_empty(), "{hits:#?}");
 }
+
+/// Every duration and timeout comes from Rust through the ops; runner JS reads no clock.
+#[test]
+fn runner_js_reads_no_clock() {
+    let banned = [
+        "Date.now",
+        "Ctor.now",
+        "DateCtor(",
+        "new Date",
+        "performance",
+        "hrtime",
+    ];
+    let mut hits = Vec::new();
+    for path in files(&src().join("js"), "js") {
+        let text = std::fs::read_to_string(&path).unwrap();
+        for word in banned {
+            if text.contains(word) {
+                hits.push(format!("{}: {word}", path.display()));
+            }
+        }
+    }
+    assert!(hits.is_empty(), "{hits:#?}");
+}

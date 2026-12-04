@@ -117,3 +117,108 @@ fn every_invalid_flag_exits_two_before_any_spec_runs() {
         assert!(!stdout.contains("SPEC RAN"), "{args:?}: {stdout}");
     }
 }
+
+/// A directory holding `compact.toml` with `table` and a spec that prints when it runs.
+fn project(table: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("compact.toml"), table).unwrap();
+    std::fs::write(
+        dir.path().join("ran.test.ts"),
+        "import { it } from 'vitest';\nconsole.log('SPEC RAN');\nit('runs', () => {});\n",
+    )
+    .unwrap();
+    dir
+}
+
+#[test]
+fn every_invalid_config_exits_two_before_any_spec_runs() {
+    let invalid = [
+        "[test",
+        "[test]\nunknown = 1",
+        "[test.x]",
+        "[test]\ninclude = \"a\"",
+        "[test]\ninclude = []",
+        "[test]\ninclude = [\"[\"]",
+        "[test]\nexclude = [\"[\"]",
+        "[test]\ntest_timeout = \"1\"",
+        "[test]\ntest_timeout = 1.5",
+        "[test]\ntest_timeout = 0",
+        "[test]\ntest_timeout = 2147483648",
+        "[test]\nhook_timeout = -1",
+        "[test.env]\n\"\" = \"a\"",
+        "[test.env]\n\"A=B\" = \"a\"",
+        "[test.env]\nA = 1",
+        "[test.env]\nA = true",
+        "[test.env]\nA = { b = 1 }",
+    ];
+    for table in invalid {
+        let dir = project(table);
+        let report = dir.path().join("report.json");
+        let output = support::binary(dir.path())
+            .arg("--json")
+            .arg(&report)
+            .assert()
+            .code(2)
+            .get_output()
+            .clone();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stdout.contains("SPEC RAN"), "{table}: {stdout}");
+        assert!(stderr.contains("compact.toml"), "{table}: {stderr}");
+        assert!(!report.exists(), "{table}");
+    }
+    let valid = project("[test]\ntest_timeout = 1000");
+    support::binary(valid.path()).assert().code(0);
+}
+
+#[test]
+fn the_cli_timeout_overrides_the_config_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("compact.toml"),
+        "[test]\ntest_timeout = 10000\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("never.test.ts"),
+        "import { it } from 'vitest';\nit('never settles', () => new Promise(() => {}));\n",
+    )
+    .unwrap();
+    let mut options = compact_test::RunOptions::new(dir.path(), dir.path(), dir.path());
+    options.test_timeout = Some(50);
+    let report = support::run_with(&options);
+    assert_eq!(
+        support::first_messages(&report.files[0]),
+        [Some("TestTimeoutError: Test timed out in 50ms.".to_owned())]
+    );
+}
+
+#[test]
+fn discovered_files_are_under_the_root_and_listed_once() {
+    let outer = tempfile::tempdir().unwrap();
+    let root = outer.path().join("root");
+    for path in [
+        "a.test.ts",
+        "unit/b.test.ts",
+        "node_modules/pkg/c.test.ts",
+        ".git/d.test.ts",
+    ] {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            "import { it } from 'vitest';\nit('runs', () => {});\n",
+        )
+        .unwrap();
+    }
+    std::fs::write(outer.path().join("outside.test.ts"), "").unwrap();
+    std::fs::write(
+        root.join("compact.toml"),
+        "[test]\ninclude = [\"**/*.test.ts\", \"unit/**/*.test.ts\", \"../*.test.ts\"]\n",
+    )
+    .unwrap();
+    let options = compact_test::RunOptions::new(&root, &root, outer.path());
+    let report = support::run_with(&options);
+    let names: Vec<&str> = report.files.iter().map(|f| f.relative.as_str()).collect();
+    assert_eq!(names, ["a.test.ts", "unit/b.test.ts"]);
+}
