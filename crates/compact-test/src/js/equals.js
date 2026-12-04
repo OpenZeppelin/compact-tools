@@ -29,6 +29,9 @@ const Uint8ArrayCtor = Uint8Array;
 const URLCtor = URL;
 const iterator = Symbol.iterator;
 
+/** The largest array length, 2 ** 32 - 1: never itself an index. */
+const MAX_LENGTH = 4294967295;
+
 /** Whether `value` is an asymmetric matcher such as `expect.any(Number)`. */
 export function isAsymmetric(value) {
   return (
@@ -254,10 +257,12 @@ function keysOf(value, strict, skipIndices = false) {
   return keys;
 }
 
+/** An array index: a canonical integer string below 2 ** 32 - 1. */
 function isIndex(key) {
   if (typeof key !== 'string') return false;
   const index = NumberCtor(key);
-  return NumberIsInteger(index) && index >= 0 && StringCtor(index) === key;
+  if (!NumberIsInteger(index) || index < 0 || index >= MAX_LENGTH) return false;
+  return StringCtor(index) === key;
 }
 
 /** Whether `actual` holds every key of `expected`, recursively, as `toMatchObject` does. */

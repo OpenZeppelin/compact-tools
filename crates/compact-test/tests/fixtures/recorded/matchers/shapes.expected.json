@@ -63,6 +63,11 @@
           "message": null
         },
         {
+          "name": "array keys > toEqual array with a key one past the largest index",
+          "status": "failed",
+          "message": "*"
+        },
+        {
           "name": "urls > toEqual different urls",
           "status": "failed",
           "message": "*"
@@ -111,6 +116,11 @@
           "name": "iterables > toEqual custom iterables of different lengths",
           "status": "failed",
           "message": "AssertionError: expected Bag{} to deeply equal Bag{}"
+        },
+        {
+          "name": "iterables > toEqual custom iterables of different classes",
+          "status": "failed",
+          "message": "AssertionError: expected Bag{} to deeply equal OtherBag{}"
         },
         {
           "name": "iterables > toEqual generators with different members",
