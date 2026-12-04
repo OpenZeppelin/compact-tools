@@ -283,6 +283,226 @@
           "message": null
         },
         {
+          "name": "toThrow error instance > a cause on the thrown error only",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow error instance > a cause on the expected error only",
+          "status": "failed",
+          "message": "AssertionError: expected a thrown error to be Error: m"
+        },
+        {
+          "name": "toThrow error instance > a non-enumerable own name on the thrown error",
+          "status": "failed",
+          "message": "AssertionError: expected a thrown error to be Error: m"
+        },
+        {
+          "name": "error equality > toEqual with a cause on the actual error only",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "error equality > toEqual with a cause on the expected error only",
+          "status": "failed",
+          "message": "AssertionError: expected Error: m to deeply equal Error: m"
+        },
+        {
+          "name": "error equality > toStrictEqual with a cause on the actual error only",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "error equality > toStrictEqual with a cause on the expected error only",
+          "status": "failed",
+          "message": "AssertionError: expected Error: m to strictly equal Error: m"
+        },
+        {
+          "name": "error equality > toEqual objects holding an error with a cause on one side",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "error equality > toEqual with a non-enumerable own name on the actual error",
+          "status": "failed",
+          "message": "AssertionError: expected Other: m to deeply equal Error: m"
+        },
+        {
+          "name": "error equality > toEqual with a non-enumerable own name on the expected error",
+          "status": "failed",
+          "message": "AssertionError: expected Error: m to deeply equal Other: m"
+        },
+        {
+          "name": "error equality > toEqual with the same non-enumerable own name",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against 'null'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against /^$/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against /null/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against 'undefined'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against /^$/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against /undefined/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against ''",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including '' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against '42'",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including '42' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against /42/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /42/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against 'str'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got 'str'"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against /str/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against ''",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including '' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against 'object'",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including 'object' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against /object/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /object/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against 'm'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got 'm'"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against /m/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > not with null against its text",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > a numeric message against its text",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > a numeric message against a regexp",
+          "status": "passed",
+          "message": null
+        },
+        {
           "name": "toThrow a thrown non-error > a number against its text",
           "status": "failed",
           "message": "AssertionError: expected [Function] to throw error including '42' but got ''"

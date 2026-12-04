@@ -113,7 +113,9 @@ function eqObjects(a, b, strict, aStack, bStack) {
   if (a instanceof ErrorCtor || b instanceof ErrorCtor) {
     if (!sameClass(a, b, ErrorCtor)) return false;
     if (getPrototypeOf(a) !== getPrototypeOf(b)) return false;
-    if (a.message !== b.message || !inner(a.cause, b.cause)) return false;
+    if (a.name !== b.name || a.message !== b.message) return false;
+    // `cause` counts only when the expected error has one, as in vitest.
+    if (b.cause !== undefined && !inner(a.cause, b.cause)) return false;
     if (a instanceof AggregateErrorCtor && !inner(a.errors, b.errors)) {
       return false;
     }
