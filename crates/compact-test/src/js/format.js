@@ -282,9 +282,9 @@ function showPlainObject(value) {
 
 /** A `Number`, `String` or `Boolean` wrapper shows its primitive; null otherwise. */
 function showBoxed(value) {
-  for (const [valueOf, quoted] of BOXES) {
+  for (const [unbox, quoted] of BOXES) {
     try {
-      const primitive = StringCtor(valueOf.call(value));
+      const primitive = StringCtor(unbox.call(value));
       return quoted ? `'${primitive}'` : primitive;
     } catch {}
   }

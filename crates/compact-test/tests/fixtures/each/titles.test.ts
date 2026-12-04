@@ -36,9 +36,10 @@ describe('each', () => {
   it.each(['x', 'y'])('%# %$ %s', noop);
   it.each(['ok'])('100%% %s', noop);
 
-  it.each([
-    { label: 'L', counter: 5n, deep: { x: 'D' }, list: [1, 'a'] },
-  ])('$label $counter $deep $list $deep.x $missing $$v', noop);
+  it.each([{ label: 'L', counter: 5n, deep: { x: 'D' }, list: [1, 'a'] }])(
+    '$label $counter $deep $list $deep.x $missing $$v',
+    noop,
+  );
 
   it.each([
     [1, 2],

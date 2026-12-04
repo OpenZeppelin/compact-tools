@@ -130,7 +130,8 @@ function mock(specifier, factory) {
     throw new TypeErrorCtor(message);
   }
   if (typeof factory !== 'function') {
-    const message = 'compact-test: vi.mock needs a factory; automocking is not supported';
+    const message =
+      'compact-test: vi.mock needs a factory; automocking is not supported';
     throw new TypeErrorCtor(message);
   }
   const value = factory();
