@@ -1,5 +1,16 @@
 //! The JSON report: vitest's `--reporter=json` field names, so one parser reads both, plus
 //! the unhandled errors vitest's JSON leaves out.
+//!
+//! Values that differ from vitest's:
+//! - `numFailedTestSuites` counts failed files only, and `numPassedTestSuites` is the rest
+//!   of `numTotalTestSuites`. vitest also counts each `describe` above a failed test; the
+//!   report keeps no `describe` identity to count them by.
+//! - A file's `message` holds its file and suite errors. vitest leaves it empty for a
+//!   failed `beforeAll` or an empty `describe`.
+//! - A file whose only failure is an unhandled error is `failed`.
+//!
+//! A file where no test ran (every test skipped, todo or left out by `-t`) is `passed`
+//! here, as in vitest's JSON, while the terminal summary counts it as skipped.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

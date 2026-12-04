@@ -418,6 +418,8 @@ Error: compact-test: 'ledger-client' was imported by src/wallet.ts before vi.moc
   or suite.
 - Then the file and suite errors, each failed test with its errors, diff and first stack
   frame, the unhandled errors, and the counts. `Start at` is UTC.
+- `Test Files` counts a file that did not fail and ran no test (every test skipped or
+  todo) as `skipped`.
 
 Four files: a failed `toEqual`, a spec that throws at load, a test that spins past its
 50 ms timeout, and a timer that throws while the next test waits:
@@ -538,7 +540,6 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | A file whose only failure is an unhandled error | `failed` in the report and the JSON, `success: false` | `passed` in the JSON (recorded); exit 1 in both |
 | JSON file `message` for a failed `beforeAll` or an empty `describe` | The suite error | Empty |
 | JSON suite counts on a failing run | `numFailedTestSuites` counts failed files | Counts the file and every `describe` above a failed test |
-| Summary line of a file whose tests are all skipped | Counted under `passed` | Counted under `skipped` |
 | A timeout of `0` or `Infinity` | Refused: test API, CLI and `[test]` take 1 to 2147483647 ms | No timeout |
 | `.only` with `CI` set | Every test under a `.only`, its own or a `describe.only`, fails without running: `[compact-test] Unexpected .only modifier. Remove it` | `it.only` fails with a `[Vitest]` message (recorded) |
 | `-t` selecting no test | Exit 1, unless `--pass-with-no-tests` | Exit 0 (recorded) |
