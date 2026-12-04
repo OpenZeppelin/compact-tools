@@ -127,7 +127,11 @@ impl ModuleHook for MockHook {
             let refused = format!("{} (runner modules only)", request.specifier);
             return Some(Substitution::Builtin(refused));
         }
-        let mut table = self.0.try_borrow_mut().ok()?;
+        // A busy table cannot tell whether the specifier is mocked: fail the import.
+        let Ok(mut table) = self.0.try_borrow_mut() else {
+            let refused = format!("{} (mock table busy)", request.specifier);
+            return Some(Substitution::Builtin(refused));
+        };
         table
             .seen
             .entry(request.specifier.to_owned())
@@ -188,6 +192,27 @@ mod tests {
         assert!(
             error.starts_with("compact-test: 'fake-pkg' was imported by src/users.ts before"),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn a_table_that_cannot_be_borrowed_fails_the_import() {
+        let temp = tempfile::tempdir().unwrap();
+        let mocks: SharedMocks = Rc::new(RefCell::new(table(temp.path())));
+        let hook = MockHook(Rc::clone(&mocks));
+        let referrer = Url::parse("file:///root/a.test.ts").unwrap();
+        let request = Request {
+            specifier: "fake-pkg",
+            referrer: &referrer,
+            resolved: None,
+            kind: compact_engine::ImportKind::Static,
+        };
+        let held = mocks.borrow_mut();
+        let substitution = hook.substitute(&request);
+        drop(held);
+        assert!(
+            matches!(&substitution, Some(Substitution::Builtin(name)) if name.starts_with("fake-pkg")),
+            "{substitution:?}"
         );
     }
 
