@@ -1,0 +1,35 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "only/focused.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "file with only > focused",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "file with only > unfocused",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    },
+    {
+      "file": "only/other.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "runs in full",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

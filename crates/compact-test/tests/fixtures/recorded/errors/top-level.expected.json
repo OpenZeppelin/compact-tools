@@ -1,0 +1,18 @@
+{
+  "rc": 1,
+  "unhandled": 1,
+  "files": [
+    {
+      "file": "top-level.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "still runs",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

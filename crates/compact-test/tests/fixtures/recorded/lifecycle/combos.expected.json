@@ -1,0 +1,58 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "combos.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "skipped describe > focused inside",
+          "status": "pending",
+          "message": null
+        },
+        {
+          "name": "skipped describe > plain inside",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "focused describe > skipped inside",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "focused describe > todo inside",
+          "status": "todo",
+          "message": null
+        },
+        {
+          "name": "focused describe > plain inside",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "focused describe > skipped nested > plain",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "plain describe > focused",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "plain describe > plain",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "plain at the top",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

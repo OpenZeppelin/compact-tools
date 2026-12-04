@@ -1,0 +1,138 @@
+//! The test API's run model against vitest's recorded verdicts: hook order, failing
+//! hooks, modifiers, `.only`, `each` titles, timeouts and the name pattern.
+
+mod support;
+
+use compact_test::{RunOptions, TestStatus};
+
+use support::recorded::{Case, Difference, pinned};
+
+fn lifecycle(name: &'static str, filter: &'static str) -> Case<'static> {
+    Case {
+        group: "lifecycle",
+        name,
+        filter,
+        configure: pinned,
+        differences: &[],
+    }
+}
+
+#[test]
+fn hooks_run_in_the_order_vitest_recorded() {
+    lifecycle("hooks-order", "hooks-order.test.ts").check();
+}
+
+#[test]
+fn a_failing_hook_skips_or_fails_tests_as_vitest_recorded() {
+    lifecycle("hook-throws", "hook-throws.test.ts").check();
+}
+
+#[test]
+fn skip_wins_over_only_at_any_depth() {
+    Case {
+        differences: &[Difference::Test {
+            name: "skipped describe > focused inside",
+            status: TestStatus::Skipped,
+            message: None,
+        }],
+        ..lifecycle("combos", "combos.test.ts")
+    }
+    .check();
+}
+
+#[test]
+fn only_and_the_name_pattern_both_apply() {
+    Case {
+        configure: |options: &mut RunOptions| {
+            options.test_name_pattern = Some("match".to_owned());
+        },
+        ..lifecycle("combos-pattern", "combos-pattern.test.ts")
+    }
+    .check();
+}
+
+#[test]
+fn each_titles_render_as_vitest_recorded() {
+    lifecycle("each", "each.test.ts").check();
+}
+
+#[test]
+fn a_file_of_skipped_and_todo_tests_passes() {
+    lifecycle("all-skipped", "all-skipped.test.ts").check();
+}
+
+#[test]
+fn a_describe_whose_table_has_no_rows_fails_its_file() {
+    lifecycle("no-rows", "no-rows.test.ts").check();
+}
+
+#[test]
+fn an_assertion_left_unawaited_in_a_hook_fails_the_test_or_the_suite() {
+    Case {
+        // An each-hook's assertion fails its test with its own error, an all-hook's
+        // fails the suite; vitest reports both as unhandled rejections.
+        differences: &[
+            Difference::Test {
+                name: "afterEach > owns the failing unawaited assertion",
+                status: TestStatus::Failed,
+                message: Some(
+                    "Error: expected [Function] to throw error including 'nope' but got 'after'",
+                ),
+            },
+            Difference::Test {
+                name: "beforeAll > runs under the suite",
+                status: TestStatus::Skipped,
+                message: None,
+            },
+            Difference::Unhandled(0),
+        ],
+        ..lifecycle("tracked-hooks", "tracked-hooks.test.ts")
+    }
+    .check();
+}
+
+#[test]
+fn timeouts_fail_as_vitest_recorded() {
+    Case {
+        configure: |options: &mut RunOptions| options.test_timeout = Some(40),
+        ..lifecycle("timeouts", "timeouts.test.ts")
+    }
+    .check();
+}
+
+#[test]
+fn the_name_pattern_skips_as_vitest_recorded() {
+    Case {
+        configure: |options: &mut RunOptions| {
+            options.test_name_pattern = Some("inner > leaf one".to_owned());
+        },
+        ..lifecycle("filter", "filter.test.ts")
+    }
+    .check();
+}
+
+#[test]
+fn a_name_pattern_matching_no_test_exits_one_where_vitest_exits_zero() {
+    Case {
+        configure: |options: &mut RunOptions| {
+            options.test_name_pattern = Some("no such name".to_owned());
+        },
+        differences: &[Difference::ExitCode(1)],
+        ..lifecycle("filter-none", "filter.test.ts")
+    }
+    .check();
+}
+
+#[test]
+fn only_limits_its_own_file_as_vitest_recorded() {
+    lifecycle("only", "only/").check();
+}
+
+#[test]
+fn under_ci_an_only_test_fails_as_vitest_recorded() {
+    Case {
+        configure: |options: &mut RunOptions| options.ci = true,
+        ..lifecycle("only-ci", "only/")
+    }
+    .check();
+}

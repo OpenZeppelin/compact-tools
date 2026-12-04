@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod recorded;
+
 use compact_test::{FileReport, RunOptions, RunReport, TestStatus};
 
 /// `tests/fixtures/<name>`.

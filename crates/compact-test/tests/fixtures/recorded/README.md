@@ -1,0 +1,72 @@
+# Recorded vitest verdicts
+
+Each `<group>/<case>.expected.json` holds what vitest 5.1.1 reported for one run of
+specs in `<group>/`. The tests in `tests/{api,errors}.rs` run the same
+specs through compact-test and compare.
+
+## Shape
+
+```json
+{ "rc": 1, "unhandled": 0, "files": [{ "file": "a.test.ts", "status": "failed",
+  "message": null, "tests": [{ "name": "suite > title", "status": "failed",
+  "message": "AssertionError: expected 1 to be 2 // Object.is equality" }] }] }
+```
+
+- `file`: relative to `<group>/`. Files sorted by byte order of that path.
+- `name`: ancestor titles and the title joined with `" > "`.
+- `status`: vitest's JSON status. `pending` is a `.only` test that never ran.
+- `message`: the first line of the first failure message, or the file's load error.
+- `unhandled`: the `Errors  N errors` line of the default reporter.
+- `"*"`: the message is not compared (table below). Statuses are always compared.
+- No absolute paths and no durations.
+
+## Record
+
+vitest 5.1.1 from this repo's `yarn.lock` (`corepack yarn install` at the root), Node
+24.15.0. Each case ran twice with identical output. From `<group>/`, with `CI` unset
+(or `CI=true` where the table says so) and `NO_COLOR=1`:
+
+```sh
+node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
+  --reporter=json --outputFile=<out.json> --reporter=default <args> <filter>
+```
+
+`<config>` sets `environment: 'node'`, `include: ['**/*.{test,spec}.{ts,mts,js,mjs}']`,
+`exclude: ['**/node_modules/**']`, `pool: 'forks'` and a `cacheDir` outside the repo.
+`<out.json>` and the default reporter's text are reduced to the shape above.
+
+| Case | Group | Filter | Args |
+|---|---|---|---|
+| `hooks-order` | `lifecycle` | `hooks-order.test.ts` | |
+| `hook-throws` | `lifecycle` | `hook-throws.test.ts` | |
+| `combos` | `lifecycle` | `combos.test.ts` | |
+| `combos-pattern` | `lifecycle` | `combos-pattern.test.ts` | `-t match` |
+| `each` | `lifecycle` | `each.test.ts` | |
+| `all-skipped` | `lifecycle` | `all-skipped.test.ts` | |
+| `no-rows` | `lifecycle` | `no-rows.test.ts` | |
+| `tracked-hooks` | `lifecycle` | `tracked-hooks.test.ts` | |
+| `timeouts` | `lifecycle` | `timeouts.test.ts` | `--testTimeout=40` |
+| `filter` | `lifecycle` | `filter.test.ts` | `-t 'inner > leaf one'` |
+| `filter-none` | `lifecycle` | `filter.test.ts` | `-t 'no such name'` |
+| `only` | `lifecycle` | `only/` | |
+| `only-ci` | `lifecycle` | `only/` | `CI=true` |
+| `timer`, `last`, `top-level`, `load-throw`, `missing-import`, `empty`, `bigint-title`, `unawaited-rejects`, `late-rejection`, `no-tests-describe` | `errors` | `<case>.test.ts` | |
+
+## Messages not compared
+
+| Case | Test or file | Why |
+|---|---|---|
+| `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
+| `missing-import` | the file | the engine's resolution error names the absolute path |
+
+## Ruled differences
+
+Asserted as compact-test's behaviour in the Rust tests, with vitest's verdict kept here.
+
+| Case | Where | vitest | compact-test |
+|---|---|---|---|
+| every case | a file whose only failure is an unhandled error | `passed` | `failed` |
+| `combos` | `.only` inside `describe.skip` | `pending` | `skipped` |
+| `tracked-hooks` | unawaited failing assertion in `afterEach` | test fails "not awaited", plus an unhandled rejection | test fails with the assertion's error |
+| `tracked-hooks` | unawaited failing assertion in `beforeAll` | tests pass, plus an unhandled rejection | the suite fails, its tests are skipped |
+| `filter-none` | a name pattern that selects no test | rc 0 | rc 1 |

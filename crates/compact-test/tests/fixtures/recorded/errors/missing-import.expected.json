@@ -1,0 +1,12 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "missing-import.test.ts",
+      "status": "failed",
+      "message": "*",
+      "tests": []
+    }
+  ]
+}
