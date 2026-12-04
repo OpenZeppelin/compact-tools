@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use compact_engine::deno_core::extension;
-use compact_engine::{Console, ConsoleSink, EngineError, Output, ScriptErrorKind, Stream};
+use compact_engine::{Arg, Console, ConsoleSink, EngineError, Output, ScriptErrorKind, Stream};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -652,3 +652,131 @@ const SEAL_WALK: &str = "
              }
              return { visited: seen.size, hits };
          }";
+
+// Records what reaches deno_core's two consumer error callbacks, as a test runner would.
+extension!(
+    error_callbacks,
+    js = ["ext:error_callbacks/callbacks.js" = {
+        source = "((core) => {
+  const seen = [];
+  globalThis[Symbol.for('test.uncaught')] = seen;
+  core.setReportExceptionCallback((error) => { seen.push(`exception: ${error.message}`); });
+  core.setUnhandledPromiseRejectionHandler((_promise, reason) => {
+    seen.push(`rejection: ${reason.message}`);
+    return true;
+  });
+})(Deno.core);"
+    }]
+);
+
+const CALLBACKS_MAIN: &str = "
+    const seen = globalThis[Symbol.for('test.uncaught')];
+    export async function fire() {
+      setTimeout(() => { throw new Error('timer'); }, 0);
+      Promise.reject(new Error('rejection'));
+      queueMicrotask(() => { throw new Error('microtask'); });
+      setImmediate(() => { throw new Error('immediate'); });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setImmediate(resolve));
+      return [...seen].sort();
+    }
+    export async function load(url) {
+      try {
+        await import(url);
+        return 'loaded';
+      } catch (error) {
+        return `${error.name}: ${error.message}`;
+      }
+    }
+    export const seenSoFar = () => [...seen];
+    export const add = (a, b) => a + b;
+    export const spin = () => { for (;;) {} };
+    export const never = () => new Promise(() => {});
+";
+
+/// Runs `f` on a runtime rooted at `fixtures/api`, with the error callbacks set and
+/// `CALLBACKS_MAIN` as the main module.
+fn with_callbacks<T: Send + 'static>(
+    f: impl FnOnce(
+        &mut compact_engine::Runtime,
+        &compact_engine::ModuleHandle,
+    ) -> Result<T, EngineError>
+    + Send
+    + 'static,
+) -> Result<T, EngineError> {
+    support::with_fixture(
+        "api",
+        |builder| builder.extension(error_callbacks::init()),
+        |runtime| {
+            let main = runtime.run_main_code("main", CALLBACKS_MAIN)?;
+            f(runtime, &main)
+        },
+    )
+}
+
+/// The `file:` URL of a module in `fixtures/api`, as a call argument.
+fn fixture_url(name: &str) -> Arg {
+    let url = compact_engine::Url::from_file_path(support::fixture("api").join(name)).unwrap();
+    Arg::Json(url.as_str().into())
+}
+
+#[test]
+fn a_consumer_extension_receives_uncaught_errors_through_core_callbacks() {
+    let (seen, loaded, sum) = with_callbacks(|runtime, main| {
+        let seen = runtime.call(main, "fire", &[])?;
+        let seen = runtime.value_json(&seen)?;
+        let loaded = runtime.call(main, "load", &[fixture_url("throws-at-top-level.mjs")])?;
+        let loaded = runtime.value_json(&loaded)?;
+        let sum = runtime.call(main, "add", &[Arg::Json(2.into()), Arg::Json(3.into())])?;
+        Ok((seen, loaded, runtime.deserialize::<i64>(&sum)?))
+    })
+    .unwrap();
+    assert_eq!(
+        seen,
+        json!([
+            "exception: immediate",
+            "exception: microtask",
+            "exception: timer",
+            "rejection: rejection"
+        ])
+    );
+    assert_eq!(loaded, json!("TypeError: top level"));
+    assert_eq!(sum, 5);
+}
+
+#[test]
+fn terminate_and_unsettled_still_end_a_call_with_the_core_callbacks_set() {
+    let (spun, after) = with_callbacks(|runtime, main| {
+        terminate_after(runtime, Duration::from_millis(200));
+        let spun = runtime.call(main, "spin", &[]).map(drop).unwrap_err();
+        let after = runtime.call(main, "add", &[]).map(drop).unwrap_err();
+        Ok((spun, after))
+    })
+    .unwrap();
+    assert!(matches!(spun, EngineError::Terminated), "{spun:?}");
+    assert!(matches!(after, EngineError::Terminated), "{after:?}");
+
+    let never =
+        with_callbacks(|runtime, main| Ok(runtime.call(main, "never", &[]).map(drop).unwrap_err()))
+            .unwrap();
+    assert!(matches!(never, EngineError::Unsettled), "{never:?}");
+}
+
+#[test]
+fn a_microtask_throw_during_module_evaluation_is_pinned() {
+    // With the callbacks set the module finishes loading and the callback takes the error,
+    // where without them the runtime fails.
+    let (loaded, seen) = with_callbacks(|runtime, main| {
+        let loaded = runtime.call(
+            main,
+            "load",
+            &[fixture_url("microtask-throw-during-load.mjs")],
+        )?;
+        let loaded = runtime.value_json(&loaded)?;
+        let seen = runtime.call(main, "seenSoFar", &[])?;
+        Ok((loaded, runtime.value_json(&seen)?))
+    })
+    .unwrap();
+    assert_eq!(loaded, json!("loaded"));
+    assert_eq!(seen, json!(["exception: micro"]));
+}
