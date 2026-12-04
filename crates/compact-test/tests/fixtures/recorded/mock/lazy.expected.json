@@ -1,0 +1,33 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "lazy.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "a mocked package that is not installed > reaches code that imports it lazily",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "a mocked package that is not installed > exports the factory objects",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "a mocked package that is not installed > fails a wrong call count",
+          "status": "failed",
+          "message": "AssertionError: expected \"vi.fn()\" to be called 3 times, but got 0 times"
+        },
+        {
+          "name": "a mocked package that is not installed > clears calls and keeps the implementation",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

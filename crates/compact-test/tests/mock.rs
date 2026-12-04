@@ -2,6 +2,18 @@
 
 mod support;
 
+#[test]
+fn a_lazily_imported_mock_behaves_as_vitest_recorded() {
+    support::recorded::Case {
+        group: "mock",
+        name: "lazy",
+        filter: "lazy.test.ts",
+        configure: support::recorded::pinned,
+        differences: &[],
+    }
+    .check();
+}
+
 use compact_test::{FileErrorKind, TestStatus};
 
 use support::{file, first_messages, statuses};

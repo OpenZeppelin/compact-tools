@@ -47,6 +47,13 @@ export function track(record) {
   }
 }
 
+const testStarts = [];
+
+/** Registers `fn` to run before each running test's `beforeEach` hooks. */
+export function beforeEveryTest(fn) {
+  testStarts.push(fn);
+}
+
 /** The argument a test function receives; vitest's context is not supported. */
 const context = new ProxyCtor(
   {},
@@ -549,6 +556,7 @@ async function runTest(entry, chain) {
   const timeout = entry.timeout ?? state.options.testTimeout;
   let duration = 0;
   state.tracked = [];
+  for (const start of testStarts) start();
   await runBeforeEach(entry, chain, failures, cleanups);
   if (failures.length === 0) {
     const outcome = await invoke(entry.fn, [context], entry.id, timeout, false);
