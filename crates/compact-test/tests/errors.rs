@@ -115,6 +115,35 @@ fn a_top_level_rejection_is_reported_and_the_tests_still_run() {
 }
 
 #[test]
+fn work_already_due_when_the_last_hook_ends_fails_its_file() {
+    let report = support::run("pending");
+    let due: Vec<_> = report
+        .files
+        .iter()
+        .filter(|file| file.relative != "far-timer.test.ts")
+        .collect();
+    assert_eq!(due.len(), 13);
+    for file in due {
+        let label = &file.relative;
+        assert_eq!(file.status(), FileStatus::Failed, "{label}");
+        assert_eq!(file.unhandled.len(), 1, "{label}: {:?}", file.unhandled);
+    }
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
+fn a_timer_whose_delay_has_not_passed_when_the_file_ends_is_dropped() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("pending", temp.path());
+    options.filters = vec!["far-timer".to_owned()];
+    let report = support::run_with(&options);
+    let far = file(&report, "far-timer.test.ts");
+    assert_eq!(far.status(), FileStatus::Passed);
+    assert!(far.unhandled.is_empty(), "{:?}", far.unhandled);
+    assert_eq!(report.exit_code(false), 0);
+}
+
+#[test]
 fn the_binary_lists_unhandled_errors_and_exits_one() {
     let output = support::binary(&support::fixture("errors"))
         .arg("timer")
