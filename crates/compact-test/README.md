@@ -586,6 +586,9 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
   nothing is reported.
 - `process.on('uncaughtException')` and `process.on('unhandledRejection')` listeners
   never run; the runner reports the error instead.
+- `--json -` with stdout closed (`>&-`) loses the report and keeps the run's exit code.
+  The Rust runtime opens `/dev/null` on a closed stdout before `main`, so the write
+  succeeds, as with `>/dev/null`.
 - Tests within a file run one at a time.
 - The engine's own [limits](../compact-engine/README.md#limits-and-failures) apply.
 
