@@ -18,6 +18,14 @@ it('refuses a node builtin', () => {
   loose('node:fs', () => ({}));
 });
 
+it('refuses a node builtin without its prefix', () => {
+  loose('fs', () => ({}));
+});
+
+it('refuses a node builtin subpath without its prefix', () => {
+  loose('fs/promises', () => ({}));
+});
+
 it('refuses a missing factory', () => {
   loose('pkg-a');
 });

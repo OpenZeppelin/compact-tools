@@ -235,8 +235,9 @@ fn vi_mock_refuses_unsupported_inputs() {
     options.filters = vec![s("refusals")];
     let report = support::run_with(&options);
     let refusals = &report.files[0];
-    assert_eq!(refusals.tests.len(), 7);
-    for (test, message) in refusals.tests.iter().zip(first_messages(refusals)) {
+    assert_eq!(refusals.tests.len(), 9);
+    let messages = first_messages(refusals);
+    for (test, message) in refusals.tests.iter().zip(&messages) {
         assert_eq!(test.status, TestStatus::Failed, "{test:?}");
         assert!(
             message.as_deref().unwrap_or_default().contains("vi.mock"),
@@ -244,6 +245,20 @@ fn vi_mock_refuses_unsupported_inputs() {
             test.title
         );
     }
+    let builtins: Vec<_> = messages[3..6].iter().map(Option::as_deref).collect();
+    let refused = |name| {
+        format!(
+            "TypeError: compact-test: vi.mock supports bare package specifiers only; got '{name}'"
+        )
+    };
+    assert_eq!(
+        builtins,
+        [
+            Some(refused("node:fs").as_str()),
+            Some(refused("fs").as_str()),
+            Some(refused("fs/promises").as_str()),
+        ]
+    );
 }
 
 #[test]
