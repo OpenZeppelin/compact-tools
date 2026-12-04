@@ -282,11 +282,11 @@ The titles render as vitest 5.1.1 rendered them in the recorded fixtures.
 | `toBe` | `Object.is` |
 | `toEqual` | Deep equality, below |
 | `toStrictEqual` | Deep equality, strict |
-| `toThrow`, `toThrowError` | No argument: any throw. A string: a substring of the message. A `RegExp`: tests the message. A class: `instanceof`. An `Error`: same prototype and message. `expect.any(...)`: matched against the thrown value |
+| `toThrow`, `toThrowError` | No argument: any throw. A string: a substring of the message. A `RegExp`: tests the message. A class: `instanceof`. An `Error`: deep equality with the thrown value, as `toEqual`. `expect.any(...)`: matched against the thrown value. A thrown string is its own message; a thrown value with no `message` has an empty one |
 | `toBeInstanceOf` | `instanceof` |
 | `toHaveLength` | `size` of a `Map` or `Set`, else `length` |
 | `toMatch` | A string actual; a `RegExp` (from `lastIndex` 0) or a substring |
-| `toContain` | A string: substring. A `Set`: `has`. An array or typed array: `indexOf` (`===`). Another iterable: `===` over its members |
+| `toContain` | A string: substring. An array or typed array: `indexOf` (`===`). A `Set` or another iterable: `===` over its members, so a `Set` never holds `NaN` |
 | `toMatchObject` | Every key of the expected object is `in` the actual and matches, recursively. Arrays need equal length |
 | `toHaveProperty(path, value?)` | A key that equals the whole path wins, else `a.b`, `a[1]` or an array of keys. Inherited keys count. The value compares with `toEqual` |
 | `toBeTypeOf` | `typeof` |
@@ -302,9 +302,15 @@ Deep equality (`toEqual`, `toStrictEqual`, `toHaveBeenCalledWith`, the leaves of
 - `Object.is` for primitives: `NaN` equals `NaN`, `0` differs from `-0` at any depth,
   `1n` differs from `1`.
 - Functions by identity. `Date` by time, `RegExp` by source and flags, a boxed primitive
-  by value, an `Error` by prototype, message and `cause` and then its keys.
+  by value, a `URL` by `href`, an `Error` by prototype, message, `cause` (and an
+  `AggregateError`'s `errors`) and then its keys.
 - Arrays, typed arrays, `Map` and `Set` need the same constructor: a `Uint8Array` never
-  equals a `Buffer`. `Map` and `Set` compare without order.
+  equals a `Buffer`. `Map` and `Set` compare without order. Arrays and typed arrays then
+  compare their other own keys, such as a match result's `index`.
+- Any other object with `Symbol.iterator` on both sides needs the same constructor and
+  equal members in order, then equal keys.
+- `toStrictEqual` compares two `ArrayBuffer`s or two `DataView`s byte by byte; `toEqual`
+  does not, as in vitest.
 - Other objects compare own enumerable keys, symbols included. `toEqual` drops keys
   whose value is `undefined`, lets a hole equal `undefined` and ignores the prototype.
   `toStrictEqual` does none of these.

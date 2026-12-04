@@ -7,8 +7,12 @@ const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const ownKeys = Reflect.ownKeys;
 const isArray = Array.isArray;
 const isView = ArrayBuffer.isView;
+const NumberIsInteger = Number.isInteger;
+const AggregateErrorCtor = AggregateError;
+const ArrayBufferCtor = ArrayBuffer;
 const BigIntCtor = BigInt;
 const BooleanCtor = Boolean;
+const DataViewCtor = DataView;
 const FunctionCtor = Function;
 const ObjectCtor = Object;
 const SymbolCtor = Symbol;
@@ -19,6 +23,8 @@ const NumberCtor = Number;
 const RegExpCtor = RegExp;
 const SetCtor = Set;
 const StringCtor = String;
+const Uint8ArrayCtor = Uint8Array;
+const URLCtor = URL;
 const iterator = Symbol.iterator;
 
 /** Whether `value` is an asymmetric matcher such as `expect.any(Number)`. */
@@ -93,21 +99,38 @@ function eqObjects(a, b, strict, aStack, bStack) {
       return sameClass(a, b, Ctor) && ObjectIs(a.valueOf(), b.valueOf());
     }
   }
+  if (a instanceof URLCtor || b instanceof URLCtor) {
+    return sameClass(a, b, URLCtor) && a.href === b.href;
+  }
   if (a instanceof ErrorCtor || b instanceof ErrorCtor) {
     if (!sameClass(a, b, ErrorCtor)) return false;
     if (getPrototypeOf(a) !== getPrototypeOf(b)) return false;
     if (a.message !== b.message || !inner(a.cause, b.cause)) return false;
+    if (a instanceof AggregateErrorCtor && !inner(a.errors, b.errors)) {
+      return false;
+    }
   }
+  if (strict && (isBytes(a) || isBytes(b)) && !sameBytes(a, b)) return false;
   if (isIterable(a) || isIterable(b)) {
     if (a.constructor !== b.constructor) return false;
-    if (isArray(a)) return eqArrays(a, b, strict, inner);
-    if (isView(a)) return eqViews(a, b);
     if (a instanceof MapCtor) return eqMaps(a, b, inner);
     if (a instanceof SetCtor) return eqSets(a, b, inner);
+    const same = isArray(a) ? eqArrays(a, b, strict, inner) : eqViews(a, b);
+    return same && eqKeys(a, b, strict, inner, true);
+  }
+  if (hasIterator(a) && hasIterator(b)) {
+    if (a.constructor !== b.constructor || !eqMembers(a, b, inner)) {
+      return false;
+    }
   }
   if (strict && getPrototypeOf(a) !== getPrototypeOf(b)) return false;
-  const aKeys = keysOf(a, strict);
-  const bKeys = keysOf(b, strict);
+  return eqKeys(a, b, strict, inner, false);
+}
+
+/** Own enumerable keys, array indices left out when `skipIndices`. */
+function eqKeys(a, b, strict, inner, skipIndices) {
+  const aKeys = keysOf(a, strict, skipIndices);
+  const bKeys = keysOf(b, strict, skipIndices);
   if (aKeys.length !== bKeys.length) return false;
   for (const key of aKeys) {
     if (!bKeys.includes(key) || !inner(a[key], b[key])) return false;
@@ -115,9 +138,46 @@ function eqObjects(a, b, strict, aStack, bStack) {
   return true;
 }
 
+/** Arrays, typed arrays, `Map` and `Set`: compared by their members. */
 function isIterable(value) {
-  if (isArray(value) || isView(value)) return true;
+  if (isArray(value)) return true;
+  if (isView(value)) return !(value instanceof DataViewCtor);
   return value instanceof MapCtor || value instanceof SetCtor;
+}
+
+function isBytes(value) {
+  return value instanceof ArrayBufferCtor || value instanceof DataViewCtor;
+}
+
+/** Two `ArrayBuffer`s or two `DataView`s holding the same bytes. */
+function sameBytes(a, b) {
+  if (!isBytes(a) || getPrototypeOf(a) !== getPrototypeOf(b)) return false;
+  const left = bytesOf(a);
+  const right = bytesOf(b);
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+function bytesOf(value) {
+  if (value instanceof DataViewCtor) {
+    return new Uint8ArrayCtor(value.buffer, value.byteOffset, value.byteLength);
+  }
+  return new Uint8ArrayCtor(value);
+}
+
+/** Any other two iterables, member by member in order. */
+function eqMembers(a, b, inner) {
+  const left = a[iterator]();
+  const right = b[iterator]();
+  for (;;) {
+    const x = left.next();
+    const y = right.next();
+    if (x.done || y.done) return BooleanCtor(x.done) === BooleanCtor(y.done);
+    if (!inner(x.value, y.value)) return false;
+  }
 }
 
 function eqArrays(a, b, strict, inner) {
@@ -172,15 +232,22 @@ function eqSets(a, b, inner) {
 }
 
 /** Own enumerable string and symbol keys; not strict, those holding `undefined` drop. */
-function keysOf(value, strict) {
+function keysOf(value, strict, skipIndices = false) {
   const keys = [];
   for (const key of ownKeys(value)) {
+    if (skipIndices && isIndex(key)) continue;
     const descriptor = getOwnPropertyDescriptor(value, key);
     if (!descriptor?.enumerable) continue;
     if (!strict && value[key] === undefined) continue;
     keys.push(key);
   }
   return keys;
+}
+
+function isIndex(key) {
+  if (typeof key !== 'string') return false;
+  const index = NumberCtor(key);
+  return NumberIsInteger(index) && index >= 0 && StringCtor(index) === key;
 }
 
 /** Whether `actual` holds every key of `expected`, recursively, as `toMatchObject` does. */

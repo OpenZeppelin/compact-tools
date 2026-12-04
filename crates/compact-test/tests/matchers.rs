@@ -20,6 +20,18 @@ fn every_recorded_matcher_case_has_the_vitest_status() {
 }
 
 #[test]
+fn equality_and_to_throw_judge_structures_as_vitest_recorded() {
+    Case {
+        group: "matchers",
+        name: "shapes",
+        filter: "shapes.test.ts",
+        configure: pinned,
+        differences: &[],
+    }
+    .check();
+}
+
+#[test]
 fn argument_kinds_and_not_forms_fail_as_vitest_recorded() {
     Case {
         group: "matchers",

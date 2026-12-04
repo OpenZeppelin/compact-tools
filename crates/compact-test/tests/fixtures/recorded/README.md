@@ -39,6 +39,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 |---|---|---|---|
 | `matchers` | `matchers` | `matchers.test.ts` | |
 | `kinds` | `matchers` | `kinds.test.ts` | |
+| `shapes` | `matchers` | `shapes.test.ts` | |
 | `hooks-order` | `lifecycle` | `hooks-order.test.ts` | |
 | `hook-throws` | `lifecycle` | `hook-throws.test.ts` | |
 | `modifiers` | `lifecycle` | `modifiers.test.ts` | |
@@ -67,8 +68,13 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `kinds` | 15 `argument kinds` and `not with a wrong kind` rows | a wrong argument kind throws compact-test's own `TypeError` |
 | `kinds` | `display > toEqual BigInt64Array` | vitest shows a bigint typed array as a keyed object |
 | `kinds` | `display > toBe nested arrays`, `display > toBe deeply nested objects` | compact-test shows 6 levels, then `[Array]` or `[Object]` |
+| `shapes` | 21 failing rows: extra array keys, `URL`, `AggregateError`, generators, the `Set` rows, buffers, own error fields | vitest displays these values otherwise: more keys, an empty string for a buffer, a `Set` as an array |
 | `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
 | `missing-import` | the file | the engine's resolution error names the absolute path |
+
+`shapes` also pins two passes that look lenient and match vitest: `toEqual` of two
+`ArrayBuffer`s, or two `DataView`s, with different bytes. Only `toStrictEqual` compares
+bytes.
 
 ## Deliberate differences
 
