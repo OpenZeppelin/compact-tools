@@ -40,5 +40,5 @@ fn run(cli: &Cli) -> Result<u8> {
     let mut reporter = DefaultReporter::new(io::stdout().lock(), options.color);
     let report = compact_test::run(&options, &mut reporter)?;
     reporter.summary(&report);
-    Ok(report.exit_code(false))
+    Ok(report.exit_code(cli.pass_with_no_tests))
 }
