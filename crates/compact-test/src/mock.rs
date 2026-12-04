@@ -114,15 +114,21 @@ const INTERNAL_PREFIX: &str = "compact-test/internal/";
 /// The engine's URL schemes for built-in modules and for main code.
 const RUNNER_SCHEMES: [&str; 2] = ["engine", "engine-main"];
 
+/// Whether `request` names a runner module, bare or by its `engine:` URL.
+fn names_runner_module(request: &Request<'_>) -> bool {
+    request.specifier.starts_with(INTERNAL_PREFIX)
+        || request
+            .resolved
+            .is_some_and(|url| url.scheme() == "engine" && url.path().starts_with(INTERNAL_PREFIX))
+}
+
 /// Substitutes a mocked specifier's facade, and records every specifier it is asked
 /// about, the substituted ones included. A spec's import of a runner module fails.
 pub(crate) struct MockHook(pub SharedMocks);
 
 impl ModuleHook for MockHook {
     fn substitute(&self, request: &Request<'_>) -> Option<Substitution> {
-        if request.specifier.starts_with(INTERNAL_PREFIX)
-            && !RUNNER_SCHEMES.contains(&request.referrer.scheme())
-        {
+        if names_runner_module(request) && !RUNNER_SCHEMES.contains(&request.referrer.scheme()) {
             // An unregistered built-in name fails the import, naming the specifier.
             let refused = format!("{} (runner modules only)", request.specifier);
             return Some(Substitution::Builtin(refused));

@@ -239,18 +239,20 @@ fn a_relative_temp_dir_is_refused_before_any_spec_runs() {
 #[test]
 fn a_spec_cannot_import_the_runner_modules() {
     let report = support::run("internal-modules");
-    let reset = file(&report, "reset.test.ts");
-    let load: Vec<(FileErrorKind, &str)> = reset
-        .errors
-        .iter()
-        .map(|error| (error.kind, error.failure.message.as_str()))
-        .collect();
-    assert_eq!(load.len(), 1, "{reset:?}");
-    assert_eq!(load[0].0, FileErrorKind::Load);
-    assert!(
-        load[0].1.contains("compact-test/internal/runner"),
-        "{load:?}"
-    );
+    for relative in ["reset.test.ts", "engine-url.test.ts"] {
+        let reset = file(&report, relative);
+        let load: Vec<(FileErrorKind, &str)> = reset
+            .errors
+            .iter()
+            .map(|error| (error.kind, error.failure.message.as_str()))
+            .collect();
+        assert_eq!(load.len(), 1, "{reset:?}");
+        assert_eq!(load[0].0, FileErrorKind::Load, "{relative}");
+        assert!(
+            load[0].1.contains("compact-test/internal/runner"),
+            "{relative}: {load:?}"
+        );
+    }
     let in_test = file(&report, "in-test.test.ts");
     assert_eq!(in_test.tests[0].status, TestStatus::Failed);
     let message = first_messages(in_test)[0].clone().unwrap_or_default();
