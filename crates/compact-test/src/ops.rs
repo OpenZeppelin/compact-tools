@@ -19,6 +19,7 @@ use compact_engine::{ConsoleSink, InterruptHandle, Stream};
 use deno_core::{Extension, OpState, extension, op2};
 use serde::Deserialize;
 
+use crate::mock::op_ct_mock;
 use crate::result::TestStatus;
 
 /// The file state, shared by the ops and the console sink on the file's JS thread.
@@ -275,6 +276,7 @@ extension!(
         op_ct_diff,
         op_ct_enter,
         op_ct_leave,
+        op_ct_mock,
         op_ct_plan,
         op_ct_result,
         op_ct_suite_error

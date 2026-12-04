@@ -9,6 +9,7 @@ import {
   it,
   test,
 } from 'compact-test/internal/runner';
+import { vi } from 'compact-test/internal/vi';
 
 const ErrorCtor = Error;
 
@@ -46,4 +47,5 @@ export {
   onTestFinished,
   suite,
   test,
+  vi,
 };

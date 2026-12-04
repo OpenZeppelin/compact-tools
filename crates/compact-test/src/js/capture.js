@@ -2,7 +2,17 @@
 // that specs can read but neither replace nor delete.
 ((core) => {
   const ops = core.ops;
+  const mocks = new Map();
   const internal = {
+    /** Registers a `vi.mock` value; Rust writes the facade or refuses. */
+    mock(specifier, value, names) {
+      ops.op_ct_mock(specifier, names);
+      mocks.set(specifier, value);
+    },
+    /** What a mock facade exports from. */
+    mockValue(specifier) {
+      return mocks.get(specifier);
+    },
     /** Starts timing a test body or hook; `test` is -1 outside a test. */
     enter(test, timeout, hook) {
       ops.op_ct_enter(test, timeout, hook);

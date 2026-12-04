@@ -9,6 +9,7 @@ import {
   loadFailed,
   run as runTree,
 } from 'compact-test/internal/runner';
+import 'compact-test/internal/vi';
 import 'vitest';
 
 /** Loads the spec at `url` and sends its plan, or its load error. */
