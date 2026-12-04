@@ -585,6 +585,8 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
     `apply`. After `RegExp.prototype.test = () => true`, a failing `toMatch` passes.
   - The runner's internals sit on `globalThis[Symbol.for('compact-test.internal')]`,
     readable by specs. It is not a security boundary.
+  - A spec or its source importing `compact-test/internal/*` fails: `Cannot find
+    built-in module '<specifier> (runner modules only)'`.
 - Work already due when a file's last hook ends runs, and its errors fail the file. A
   timer whose delay has not passed by then never runs: if it would have thrown,
   nothing is reported.
