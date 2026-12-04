@@ -70,7 +70,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `kinds` | 15 `argument kinds` and `not with a wrong kind` rows | a wrong argument kind throws compact-test's own `TypeError` |
 | `kinds` | `display > toEqual BigInt64Array` | vitest shows a bigint typed array as a keyed object |
 | `kinds` | `display > toBe nested arrays`, `display > toBe deeply nested objects` | compact-test shows 6 levels, then `[Array]` or `[Object]` |
-| `shapes` | 32 failing rows: extra array keys, `URL`, `AggregateError`, generators, the `Set` rows, buffers, own error fields, the `classes` rows | vitest displays these values otherwise: more keys, an empty string for a buffer or a generator, a `Set` as an array, `Promise{…}`, a `Symbol.toStringTag` in place of the class name |
+| `shapes` | 34 failing rows: extra array keys, `URL`, `AggregateError`, generators, the `Set` rows, buffers, own error fields, the `classes` rows | vitest displays these values otherwise: more keys, an empty string for a buffer or a generator, a `Set` as an array, `Promise{…}`, a `Symbol.toStringTag` in place of the class name, a `TextEncoder` as `{ encoding: 'utf-8' }` |
 | `shapes` | `toThrow('5')` on a thrown `{ message: 5 }` | chai fails it with its own `TypeError` |
 | `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
 | `only-ci-pattern` | `chosen by only` | compact-test names itself and has no `--allowOnly` |

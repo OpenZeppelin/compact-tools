@@ -258,6 +258,21 @@
           "message": "*"
         },
         {
+          "name": "classes > toEqual a TextEncoder against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an empty object against a TextEncoder",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual two TextEncoders",
+          "status": "passed",
+          "message": null
+        },
+        {
           "name": "toThrow error instance > a different cause",
           "status": "failed",
           "message": "AssertionError: expected a thrown error to be Error: m"
