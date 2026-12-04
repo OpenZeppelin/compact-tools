@@ -20,6 +20,10 @@
     suiteError(error) {
       ops.op_ct_suite_error(error);
     },
+    /** A line diff of two renderings, expected first. */
+    diff(expected, received) {
+      return ops.op_ct_diff(expected, received);
+    },
   };
   Object.defineProperty(globalThis, Symbol.for('compact-test.internal'), {
     value: Object.freeze(internal),

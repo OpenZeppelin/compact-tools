@@ -1,6 +1,25 @@
 // Deep equality after vitest's `equals`, and the asymmetric matchers it defers to.
 
 const asymmetric = Symbol('compact-test.asymmetric');
+const ObjectIs = Object.is;
+const getPrototypeOf = Object.getPrototypeOf;
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const ownKeys = Reflect.ownKeys;
+const isArray = Array.isArray;
+const isView = ArrayBuffer.isView;
+const BigIntCtor = BigInt;
+const BooleanCtor = Boolean;
+const FunctionCtor = Function;
+const ObjectCtor = Object;
+const SymbolCtor = Symbol;
+const DateCtor = Date;
+const ErrorCtor = Error;
+const MapCtor = Map;
+const NumberCtor = Number;
+const RegExpCtor = RegExp;
+const SetCtor = Set;
+const StringCtor = String;
+const iterator = Symbol.iterator;
 
 /** Whether `value` is an asymmetric matcher such as `expect.any(Number)`. */
 export function isAsymmetric(value) {
@@ -9,4 +28,215 @@ export function isAsymmetric(value) {
     typeof value === 'object' &&
     typeof value[asymmetric] === 'function'
   );
+}
+
+/** An asymmetric matcher shown as `text` that accepts what `test` accepts. */
+export function makeAsymmetric(text, test) {
+  return {
+    [asymmetric]: test,
+    asymmetricMatch: test,
+    toString: () => text,
+  };
+}
+
+/**
+ * Deep equality. Not strict: keys whose value is `undefined` are ignored, a hole equals
+ * `undefined` and prototypes are ignored. Strict: none of that. Either way `-0` differs
+ * from `0`, `NaN` equals `NaN`, functions compare by identity and iterables need the
+ * same constructor.
+ */
+export function equals(a, b, strict) {
+  return eq(a, b, strict, [], []);
+}
+
+function isObjectLike(value) {
+  if (value === null) return false;
+  return typeof value === 'object' || typeof value === 'function';
+}
+
+function eq(a, b, strict, aStack, bStack) {
+  if (isAsymmetric(a) && !isAsymmetric(b)) return a[asymmetric](b);
+  if (isAsymmetric(b) && !isAsymmetric(a)) return b[asymmetric](a);
+  if (ObjectIs(a, b)) return true;
+  if (typeof a !== typeof b || typeof a === 'function') return false;
+  if (!isObjectLike(a) || !isObjectLike(b)) return false;
+  // A pair already being compared is equal only at the same depth on both sides.
+  for (let index = aStack.length - 1; index >= 0; index -= 1) {
+    if (aStack[index] === a) return bStack[index] === b;
+    if (bStack[index] === b) return false;
+  }
+  aStack.push(a);
+  bStack.push(b);
+  try {
+    return eqObjects(a, b, strict, aStack, bStack);
+  } finally {
+    aStack.pop();
+    bStack.pop();
+  }
+}
+
+function sameClass(a, b, Ctor) {
+  return a instanceof Ctor && b instanceof Ctor;
+}
+
+function eqObjects(a, b, strict, aStack, bStack) {
+  const inner = (x, y) => eq(x, y, strict, aStack, bStack);
+  if (a instanceof DateCtor || b instanceof DateCtor) {
+    return sameClass(a, b, DateCtor) && ObjectIs(a.getTime(), b.getTime());
+  }
+  if (a instanceof RegExpCtor || b instanceof RegExpCtor) {
+    if (!sameClass(a, b, RegExpCtor)) return false;
+    return a.source === b.source && a.flags === b.flags;
+  }
+  for (const Ctor of [NumberCtor, StringCtor, BooleanCtor]) {
+    if (a instanceof Ctor || b instanceof Ctor) {
+      return sameClass(a, b, Ctor) && ObjectIs(a.valueOf(), b.valueOf());
+    }
+  }
+  if (a instanceof ErrorCtor || b instanceof ErrorCtor) {
+    if (!sameClass(a, b, ErrorCtor)) return false;
+    if (getPrototypeOf(a) !== getPrototypeOf(b)) return false;
+    if (a.message !== b.message || !inner(a.cause, b.cause)) return false;
+  }
+  if (isIterable(a) || isIterable(b)) {
+    if (a.constructor !== b.constructor) return false;
+    if (isArray(a)) return eqArrays(a, b, strict, inner);
+    if (isView(a)) return eqViews(a, b);
+    if (a instanceof MapCtor) return eqMaps(a, b, inner);
+    if (a instanceof SetCtor) return eqSets(a, b, inner);
+  }
+  if (strict && getPrototypeOf(a) !== getPrototypeOf(b)) return false;
+  const aKeys = keysOf(a, strict);
+  const bKeys = keysOf(b, strict);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    if (!bKeys.includes(key) || !inner(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+function isIterable(value) {
+  if (isArray(value) || isView(value)) return true;
+  return value instanceof MapCtor || value instanceof SetCtor;
+}
+
+function eqArrays(a, b, strict, inner) {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    const inA = index in a;
+    const inB = index in b;
+    if (strict && inA !== inB) return false;
+    if (!inner(a[index], b[index])) return false;
+  }
+  return true;
+}
+
+function eqViews(a, b) {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (!ObjectIs(a[index], b[index])) return false;
+  }
+  return true;
+}
+
+function eqMaps(a, b, inner) {
+  if (a.size !== b.size) return false;
+  for (const [key, value] of a) {
+    if (b.has(key) && inner(value, b.get(key))) continue;
+    let found = false;
+    for (const [otherKey, otherValue] of b) {
+      if (inner(key, otherKey) && inner(value, otherValue)) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
+function eqSets(a, b, inner) {
+  if (a.size !== b.size) return false;
+  for (const member of a) {
+    if (b.has(member)) continue;
+    let found = false;
+    for (const other of b) {
+      if (inner(member, other)) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
+/** Own enumerable string and symbol keys; not strict, those holding `undefined` drop. */
+function keysOf(value, strict) {
+  const keys = [];
+  for (const key of ownKeys(value)) {
+    const descriptor = getOwnPropertyDescriptor(value, key);
+    if (!descriptor?.enumerable) continue;
+    if (!strict && value[key] === undefined) continue;
+    keys.push(key);
+  }
+  return keys;
+}
+
+/** Whether `actual` holds every key of `expected`, recursively, as `toMatchObject` does. */
+export function matchesObject(actual, expected) {
+  if (isAsymmetric(expected)) return expected[asymmetric](actual);
+  if (!isObjectLike(expected) || typeof expected === 'function') {
+    return equals(actual, expected, false);
+  }
+  if (isArray(expected)) {
+    if (!isArray(actual) || actual.length !== expected.length) return false;
+    for (let index = 0; index < expected.length; index += 1) {
+      if (!matchesObject(actual[index], expected[index])) return false;
+    }
+    return true;
+  }
+  if (isIterable(expected) || expected instanceof DateCtor) {
+    return equals(actual, expected, false);
+  }
+  if (expected instanceof RegExpCtor || expected instanceof ErrorCtor) {
+    return equals(actual, expected, false);
+  }
+  const keys = keysOf(expected, true);
+  if (keys.length === 0) return true;
+  if (!isObjectLike(actual)) return false;
+  for (const key of keys) {
+    if (!(key in actual)) return false;
+    if (!matchesObject(actual[key], expected[key])) return false;
+  }
+  return true;
+}
+
+/** `expect.any(Ctor)`: a primitive of that type, or an instance of `Ctor`. */
+export function any(Ctor) {
+  return makeAsymmetric(`Any<${Ctor.name}>`, (other) => {
+    switch (Ctor) {
+      case StringCtor:
+        return typeof other === 'string' || other instanceof Ctor;
+      case NumberCtor:
+        return typeof other === 'number' || other instanceof Ctor;
+      case BooleanCtor:
+        return typeof other === 'boolean' || other instanceof Ctor;
+      case BigIntCtor:
+        return typeof other === 'bigint' || other instanceof Ctor;
+      case SymbolCtor:
+        return typeof other === 'symbol' || other instanceof Ctor;
+      case FunctionCtor:
+        return typeof other === 'function';
+      case ObjectCtor:
+        return typeof other === 'object';
+      default:
+        return other instanceof Ctor;
+    }
+  });
+}
+
+/** Whether `value` can be iterated with `for...of`. */
+export function hasIterator(value) {
+  return isObjectLike(value) && typeof value[iterator] === 'function';
 }

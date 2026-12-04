@@ -236,9 +236,49 @@ fn op_ct_suite_error(state: &mut OpState, #[serde] error: SuiteError) {
     with_state(state, |file| file.suite_errors.push(error));
 }
 
+#[op2]
+#[string]
+fn op_ct_diff(#[string] expected: &str, #[string] received: &str) -> String {
+    line_diff(expected, received)
+}
+
+/// `- Expected` against `+ Received`, line by line, with three lines of context around
+/// each change and `...` between distant changes.
+pub(crate) fn line_diff(expected: &str, received: &str) -> String {
+    let diff = similar::TextDiff::from_lines(expected, received);
+    let mut out = String::from("- Expected\n+ Received\n\n");
+    for (index, group) in diff.grouped_ops(3).iter().enumerate() {
+        if index > 0 {
+            out.push_str("...\n");
+        }
+        for op in group {
+            for change in diff.iter_changes(op) {
+                let sign = match change.tag() {
+                    similar::ChangeTag::Delete => '-',
+                    similar::ChangeTag::Insert => '+',
+                    similar::ChangeTag::Equal => ' ',
+                };
+                out.push(sign);
+                out.push(' ');
+                out.push_str(change.value().trim_end_matches('\n'));
+                out.push('\n');
+            }
+        }
+    }
+    out.truncate(out.trim_end().len());
+    out
+}
+
 extension!(
     compact_test,
-    ops = [op_ct_enter, op_ct_leave, op_ct_plan, op_ct_result, op_ct_suite_error],
+    ops = [
+        op_ct_diff,
+        op_ct_enter,
+        op_ct_leave,
+        op_ct_plan,
+        op_ct_result,
+        op_ct_suite_error
+    ],
     js = [dir "src/js", "ext:compact_test/capture.js" = "capture.js"],
 );
 
@@ -311,6 +351,16 @@ mod tests {
         let mut file = FileState::default();
         file.outcome(outcome(0));
         assert_eq!(file.violations.len(), 1);
+    }
+
+    #[test]
+    fn a_line_diff_marks_expected_and_received_lines() {
+        let expected = "Object {\n  \"a\": 1,\n  \"b\": 2,\n}";
+        let received = "Object {\n  \"a\": 1,\n  \"b\": 3,\n}";
+        assert_eq!(
+            line_diff(expected, received),
+            "- Expected\n+ Received\n\n  Object {\n    \"a\": 1,\n-   \"b\": 2,\n+   \"b\": 3,\n  }"
+        );
     }
 
     #[test]

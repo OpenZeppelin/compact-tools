@@ -29,6 +29,7 @@ compact-engine.workspace = true
 deno_core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+similar.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 walkdir.workspace = true
