@@ -681,9 +681,9 @@ function zeroTimer() {
 
 /**
  * Runs the collected tree; nothing when the spec failed to load. Work already due when
- * the last hook ends runs and is reported: an immediate, a 0 ms timer, then the
- * immediates those leave. A timer whose delay has not passed by then is dropped.
- * Assertions made outside any test or hook are settled after that work.
+ * the last hook ends runs and is reported: one immediate turn, one 0 ms timer turn,
+ * one more immediate turn. What runs later is not waited for. Assertions made outside
+ * any test or hook are settled after that work.
  */
 export async function run() {
   if (state.step !== 'planned') return;

@@ -554,7 +554,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | JSON suite counts on a failing run | `numFailedTestSuites` counts failed files | Counts the file and every `describe` above a failed test |
 | A timeout of `0` or `Infinity` | Refused: test API, CLI and `[test]` take 1 to 2147483647 ms | No timeout |
 | `.only` with `CI` set | Every test under a `.only`, its own or a `describe.only`, fails without running: `[compact-test] Unexpected .only modifier. Remove it` | `it.only` fails with a `[Vitest]` message (recorded) |
-| `.only` with `CI` set, left out by `-t` | Still fails; exit 1 | Still fails; exit 0 when `-t` selected no other test (recorded) |
+| `.only` with `CI` set, left out by `-t` | Still fails; exit 1 | Still fails; exit 0 whether or not `-t` selected another test (recorded with none selected) |
 | `describe.only` holding an `it.only` | Every test in the `describe` runs | Only the `it.only` runs; the others are `skipped` |
 | `it.todo` left out by `-t` | `todo` | `skipped` |
 | `describe(name)` with no function | Suite error: `No test found in suite <name>` | No error |
@@ -585,7 +585,11 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | Value display | 6 levels, then `[Object]`/`[Array]`; no truncation; `BigInt64Array[ 1 ]` | Objects 4 levels, long values truncated; `BigInt64Array{ '0': 1n }` (recorded) |
 | A missing import | The engine's message, with the absolute path | `Cannot find module './x.ts' imported from ...` (recorded) |
 | `VITEST`, `NODE_ENV` | Not set | Set |
-| Timers pending when the last hook ends | Work already due runs and is reported on the file: immediates, 0 ms timers and the immediates they leave. A timer whose delay has not passed is dropped | A 0 or 1 ms timer runs; a 5 or 20 ms timer is dropped (not recorded) |
+| Timers pending when the last hook ends | Work already due runs and its errors fail the file. Work that this work schedules, and a timer whose delay has still to pass, may or may not run before the file ends | The same kind of cut, at its own place (not recorded) |
+| An unawaited `.resolves` or `.rejects` made by work that runs after the last hook | Fails the file if it fails; one that passes fails as not awaited; one that never settles waits the hook timeout and fails | One that fails left by a test fails the run; left by `afterAll`, it has been seen both ways. One that passes or never settles passes |
+| `toMatchObject` with a symbol key whose values differ | Fails | Passes |
+| `toStrictEqual` of two `ArrayBuffer`s with equal bytes and a different own key | Fails | Passes |
+| `toEqual` of two object literals, each with its own `Symbol.iterator` method | Fails: the two methods differ | Passes |
 | An async `describe` callback | Suite error | Allowed |
 | The test context | Throws on any read | A context object |
 | `process.on` listeners | Never run | Run |
@@ -609,9 +613,9 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
   - A spec or its source importing `compact-test/internal/*`, or its
     `engine:compact-test/internal/*` URL, fails: `Cannot find built-in module
     '<specifier> (runner modules only)'`.
-- Work already due when a file's last hook ends runs, and its errors fail the file. A
-  timer whose delay has not passed by then never runs: if it would have thrown,
-  nothing is reported.
+- Work already due when a file's last hook ends runs, and its errors fail the file.
+  Work that this work schedules, and a timer whose delay has still to pass, may or may
+  not run before the file ends: what does not run reports nothing.
 - `process.on('uncaughtException')` and `process.on('unhandledRejection')` listeners
   never run; the runner reports the error instead.
 - `--json -` with stdout closed (`>&-`) loses the report and keeps the run's exit code.
