@@ -403,7 +403,7 @@ impl Runtime {
     /// The JSON form takes an object's own enumerable string-keyed properties, as
     /// `Object.keys`, and `undefined` as `null`; it does not call `toJSON`. A `Number` that
     /// holds an integer, and a `BigInt` within the `i64` or `u64` range, give an integer.
-    /// `-0` stays the float `-0.0`, so an integer type refuses it.
+    /// `-0` reads as `0`; an `f64` target therefore gets `+0.0`, losing the sign.
     ///
     /// # Errors
     /// `Convert` if the value does not fit `T`, if a getter or proxy trap throws, or for
