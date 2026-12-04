@@ -309,8 +309,10 @@ Deep equality (`toEqual`, `toStrictEqual`, `toHaveBeenCalledWith`, the leaves of
 
 Matcher arguments:
 
-- A matcher throws a `TypeError` for an argument of the wrong kind, such as
-  `toMatch(5)` or `toHaveLength('1')`, under `.not` too. It never fails or passes on it.
+- A matcher throws for an argument it cannot judge, such as `toMatch(5)` or
+  `toHaveLength('1')`: the test fails, and `.not` never turns that into a pass. Most
+  are `TypeError`s; a non-function `toThrow` actual, a non-constructor
+  `toBeInstanceOf` argument and a value with no `length` fail as `AssertionError`s.
 - Messages follow vitest's for each recorded case; diffs are compact-test's own. Values
   show nested 6 levels deep, then `[Object]` or `[Array]`, never truncated.
 - An unknown matcher or `expect` member throws `compact-test: expect(...).<name> is not
@@ -519,7 +521,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | Case | compact-test | vitest |
 |---|---|---|
 | A file whose only failure is an unhandled error | `failed` in the report and the JSON, `success: false` | `passed` in the JSON (recorded); exit 1 in both |
-| JSON file `message` for a failed `beforeAll` or `afterAll`, or an empty `describe` | The suite error | Empty |
+| JSON file `message` for a failed `beforeAll` or an empty `describe` | The suite error | Empty |
 | JSON suite counts on a failing run | `numFailedTestSuites` counts failed files | Counts the file and every `describe` above a failed test |
 | Summary line of a file whose tests are all skipped | Counted under `passed` | Counted under `skipped` |
 | A timeout of `0` or `Infinity` | Refused: test API, CLI and `[test]` take 1 to 2147483647 ms | No timeout |
@@ -527,9 +529,9 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `-t` selecting no test | Exit 1, unless `--pass-with-no-tests` | Exit 0 (recorded) |
 | A sync test that never returns | The file is stopped; its remaining tests fail as not run | Hangs |
 | A spec that never finishes loading | Stopped after 60 s | Waits |
-| A matcher argument of the wrong kind | Throws a `TypeError` | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` pass (recorded); other wrong kinds fail with chai's message |
+| A matcher argument of the wrong kind | Throws, so the test fails, under `.not` too | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` pass (recorded); other wrong kinds fail with chai's message |
 | Mock calls between tests | Cleared before each test, always | Cleared by the default `clearMocks: true`, which a config can turn off |
-| End of a test body or hook | One event-loop turn after it settles: a timer due in that turn, an immediate or a floating rejection it left counts in it | Ends when it settles |
+| End of a test body or hook | One event-loop turn after it settles: an immediate or a floating rejection it left is reported under it. A 0 ms timer it left is reported under the next test, or dropped after the last | Ends when it settles (not recorded) |
 | Options object of a test or suite | Only `timeout` is read; `skip`, `retry` and the rest are ignored | Honoured |
 | `globalSetup`, `setupFiles`, a config file | None. Compile fixture contracts before the run | Supported |
 | `projects` | None: one root and one `[test]` table per run | Supported |
@@ -571,8 +573,8 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 ## Used by
 
 Nothing in this repository runs on it yet. [`compact-simulate`](../compact-simulate) is
-planned as a module built into this binary. Until then, specs import the TypeScript
-simulator from `node_modules`, as the exit test below does.
+planned as a module built into this binary. Until then, specs run on the TypeScript
+simulator, as the exit test below does.
 
 ## Open
 
