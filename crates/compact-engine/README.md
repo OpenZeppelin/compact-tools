@@ -23,8 +23,9 @@ as Node 24.15.0 for each pinned runtime:
 | 0.31.0 | 0.16.0 | identical to Node |
 | 0.36.0 | 0.16.0 | Node's version-mismatch error |
 
-Planned users: [`compact-test`](../compact-test), [`compact-simulate`](../compact-simulate),
-[`compact-profile`](../compact-profile), [`compact-deploy`](../compact-deploy).
+Used by [`compact-test`](../compact-test). Planned users:
+[`compact-simulate`](../compact-simulate), [`compact-profile`](../compact-profile),
+[`compact-deploy`](../compact-deploy).
 
 ## Example
 
