@@ -255,3 +255,79 @@ fn discovered_files_are_under_the_root_and_listed_once() {
     let names: Vec<&str> = report.files.iter().map(|f| f.relative.as_str()).collect();
     assert_eq!(names, ["a.test.ts", "unit/b.test.ts"]);
 }
+
+/// `<temp>/root` holding `real/a.test.ts` and links to it: `file-link.test.ts`,
+/// `helper-link.ts` (outside `include`), `dir-link` (to `real/`) and
+/// `node_modules/link.test.ts` (excluded).
+#[cfg(unix)]
+fn linked_project() -> tempfile::TempDir {
+    let outer = tempfile::tempdir().unwrap();
+    let root = outer.path().join("root");
+    std::fs::create_dir_all(root.join("real")).unwrap();
+    std::fs::create_dir_all(root.join("node_modules")).unwrap();
+    let spec = root.join("real/a.test.ts");
+    std::fs::write(
+        &spec,
+        "import { it } from 'vitest';\nit('runs', () => {});\n",
+    )
+    .unwrap();
+    for link in [
+        "file-link.test.ts",
+        "helper-link.ts",
+        "node_modules/link.test.ts",
+    ] {
+        std::os::unix::fs::symlink(&spec, root.join(link)).unwrap();
+    }
+    std::os::unix::fs::symlink(root.join("real"), root.join("dir-link")).unwrap();
+    outer
+}
+
+/// Records the skipped symlinks a run reports.
+#[derive(Default)]
+struct SkippedLinks(Vec<String>);
+
+impl compact_test::Listener for SkippedLinks {
+    fn skipped_symlink(&mut self, relative: &str) {
+        self.0.push(relative.to_owned());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn each_symlink_that_could_hold_a_spec_is_reported_skipped() {
+    let outer = linked_project();
+    let root = outer.path().join("root");
+    let cases: [(&[&str], &[&str]); 3] = [
+        (&[], &["dir-link", "file-link.test.ts"]),
+        (&["file-link"], &["file-link.test.ts"]),
+        (&["dir-link/a"], &["dir-link"]),
+    ];
+    for (filters, wanted) in cases {
+        let mut options = compact_test::RunOptions::new(&root, &root, outer.path());
+        options.env = Vec::new();
+        options.ci = false;
+        options.jobs = std::num::NonZeroUsize::MIN;
+        options.filters = filters.iter().map(|f| (*f).to_owned()).collect();
+        let mut listener = SkippedLinks::default();
+        let report = compact_test::run(&options, &mut listener).unwrap();
+        assert_eq!(listener.0, wanted, "{filters:?}");
+        if filters.is_empty() {
+            let names: Vec<&str> = report.files.iter().map(|f| f.relative.as_str()).collect();
+            assert_eq!(names, ["real/a.test.ts"]);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_binary_names_each_skipped_symlink_on_stderr() {
+    let outer = linked_project();
+    let root = outer.path().join("root");
+    let wanted = "compact-test: skipped symlink dir-link (symlinks are not followed)\n\
+                  compact-test: skipped symlink file-link.test.ts (symlinks are not followed)\n";
+    for args in [&[][..], &["--json", "-"]] {
+        let output = support::binary(&root).args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), wanted, "{args:?}");
+    }
+}
