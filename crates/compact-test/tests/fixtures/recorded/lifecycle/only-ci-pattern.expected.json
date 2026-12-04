@@ -1,0 +1,23 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "only-pattern.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "chosen by only",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "picked by the pattern",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

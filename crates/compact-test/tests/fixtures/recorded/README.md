@@ -57,6 +57,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `empty-beside-filtered` | `lifecycle` | `empty-beside-filtered.test.ts` | `-t chosen` |
 | `only` | `lifecycle` | `only/` | |
 | `only-ci` | `lifecycle` | `only/` | `CI=true` |
+| `only-ci-pattern` | `lifecycle` | `only-pattern.test.ts` | `CI=true`, `-t picked` |
 | `lazy` | `mock` | `lazy.test.ts` | |
 | `timer`, `last`, `top-level`, `load-throw`, `missing-import`, `empty`, `bigint-title`, `unawaited-rejects`, `late-rejection`, `no-tests-describe` | `errors` | `<case>.test.ts` | |
 
@@ -70,6 +71,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `kinds` | `display > toBe nested arrays`, `display > toBe deeply nested objects` | compact-test shows 6 levels, then `[Array]` or `[Object]` |
 | `shapes` | 21 failing rows: extra array keys, `URL`, `AggregateError`, generators, the `Set` rows, buffers, own error fields | vitest displays these values otherwise: more keys, an empty string for a buffer, a `Set` as an array |
 | `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
+| `only-ci-pattern` | `chosen by only` | compact-test names itself and has no `--allowOnly` |
 | `missing-import` | the file | the engine's resolution error names the absolute path |
 
 `shapes` also pins two passes that look lenient and match vitest: `toEqual` of two
@@ -88,3 +90,4 @@ Asserted as compact-test's behaviour in the Rust tests, with vitest's verdict ke
 | `tracked-hooks` | unawaited failing assertion in `afterEach` | test fails "not awaited", plus an unhandled rejection | test fails with the assertion's error |
 | `tracked-hooks` | unawaited failing assertion in `beforeAll` | tests pass, plus an unhandled rejection | the suite fails, its tests are skipped |
 | `filter-none` | a name pattern that selects no test | rc 0 | rc 1 |
+| `only-ci-pattern` | a `.only` failed under CI, the pattern selecting no other test | rc 0 | rc 1 |

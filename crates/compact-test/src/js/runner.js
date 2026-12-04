@@ -370,11 +370,12 @@ function statusOf(entry) {
   if (hidden === 'todo' && entry.mode === 'run') return 'todo';
   if (hidden !== null) return 'skip';
   if (state.hasOnly && !only) return 'skip';
+  // Under CI a `.only` fails even when `-t` leaves it out, as vitest does.
+  if (only && state.options.ci) return 'only-under-ci';
   if (state.pattern !== null) {
     const name = [...pathOf(entry.suite), entry.title].join(' > ');
     if (!state.pattern.test(name)) return 'skip';
   }
-  if (only && state.options.ci) return 'only-under-ci';
   return 'run';
 }
 

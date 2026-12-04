@@ -545,6 +545,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | JSON suite counts on a failing run | `numFailedTestSuites` counts failed files | Counts the file and every `describe` above a failed test |
 | A timeout of `0` or `Infinity` | Refused: test API, CLI and `[test]` take 1 to 2147483647 ms | No timeout |
 | `.only` with `CI` set | Every test under a `.only`, its own or a `describe.only`, fails without running: `[compact-test] Unexpected .only modifier. Remove it` | `it.only` fails with a `[Vitest]` message (recorded) |
+| `.only` with `CI` set, left out by `-t` | Still fails; exit 1 | Still fails; exit 0 when `-t` selected no other test (recorded) |
 | `-t` selecting no test | Exit 1, unless `--pass-with-no-tests` | Exit 0 (recorded) |
 | A spec file or directory reached through a symlink | Skipped, nothing printed | Run |
 | A sync test that never returns | The file is stopped; its remaining tests fail as not run | Hangs |
