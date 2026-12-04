@@ -215,16 +215,18 @@ supported` when called.
   3. `.only` anywhere in the file: tests not under a `.only` are `skipped`. Skip wins
      over only at any depth. `.only` limits its own file.
   4. `-t`, on top.
-- A `describe` with no test under it is a suite error, `No test found in suite <name>`;
-  its `beforeAll` and `afterAll` still run. A file that registers nothing fails with
-  `No test suite found in file <path>`.
+- A `describe` with no test under it is a suite error, `No test found in suite <name>`,
+  even when every test beside it is skipped or filtered out by `-t`; its `beforeAll` and
+  `afterAll` still run. A `.skip` or `.todo` above it, or a `.only` elsewhere in its
+  file, hides it. A file that registers nothing fails with `No test suite found in file
+  <path>`.
 
 ### Hooks
 
 `beforeAll`, `afterAll`, `beforeEach`, `afterEach`, each `(fn, timeout?)`.
 
 - `beforeAll` runs before the first test of its scope that runs; `afterAll` after the
-  last, and only when a test under it ran.
+  last, and only when a test under it ran or an empty `describe` under it reported.
 - Per test: every `beforeEach` from the outermost scope in, the body, every `afterEach`
   from the innermost scope out in reverse order, then the functions the `beforeEach`
   hooks returned, in reverse.
