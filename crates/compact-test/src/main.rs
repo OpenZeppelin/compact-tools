@@ -2,16 +2,19 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write};
 use std::num::NonZeroUsize;
+use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use compact_test::RunReport;
 use compact_test::cli::{Cli, Host};
 use compact_test::report::default::DefaultReporter;
+use compact_test::report::json;
 
-/// Exit code for a usage, config or startup error.
+/// Exit code for a usage, config or startup error, or a report that cannot be written.
 const EXIT_ERROR: u8 = 2;
 
 fn main() -> ExitCode {
@@ -37,8 +40,34 @@ fn run(cli: &Cli) -> Result<u8> {
         temp_dir: std::env::temp_dir(),
     };
     let options = cli.options(host);
-    let mut reporter = DefaultReporter::new(io::stdout().lock(), options.color);
-    let report = compact_test::run(&options, &mut reporter)?;
-    reporter.summary(&report);
+    let json_to_stdout = cli.json.as_deref() == Some(Path::new("-"));
+    let report = if json_to_stdout {
+        compact_test::run(&options, &mut ())?
+    } else {
+        let mut reporter = DefaultReporter::new(io::stdout().lock(), options.color);
+        let report = compact_test::run(&options, &mut reporter)?;
+        reporter.summary(&report);
+        report
+    };
+    if let Some(path) = &cli.json {
+        write_json(path, &report, cli.pass_with_no_tests)?;
+    }
     Ok(report.exit_code(cli.pass_with_no_tests))
+}
+
+/// A requested report that cannot be written is an error: a CI step reading it must never
+/// see a green run without it.
+fn write_json(path: &Path, report: &RunReport, pass_with_no_tests: bool) -> Result<()> {
+    let mut text = serde_json::to_string_pretty(&json::to_json(report, pass_with_no_tests))?;
+    text.push('\n');
+    if path == Path::new("-") {
+        let mut stdout = io::stdout().lock();
+        stdout
+            .write_all(text.as_bytes())
+            .and_then(|()| stdout.flush())
+            .context("cannot write the report to stdout")
+    } else {
+        std::fs::write(path, text)
+            .with_context(|| format!("cannot write report {}", path.display()))
+    }
 }
