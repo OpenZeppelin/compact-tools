@@ -357,8 +357,11 @@ Matcher arguments:
 
 `vi.mock` limits:
 
-- Bare package specifiers only: one starting with `.`, `/`, `file:` or `node:` throws. So
-  does one with no factory, an async factory, or a factory that returns no object.
+- Bare package specifiers only: one starting with `.`, `/`, `file:` or `node:` throws, and
+  so does a Node builtin without its prefix, such as `fs` or `fs/promises`. So does a call
+  with no factory, an async factory, or a factory that returns no object.
+- Only the exact specifier is replaced: `real-pkg/index.js` still imports the real file
+  after `vi.mock('real-pkg', ...)`.
 - Not hoisted. The factory runs at the call, once. A specifier any module imported
   before the call is refused, naming the importer. Import the code under test lazily,
   or after the call.
@@ -545,6 +548,8 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `globalSetup`, `setupFiles`, a config file | None. Compile fixture contracts before the run | Supported |
 | `projects` | None: one root and one `[test]` table per run | Supported |
 | `vi.mock` | Not hoisted; the factory runs at the call; async factories refused; a prior import refused | Hoisted; the factory runs at the first import |
+| `vi.mock('pkg')`, then an import of another spelling of the same file (`pkg/index.js`) | The real module: only the exact specifier is replaced | The mock |
+| `vi.mock` of a Node builtin (`node:fs`, `fs`) | Refused | Mocked |
 | `vi.mock`: missing export, namespace, `require` | V8 link error or `undefined`; `[object Module]`; `ERR_REQUIRE_ESM` | `No "<name>" export is defined`; `[object Object]`; the real package |
 | APIs not covered (`expect.objectContaining`, `vi.spyOn`, `it.concurrent`, `it.fails`, `.for`, `.extend`, tagged template `each`, `mockReturnValue`, ...) | Throw `compact-test: <name> is not supported` | Supported |
 | `.only` inside `describe.skip` | `skipped`: there is no `pending` status | `pending` (recorded) |
