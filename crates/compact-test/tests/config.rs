@@ -66,14 +66,47 @@ fn an_unparsable_compact_toml_exits_two_before_any_spec_runs() {
     assert!(stderr.contains("cannot parse config"), "{stderr}");
 }
 
+/// The exit code, stderr and JSON `success` of the binary run in `cwd` with `args`.
+fn outcome(cwd: &std::path::Path, args: &[&str]) -> (i32, String, bool) {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("report.json");
+    let output = support::binary(cwd)
+        .args(args)
+        .arg("--json")
+        .arg(&path)
+        .output()
+        .unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    (
+        output.status.code().unwrap(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+        json["success"].as_bool().unwrap(),
+    )
+}
+
 #[test]
-fn a_filter_matching_no_file_exits_one() {
+fn a_run_in_which_nothing_ran_exits_one_and_says_why() {
     let basic = support::fixture("basic");
-    support::binary(&basic).arg("nope").assert().code(1);
-    support::binary(&basic)
-        .args(["nope", "--pass-with-no-tests"])
-        .assert()
-        .code(0);
+    let no_file = "compact-test: no test file matched the filters: nope, zzz\n";
+    let no_test = "compact-test: no test matched -t \"zzz\"\n";
+    let no_include = "compact-test: no test file matched [test] include\n";
+    let empty = project("[test]\ninclude = [\"nothing/**/*.test.ts\"]");
+    let cases: [(&std::path::Path, &[&str], &str); 3] = [
+        (&basic, &["nope", "zzz"], no_file),
+        (&basic, &["-t", "zzz"], no_test),
+        (empty.path(), &[], no_include),
+    ];
+    for (cwd, args, reason) in cases {
+        let reason = reason.to_owned();
+        assert_eq!(outcome(cwd, args), (1, reason.clone(), false), "{args:?}");
+        let passing = [args, &["--pass-with-no-tests"]].concat();
+        assert_eq!(outcome(cwd, &passing), (0, reason, true), "{args:?}");
+    }
+    assert_eq!(
+        outcome(&basic, &["-t", "compares"]),
+        (0, String::new(), true)
+    );
 }
 
 #[test]
