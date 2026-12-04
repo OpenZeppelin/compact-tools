@@ -11,6 +11,7 @@ const RegExpCtor = RegExp;
 const StringCtor = String;
 const defineProperty = Object.defineProperty;
 const hasOwn = Object.hasOwn;
+const ownKeys = Reflect.ownKeys;
 const isArray = Array.isArray;
 const NumberIsFinite = Number.isFinite;
 const setTimer = setTimeout;
@@ -123,7 +124,10 @@ function checkTimeout(what, timeout) {
   throw new TypeErrorCtor(message);
 }
 
-/** `(fn)`, `(fn, timeout)`, `(fn, { timeout })` or `({ timeout }, fn)`. */
+/**
+ * `(fn)`, `(fn, timeout)`, `(fn, { timeout })` or `({ timeout }, fn)`. Any other option
+ * key throws: ignoring `fails` or `skip` would change a verdict.
+ */
 function parseArgs(api, first, second) {
   const optionsFirst = first !== null && typeof first === 'object';
   const fn = optionsFirst ? second : first;
@@ -134,6 +138,11 @@ function parseArgs(api, first, second) {
   if (typeof options === 'number') return { fn, timeout: options };
   if (options === undefined) return { fn, timeout: undefined };
   if (options !== null && typeof options === 'object') {
+    for (const key of ownKeys(options)) {
+      if (key === 'timeout') continue;
+      const message = `compact-test: test option '${StringCtor(key)}' is not supported`;
+      throw new ErrorCtor(message);
+    }
     return { fn, timeout: options.timeout };
   }
   const message = `compact-test: ${api} expects a timeout or an options object`;

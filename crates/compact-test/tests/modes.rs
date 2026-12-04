@@ -36,6 +36,35 @@ fn a_skipped_test_never_runs_and_is_never_passed() {
 }
 
 #[test]
+fn an_option_other_than_timeout_fails_the_file_at_load() {
+    let report = support::run("options");
+    let refused = [
+        ("describe-skip.test.ts", "skip"),
+        ("each-retry.test.ts", "retry"),
+        ("fails.test.ts", "fails"),
+        ("only-repeats.test.ts", "repeats"),
+    ];
+    for (relative, key) in refused {
+        let refused = file(&report, relative);
+        assert!(refused.tests.is_empty(), "{relative}: {:?}", refused.tests);
+        let errors: Vec<_> = refused
+            .errors
+            .iter()
+            .map(|error| (error.kind, error.failure.headline()))
+            .collect();
+        let message = format!("Error: compact-test: test option '{key}' is not supported");
+        assert_eq!(errors, [(FileErrorKind::Load, message)], "{relative}");
+    }
+    assert_eq!(
+        statuses(file(&report, "timeout.test.ts")),
+        [
+            (s("timeouts > takes an options object"), TestStatus::Passed),
+            (s("timeouts > takes options last"), TestStatus::Passed),
+        ]
+    );
+}
+
+#[test]
 fn only_limits_its_own_file() {
     let report = support::run("only");
     assert_eq!(
