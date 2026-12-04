@@ -40,6 +40,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `matchers` | `matchers` | `matchers.test.ts` | |
 | `kinds` | `matchers` | `kinds.test.ts` | |
 | `shapes` | `matchers` | `shapes.test.ts` | |
+| `settle` | `matchers` | `settle.test.ts` | |
 | `hooks-order` | `lifecycle` | `hooks-order.test.ts` | |
 | `hook-throws` | `lifecycle` | `hook-throws.test.ts` | |
 | `modifiers` | `lifecycle` | `modifiers.test.ts` | |
