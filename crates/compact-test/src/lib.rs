@@ -58,7 +58,8 @@ pub struct RunOptions {
     pub jobs: NonZeroUsize,
     /// Whether the default reporter colours its output.
     pub color: bool,
-    /// Where generated files go; never the project.
+    /// Absolute directory where generated files go. It should be outside the project:
+    /// one inside it is not refused.
     pub temp_dir: PathBuf,
     /// Keep files whose root-relative path contains one of these; all when empty.
     pub filters: Vec<String>,
@@ -116,12 +117,18 @@ impl Listener for () {}
 /// Reads the `[test]` table, discovers the spec files and runs each in its own runtime.
 ///
 /// # Errors
-/// [`Error`] when the run cannot start: a relative or unreadable start directory, an
-/// invalid `compact.toml`, or an invalid glob. Nothing has run then. A failing spec is a
-/// result in the report, never an error.
+/// [`Error`] when the run cannot start: a relative or unreadable start directory, a
+/// relative temp directory, an invalid `compact.toml`, or an invalid glob. Nothing has
+/// run then. A failing spec is a result in the report, never an error.
 pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunReport, Error> {
     let start = SystemTime::now();
     let clock = Instant::now();
+    // A relative temp dir resolves against the process cwd, usually the project.
+    if !options.temp_dir.is_absolute() {
+        return Err(Error::Relative {
+            path: options.temp_dir.clone(),
+        });
+    }
     let config = config::discover(&canonical_dir(&options.start)?)?;
     let files = discover::discover(
         &config.root,

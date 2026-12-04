@@ -217,6 +217,26 @@ fn a_mock_facade_never_sits_in_the_project_root() {
 }
 
 #[test]
+fn an_empty_or_relative_tmpdir_never_puts_a_facade_in_the_root() {
+    for tmpdir in [".", ""] {
+        support::binary(&support::fixture("facade-root"))
+            .env("TMPDIR", tmpdir)
+            .assert()
+            .code(0);
+    }
+}
+
+#[test]
+fn a_relative_temp_dir_is_refused_before_any_spec_runs() {
+    let options = support::options("facade-root", Path::new("relative-temp"));
+    let error = compact_test::run(&options, &mut ()).unwrap_err();
+    assert!(
+        matches!(&error, compact_test::Error::Relative { path } if path == Path::new("relative-temp")),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn a_mocked_package_is_never_evaluated() {
     let temp = tempfile::tempdir().unwrap();
     let mut options = support::options("mock-boundary", temp.path());
