@@ -253,6 +253,28 @@ fn with_js_runtime_runs_js_that_creates_a_timer() {
     );
 }
 
+const TIMER_ORDER_MAIN: &str = "
+    export async function order() {
+      const seen = [];
+      setTimeout(() => seen.push('earlier timer'), 0);
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(() => { seen.push('later timer'); resolve(); }, 0));
+      await new Promise((resolve) => setImmediate(() => { seen.push('immediate'); resolve(); }));
+      return seen;
+    }
+";
+
+#[test]
+fn a_zero_ms_timer_set_earlier_fires_before_a_later_one_and_its_immediate() {
+    let order = support::with_runtime(|runtime| {
+        let main = runtime.run_main_code("main", TIMER_ORDER_MAIN)?;
+        let order = runtime.call(&main, "order", &[])?;
+        runtime.value_json(&order)
+    })
+    .unwrap();
+    assert_eq!(order, json!(["earlier timer", "later timer", "immediate"]));
+}
+
 fn outer_tokio() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
