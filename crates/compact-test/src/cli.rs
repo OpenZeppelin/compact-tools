@@ -43,6 +43,11 @@ pub struct Cli {
     #[arg(long, value_name = "DIR")]
     pub root: Option<PathBuf>,
 
+    /// Also write the JSON report to this file; `-` writes it to stdout instead of the
+    /// terminal report.
+    #[arg(long, value_name = "PATH")]
+    pub json: Option<PathBuf>,
+
     /// Exit 0 when no file matches, or no test matches `--test-name-pattern`.
     #[arg(long)]
     pub pass_with_no_tests: bool,
