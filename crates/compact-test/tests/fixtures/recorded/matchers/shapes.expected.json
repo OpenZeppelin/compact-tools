@@ -193,6 +193,61 @@
           "message": null
         },
         {
+          "name": "classes > toEqual a promise against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an ArrayBuffer against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual objects holding an ArrayBuffer and an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an ArrayBuffer against a DataView",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual a generator object against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual a JSON round trip that loses an ArrayBuffer",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual a DataView against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an empty object against a DataView",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual objects holding a DataView and an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual instances with the same toStringTag",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "classes > toEqual instances with different toStringTags",
+          "status": "failed",
+          "message": "*"
+        },
+        {
           "name": "toThrow error instance > a different cause",
           "status": "failed",
           "message": "AssertionError: expected a thrown error to be Error: m"

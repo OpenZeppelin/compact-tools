@@ -7,6 +7,8 @@ const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const ownKeys = Reflect.ownKeys;
 const isArray = Array.isArray;
 const isView = ArrayBuffer.isView;
+const reflectApply = Reflect.apply;
+const objectToString = Object.prototype.toString;
 const NumberIsInteger = Number.isInteger;
 const AggregateErrorCtor = AggregateError;
 const ArrayBufferCtor = ArrayBuffer;
@@ -48,8 +50,8 @@ export function makeAsymmetric(text, test) {
 /**
  * Deep equality. Not strict: keys whose value is `undefined` are ignored, a hole equals
  * `undefined` and prototypes are ignored. Strict: none of that. Either way `-0` differs
- * from `0`, `NaN` equals `NaN`, functions compare by identity and iterables need the
- * same constructor.
+ * from `0`, `NaN` equals `NaN`, functions compare by identity, objects need the same
+ * class tag and iterables the same constructor.
  */
 export function equals(a, b, strict) {
   return eq(a, b, strict, [], []);
@@ -85,8 +87,14 @@ function sameClass(a, b, Ctor) {
   return a instanceof Ctor && b instanceof Ctor;
 }
 
+/** The class tag `Object.prototype.toString` gives `value`. */
+function tagOf(value) {
+  return reflectApply(objectToString, value, []);
+}
+
 function eqObjects(a, b, strict, aStack, bStack) {
   const inner = (x, y) => eq(x, y, strict, aStack, bStack);
+  if (tagOf(a) !== tagOf(b)) return false;
   if (a instanceof DateCtor || b instanceof DateCtor) {
     return sameClass(a, b, DateCtor) && ObjectIs(a.getTime(), b.getTime());
   }

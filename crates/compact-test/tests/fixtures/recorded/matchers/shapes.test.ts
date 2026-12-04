@@ -35,6 +35,24 @@ const throwing = (value: unknown) => () => {
   throw value;
 };
 
+class TaggedA {
+  get [Symbol.toStringTag]() {
+    return 'Same';
+  }
+}
+
+class TaggedB {
+  get [Symbol.toStringTag]() {
+    return 'Same';
+  }
+}
+
+class TaggedC {
+  get [Symbol.toStringTag]() {
+    return 'Other';
+  }
+}
+
 describe('array keys', () => {
   it('toEqual array with an extra key', () => {
     expect(Object.assign([1], { extra: 1 })).toEqual([1]);
@@ -168,6 +186,43 @@ describe('buffers', () => {
   });
   it('toEqual DataViews with different bytes', () => {
     expect(view(1, 2)).toEqual(view(3, 4));
+  });
+});
+
+describe('classes', () => {
+  it('toEqual a promise against an empty object', () => {
+    expect(Promise.resolve(1)).toEqual({});
+  });
+  it('toEqual an ArrayBuffer against an empty object', () => {
+    expect(bytes(1)).toEqual({});
+  });
+  it('toEqual objects holding an ArrayBuffer and an empty object', () => {
+    expect({ k: bytes(1) }).toEqual({ k: {} });
+  });
+  it('toEqual an ArrayBuffer against a DataView', () => {
+    expect(bytes(1, 2)).toEqual(view(1, 2));
+  });
+  it('toEqual a generator object against an empty object', () => {
+    expect(counter(1)).toEqual({});
+  });
+  it('toEqual a JSON round trip that loses an ArrayBuffer', () => {
+    const value = { id: 1, data: bytes(1, 2) };
+    expect(JSON.parse(JSON.stringify(value))).toEqual(value);
+  });
+  it('toEqual a DataView against an empty object', () => {
+    expect(view(1)).toEqual({});
+  });
+  it('toEqual an empty object against a DataView', () => {
+    expect({}).toEqual(view(1));
+  });
+  it('toEqual objects holding a DataView and an empty object', () => {
+    expect({ k: view(1) }).toEqual({ k: {} });
+  });
+  it('toEqual instances with the same toStringTag', () => {
+    expect(new TaggedA()).toEqual(new TaggedB());
+  });
+  it('toEqual instances with different toStringTags', () => {
+    expect(new TaggedA()).toEqual(new TaggedC());
   });
 });
 
