@@ -1,7 +1,7 @@
 # Recorded vitest verdicts
 
 Each `<group>/<case>.expected.json` holds what vitest 5.1.1 reported for one run of
-specs in `<group>/`. The tests in `tests/{api,errors,mock}.rs` run the same
+specs in `<group>/`. The tests in `tests/{matchers,api,errors,mock}.rs` run the same
 specs through compact-test and compare.
 
 ## Shape
@@ -37,6 +37,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 
 | Case | Group | Filter | Args |
 |---|---|---|---|
+| `matchers` | `matchers` | `matchers.test.ts` | |
 | `hooks-order` | `lifecycle` | `hooks-order.test.ts` | |
 | `hook-throws` | `lifecycle` | `hook-throws.test.ts` | |
 | `modifiers` | `lifecycle` | `modifiers.test.ts` | |
@@ -59,6 +60,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 
 | Case | Test or file | Why |
 |---|---|---|
+| `matchers` | `matchers > unknown matcher` | compact-test names the unsupported matcher |
 | `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
 | `missing-import` | the file | the engine's resolution error names the absolute path |
 
