@@ -325,6 +325,14 @@
     return binaryString(sextetsToBytes(sextets));
   };
 
+  // Node's tag: a read-only data property on the prototype.
+  for (const type of [TextEncoder, TextDecoder, DOMException]) {
+    Object.defineProperty(type.prototype, Symbol.toStringTag, {
+      value: type.name,
+      configurable: true,
+    });
+  }
+
   globalThis.TextEncoder = TextEncoder;
   globalThis.TextDecoder = TextDecoder;
   globalThis.DOMException = DOMException;
