@@ -132,6 +132,16 @@ fn work_already_due_when_the_last_hook_ends_fails_its_file() {
 }
 
 #[test]
+fn an_unawaited_assertion_made_by_due_work_fails_its_file() {
+    let report = support::run("late-assertion");
+    assert_eq!(report.files.len(), 2);
+    for file in &report.files {
+        assert_eq!(file.status(), FileStatus::Failed, "{}", file.relative);
+    }
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
 fn a_timer_whose_delay_has_not_passed_when_the_file_ends_is_dropped() {
     let temp = tempfile::tempdir().unwrap();
     let mut options = support::options("pending", temp.path());

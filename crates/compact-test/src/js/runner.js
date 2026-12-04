@@ -668,16 +668,17 @@ function zeroTimer() {
  * Runs the collected tree; nothing when the spec failed to load. Work already due when
  * the last hook ends runs and is reported: an immediate, a 0 ms timer, then the
  * immediates those leave. A timer whose delay has not passed by then is dropped.
+ * Assertions made outside any test or hook are settled after that work.
  */
 export async function run() {
   if (state.step !== 'planned') return;
   state.step = 'running';
   await runSuite(state.root, []);
-  const failures = [];
-  await drain(state.loose, -1, state.options.hookTimeout, failures);
-  for (const failure of failures) internal.unhandled(failure, 'rejection');
   await nextTurn();
   await zeroTimer();
   await nextTurn();
+  const failures = [];
+  await drain(state.loose, -1, state.options.hookTimeout, failures);
+  for (const failure of failures) internal.unhandled(failure, 'rejection');
   state.step = 'done';
 }
