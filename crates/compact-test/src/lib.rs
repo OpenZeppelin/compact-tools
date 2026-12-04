@@ -109,6 +109,12 @@ pub trait Listener {
     fn started(&mut self, _root: &Path) {}
     /// A file finished. Files arrive in completion order.
     fn file_done(&mut self, _file: &FileReport) {}
+    /// A symlink under the root was skipped, since symlinks are not followed. Called once
+    /// per link, after [`started`](Self::started), with its root-relative `/`-separated
+    /// path, in byte order. A link counts when, followed, it could hold a spec of the run:
+    /// a link to a file that `include`, `exclude` and the filters would keep, or a link to
+    /// a directory that `exclude` keeps and the filters reach (all of them with no filter).
+    fn skipped_symlink(&mut self, _relative: &str) {}
 }
 
 /// A listener that ignores every event.
@@ -130,13 +136,17 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
         });
     }
     let config = config::discover(&canonical_dir(&options.start)?)?;
-    let files = discover::discover(
+    let discovered = discover::discover(
         &config.root,
         &config.include,
         &config.exclude,
         &options.filters,
     )?;
     listener.started(&config.root);
+    for link in &discovered.skipped_symlinks {
+        listener.skipped_symlink(link);
+    }
+    let files = discovered.files;
     // `[test.env]` goes on top: the engine keeps the last value given for a name.
     let mut env = options.env.clone();
     env.extend(config.env);

@@ -149,9 +149,11 @@ Discovery:
 - That first file must parse, `[test]` or not. Another table in it is ignored; an
   unknown key or a wrong type inside `[test]` is an error.
 - Globs: `*` stays within one path segment, `**` crosses them, `{a,b}` alternates.
-- Symlinks are not followed: a spec file or directory reached through a symlink is
-  skipped, with nothing printed. Files are listed and reported in byte order of their
-  root-relative path.
+- Symlinks are not followed. A link that could hold a spec of the run is skipped with
+  `compact-test: skipped symlink <path> (symlinks are not followed)` on stderr: a link to
+  a file that `include`, `exclude` and the filters keep, or a link to a directory that
+  `exclude` keeps and, given filters, one names it or a path under it. The exit code is
+  unchanged. Files are listed and reported in byte order of their root-relative path.
 - Timeouts apply in this order, the last winning: `[test]`, the CLI flag, a `describe`
   timeout (inherited), the test's own.
 
@@ -554,7 +556,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `it.todo` left out by `-t` | `todo` | `skipped` |
 | `describe.skip(name, fn)` with no test in it, `describe(name)` with no function | Suite error: `No test found in suite <name>` | No error |
 | `-t` selecting no test | Exit 1, unless `--pass-with-no-tests` | Exit 0 (recorded) |
-| A spec file or directory reached through a symlink | Skipped, nothing printed | Run |
+| A spec file or directory reached through a symlink | Skipped, one stderr line per link | Run |
 | A sync test that never returns | The file is stopped; its remaining tests fail as not run | Hangs |
 | A spec that never finishes loading | Stopped after 60 s | Waits |
 | A matcher argument of the wrong kind | Throws, so the test fails, under `.not` too | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` pass (recorded); other wrong kinds fail with chai's message |

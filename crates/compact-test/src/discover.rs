@@ -22,15 +22,23 @@ pub(crate) struct SpecFile {
     pub relative: String,
 }
 
+/// The spec files of a run, and the symlinks skipped on the way.
+#[derive(Debug, Default)]
+pub(crate) struct Discovered {
+    pub files: Vec<SpecFile>,
+    /// Relative to the root, `/`-separated: each link that could hold a spec of the run.
+    pub skipped_symlinks: Vec<String>,
+}
+
 /// Every file under `root` that an `include` glob matches and no `exclude` glob does, kept
 /// when its relative path contains one of `filters` (all files when there is none). Sorted
-/// by the relative path's bytes. Symlinks are not followed.
+/// by the relative path's bytes. Symlinks are not followed: see `could_hold_a_spec`.
 pub(crate) fn discover(
     root: &Path,
     include: &[String],
     exclude: &[String],
     filters: &[String],
-) -> Result<Vec<SpecFile>, Error> {
+) -> Result<Discovered, Error> {
     let include = glob_set(include)?;
     let exclude = glob_set(exclude)?;
     let filters: Vec<String> = filters.iter().map(|f| normalise_filter(root, f)).collect();
@@ -47,24 +55,51 @@ pub(crate) fn discover(
                 || entry.depth() == 0
                 || !exclude.is_match(relative(root, entry.path()) + "/\0")
         });
-    let mut files = Vec::new();
+    let keeps = |relative: &str| {
+        include.is_match(relative)
+            && !exclude.is_match(relative)
+            && (filters.is_empty() || filters.iter().any(|f| relative.contains(f.as_str())))
+    };
+    let mut found = Discovered::default();
     for entry in walk.flatten() {
-        if !entry.file_type().is_file() {
+        let relative = relative(root, entry.path());
+        if entry.path_is_symlink() {
+            if could_hold_a_spec(entry.path(), &relative, &keeps, &exclude, &filters) {
+                found.skipped_symlinks.push(relative);
+            }
             continue;
         }
-        let relative = relative(root, entry.path());
-        if include.is_match(&relative)
-            && !exclude.is_match(&relative)
-            && (filters.is_empty() || filters.iter().any(|f| relative.contains(f.as_str())))
-        {
-            files.push(SpecFile {
+        if entry.file_type().is_file() && keeps(&relative) {
+            found.files.push(SpecFile {
                 path: entry.into_path(),
                 relative,
             });
         }
     }
-    files.sort_by(|a, b| a.relative.cmp(&b.relative));
-    Ok(files)
+    found.files.sort_by(|a, b| a.relative.cmp(&b.relative));
+    found.skipped_symlinks.sort();
+    Ok(found)
+}
+
+/// Whether the symlink at `path` could hold a spec of the run if followed: a link to a
+/// file, or a broken link, that `keeps` would run; or a link to a directory that `exclude`
+/// keeps and, when there are filters, one names it or a path under it.
+fn could_hold_a_spec(
+    path: &Path,
+    relative: &str,
+    keeps: &dyn Fn(&str) -> bool,
+    exclude: &GlobSet,
+    filters: &[String],
+) -> bool {
+    if !path.is_dir() {
+        return keeps(relative);
+    }
+    let inside = format!("{relative}/");
+    !exclude.is_match(format!("{inside}\0"))
+        && (filters.is_empty()
+            || filters
+                .iter()
+                .any(|f| relative.contains(f.as_str()) || f.starts_with(&inside)))
 }
 
 fn glob_set(globs: &[String]) -> Result<GlobSet, Error> {
@@ -134,6 +169,7 @@ mod tests {
         let filters: Vec<String> = filters.iter().map(|f| (*f).to_owned()).collect();
         discover(root, &include, &exclude, &filters)
             .unwrap()
+            .files
             .into_iter()
             .map(|file| file.relative)
             .collect()
@@ -174,7 +210,7 @@ mod tests {
         let dir = tree(&["skipme.test.ts", "a/skipme.test.ts", "a/kept.test.ts"]);
         let (include, _) = defaults();
         let exclude = vec!["**/skipme.test.ts".to_owned()];
-        let files = discover(dir.path(), &include, &exclude, &[]).unwrap();
+        let files = discover(dir.path(), &include, &exclude, &[]).unwrap().files;
         let relative: Vec<&str> = files.iter().map(|file| file.relative.as_str()).collect();
         assert_eq!(relative, ["a/kept.test.ts"]);
     }
@@ -217,6 +253,9 @@ mod tests {
         let dir = tree(&["a.test.ts"]);
         std::os::unix::fs::symlink(".", dir.path().join("loop")).unwrap();
         assert_eq!(found(dir.path(), &[]), ["a.test.ts"]);
+        let (include, exclude) = defaults();
+        let skipped = discover(dir.path(), &include, &exclude, &[]).unwrap();
+        assert_eq!(skipped.skipped_symlinks, ["loop"]);
     }
 
     #[test]

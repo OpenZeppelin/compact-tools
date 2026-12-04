@@ -12,7 +12,7 @@ use clap::Parser;
 use compact_test::cli::{Cli, Host};
 use compact_test::report::default::DefaultReporter;
 use compact_test::report::json;
-use compact_test::{FileStatus, RunReport, TestStatus};
+use compact_test::{FileReport, FileStatus, Listener, RunReport, TestStatus};
 
 /// Exit code for a usage, config or startup error, or a report that cannot be written.
 const EXIT_ERROR: u8 = 2;
@@ -42,10 +42,10 @@ fn run(cli: &Cli) -> Result<u8> {
     let options = cli.options(host);
     let json_to_stdout = cli.json.as_deref() == Some(Path::new("-"));
     let report = if json_to_stdout {
-        compact_test::run(&options, &mut ())?
+        compact_test::run(&options, &mut Stderr(&mut ()))?
     } else {
         let mut reporter = DefaultReporter::new(io::stdout().lock(), options.color);
-        let report = compact_test::run(&options, &mut reporter)?;
+        let report = compact_test::run(&options, &mut Stderr(&mut reporter))?;
         reporter.summary(&report);
         report
     };
@@ -56,6 +56,25 @@ fn run(cli: &Cli) -> Result<u8> {
         write_json(path, &report, cli.pass_with_no_tests)?;
     }
     Ok(report.exit_code(cli.pass_with_no_tests))
+}
+
+/// Passes every event on to the report's listener and prints each skipped symlink on
+/// stderr, so a JSON report on stdout stays clean.
+struct Stderr<'a>(&'a mut dyn Listener);
+
+impl Listener for Stderr<'_> {
+    fn started(&mut self, root: &Path) {
+        self.0.started(root);
+    }
+
+    fn file_done(&mut self, file: &FileReport) {
+        self.0.file_done(file);
+    }
+
+    fn skipped_symlink(&mut self, relative: &str) {
+        eprintln!("compact-test: skipped symlink {relative} (symlinks are not followed)");
+        self.0.skipped_symlink(relative);
+    }
 }
 
 /// The OS temp directory. An empty or relative `TMPDIR` is ignored for `/tmp`, std's own
