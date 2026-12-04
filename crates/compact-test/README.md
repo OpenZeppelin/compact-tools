@@ -30,7 +30,7 @@ Matchers, the 16 the compact-contracts unit suite uses: `toBe`, `toStrictEqual`,
 `toBeDefined`, `toBeGreaterThan`, `toBeLessThan`, `toContain`, `toBeLessThanOrEqual`,
 `toBeUndefined`, `toBeGreaterThanOrEqual`, `toMatchObject`.
 
-Used by [`compact-sim`](../compact-sim), which is built into this binary.
+Used by [`compact-simulate`](../compact-simulate), which is built into this binary.
 
 ## Known constraints
 
