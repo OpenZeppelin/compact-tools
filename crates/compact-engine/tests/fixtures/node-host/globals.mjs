@@ -20,6 +20,15 @@ const thrown = (run) => {
 
 const bytes = (view) => Array.from(view);
 
+/** `value`'s class tag, and the descriptor its prototype holds the tag in. */
+const classTag = (value) => [
+  Object.prototype.toString.call(value),
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(value),
+    Symbol.toStringTag,
+  ),
+];
+
 // Engine built-ins and aliases.
 row('global.isGlobalThis', global === globalThis);
 row('global.removed', [
@@ -106,6 +115,8 @@ row(
   'textDecoder.unknownLabel',
   thrown(() => new TextDecoder('nope')),
 );
+row('textEncoder.tag', classTag(new TextEncoder()));
+row('textDecoder.tag', classTag(new TextDecoder()));
 
 // atob, btoa and DOMException.
 row('btoa', [btoa('hello'), btoa(''), btoa('ÿþ')]);
@@ -129,6 +140,7 @@ row(
     new DOMException('x', 'NotFoundError').code,
   ]);
 }
+row('domException.tag', classTag(new DOMException('x')));
 
 // crypto.
 row(
@@ -396,6 +408,7 @@ row('url.canParse', [
   URL.canParse('x', 'http://a.test'),
 ]);
 row('url.invalid', thrown(() => new URL('nope')).slice(0, 2));
+row('url.tag', classTag(new URL('http://a.test/')));
 
 // structuredClone and performance.
 {

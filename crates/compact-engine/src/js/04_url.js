@@ -81,6 +81,11 @@
     }
   }
 
+  Object.defineProperty(URL.prototype, Symbol.toStringTag, {
+    value: 'URL',
+    configurable: true,
+  });
+
   globalThis.URL = URL;
   internal.URL = URL;
 })(globalThis.Deno.core, globalThis[Symbol.for('compact-engine.internal')]);

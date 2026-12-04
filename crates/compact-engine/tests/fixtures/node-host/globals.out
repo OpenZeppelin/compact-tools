@@ -17,11 +17,14 @@
 {"row":"textDecoder.fatal","value":["TypeError","ERR_ENCODING_INVALID_ENCODED_DATA","The encoded data was not valid for encoding utf-8"]}
 {"row":"textDecoder.arrayBuffer","value":"hi"}
 {"row":"textDecoder.unknownLabel","value":["RangeError","ERR_ENCODING_NOT_SUPPORTED","The \"nope\" encoding is not supported"]}
+{"row":"textEncoder.tag","value":["[object TextEncoder]",{"value":"TextEncoder","writable":false,"enumerable":false,"configurable":true}]}
+{"row":"textDecoder.tag","value":["[object TextDecoder]",{"value":"TextDecoder","writable":false,"enumerable":false,"configurable":true}]}
 {"row":"btoa","value":["aGVsbG8=","","//4="]}
 {"row":"atob","value":["hello","hello","hello"]}
 {"row":"atob.invalid","value":["InvalidCharacterError",5,"The string to be decoded is not correctly encoded."]}
 {"row":"btoa.invalid","value":["InvalidCharacterError",5,"Invalid character"]}
 {"row":"domException","value":["QuotaExceededError","full",22,true,"Error",8]}
+{"row":"domException.tag","value":["[object DOMException]",{"value":"DOMException","writable":false,"enumerable":false,"configurable":true}]}
 {"row":"crypto.getRandomValues","value":true}
 {"row":"crypto.quota","value":["QuotaExceededError",22,"The requested length exceeds 65,536 bytes"]}
 {"row":"crypto.quotaCode","value":[true,22]}
@@ -75,6 +78,7 @@
 {"row":"url.file","value":["/tmp/a%20b.txt","null",""]}
 {"row":"url.canParse","value":[true,false,true]}
 {"row":"url.invalid","value":["TypeError","ERR_INVALID_URL"]}
+{"row":"url.tag","value":["[object URL]",{"value":"URL","writable":false,"enumerable":false,"configurable":true}]}
 {"row":"structuredClone","value":[true,[1,{"b":2}],0,"3n"]}
 {"row":"structuredClone.transferChecks","value":[["DataCloneError",25,"Cannot transfer object of unsupported type."],false,["TypeError","ERR_INVALID_ARG_TYPE","Value is not an object"]]}
 {"row":"performance","value":["number",true,"number"]}
