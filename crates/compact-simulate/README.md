@@ -36,7 +36,8 @@ phase 7.
 
 - Measured on a prototype runner: the TypeScript simulator 0.5.0, loaded from
   `node_modules`, runs 92 of the 97 compact-contracts unit spec files with the same
-  per-test results as vitest. The [`compact-test`](../compact-test) README lists the rest.
+  per-test results as vitest. The 4 that fail to load are open in the
+  [`compact-test`](../compact-test/README.md#open) README.
 - Between phases 4 and 7 the TypeScript simulator and this module both exist. They must
   behave the same.
 - The live harness stays on Node and vitest until phase 7.
