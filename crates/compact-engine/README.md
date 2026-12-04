@@ -72,37 +72,79 @@ fn main() -> Result<(), EngineError> {
 }
 ```
 
-A `.ts` module runs with its types stripped, never checked (see [modules](#modules)).
-`tests/fixtures/typescript/example.ts`:
+From a Compact contract to its output. `tests/fixtures/Counter.compact`:
 
-```ts
-export interface Point {
-  x: number;
-  y: number;
+```compact
+import CompactStandardLibrary;
+
+export ledger n: Counter;
+
+export circuit inc(): [] {
+  n.increment(1);
 }
 
-type Pair<T> = [T, T];
-
-export function distance([from, to]: Pair<Point>): number {
-  return Math.hypot(to.x - from.x, to.y - from.y);
+export circuit incOnce(): [] {
+  assert(n.read() < 1, "already incremented");
+  n.increment(1);
 }
 ```
 
-```rust
+The compiler's JavaScript is committed as `pin-0.21/contract/index.js`, beside an install
+of the runtime it targets. From `tests/fixtures`:
+
+```sh
+compact compile +0.36.0 --skip-zk Counter.compact out
+```
+
+`tests/fixtures/pin-0.21/example.ts` builds the initial state, calls `inc` and prints the
+ledger:
+
+```ts
+import {
+  createCircuitContext,
+  createConstructorContext,
+  dummyContractAddress,
+} from '@midnight-ntwrk/compact-runtime';
+import { Contract, ledger } from './contract/index.js';
+
+const coinPublicKey = '00'.repeat(32);
+const contract = new Contract({});
+const { currentContractState } = await contract.initialState(
+  createConstructorContext({}, coinPublicKey),
+);
+const { context } = await contract.circuits.inc(
+  createCircuitContext({
+    circuitId: 'inc',
+    contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: coinPublicKey,
+    contractState: currentContractState.data,
+    privateState: {},
+  }),
+);
+const { state } = context.callContext.currentQueryContext;
+console.log(`n = ${ledger(state).n}`);
+```
+
+The engine strips the types and runs it. Node prints the same line. The block needs the
+`npm ci` install from [tests](#tests), so `tests/example.rs` runs it and the doc test only
+compiles it.
+
+```rust,no_run
 use std::path::Path;
 
-use compact_engine::{Arg, EngineError};
-use serde_json::json;
+use compact_engine::{Console, EngineError};
 
 fn main() -> Result<(), EngineError> {
-    compact_engine::run(|builder| {
-        let mut runtime = builder.project_root(env!("CARGO_MANIFEST_DIR")).build()?;
-        let module = runtime.run_main_module(Path::new("tests/fixtures/typescript/example.ts"))?;
-        let points = json!([{ "x": 0, "y": 0 }, { "x": 3, "y": 4 }]);
-        let distance = runtime.call(&module, "distance", &[Arg::Json(points)])?;
-        assert_eq!(runtime.deserialize::<i64>(&distance)?, 5);
-        Ok(())
-    })?
+    let output = compact_engine::run(|builder| {
+        let mut runtime = builder
+            .project_root(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pin-0.21"))
+            .console(Console::Capture)
+            .build()?;
+        runtime.run_main_module(Path::new("example.ts"))?;
+        Ok::<_, EngineError>(runtime.take_output())
+    })??;
+    assert_eq!(output.stdout, "n = 1\n");
+    Ok(())
 }
 ```
 

@@ -19,6 +19,8 @@ step; the engine's output must equal Node's `node.out` byte for byte.
 | `driver.mjs` | the steps; absorbs the three `createCircuitContext` shapes |
 | `<pin>/contract/` | the compiler's `index.js` and `index.js.map`, unmodified (`index.d.ts` is left out) |
 | `pin-0.21/fails-assert.mjs` | leaves the failed assert uncaught, for the source-map frames |
+| `pin-0.21/example.ts` | the crate README's TypeScript driver, verbatim; run by `tests/example.rs` |
+| `pin-0.21/example.out` | Node's output of `example.ts` |
 
 Output rules: no absolute paths or `file://` URLs, no clock or entropy values, and every
 `Intl` call names `en-US` and `timeZone: 'UTC'`.
@@ -60,6 +62,7 @@ the repo root:
 for pin in pin-0.21 pin-0.19 pin-0.16 pin-0.16/mismatch; do
   node crates/compact-engine/tests/fixtures/$pin/main.mjs > crates/compact-engine/tests/fixtures/$pin/node.out
 done
+node crates/compact-engine/tests/fixtures/pin-0.21/example.ts > crates/compact-engine/tests/fixtures/pin-0.21/example.out
 ```
 
 The contract frames in the source-map exit tests come from
