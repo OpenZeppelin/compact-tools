@@ -1,0 +1,388 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "kinds.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "argument kinds > toThrow number arg",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toThrow null arg",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toThrow plain object arg",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toMatch number expected",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "argument kinds > toHaveLength string expected",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "argument kinds > toHaveLength on null",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toHaveLength on undefined",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toHaveProperty on undefined",
+          "status": "failed",
+          "message": "TypeError: .toHaveProperty() expects to receive a valid object, but got undefined"
+        },
+        {
+          "name": "argument kinds > toHaveProperty number path",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "argument kinds > toContain plain object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toContain null",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toContain number actual",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > expect.any undefined",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > expect.any string",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toBeTypeOf number arg",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toMatchObject number expected",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toMatchObject null expected",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toMatchObject non-empty expected on number",
+          "status": "failed",
+          "message": "AssertionError: expected 5 to match object { a: 1 }"
+        },
+        {
+          "name": "argument kinds > toHaveBeenCalledTimes string",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "argument kinds > toHaveBeenCalledTimes on non-mock",
+          "status": "failed",
+          "message": "TypeError: [Function] is not a spy or a call to a spy!"
+        },
+        {
+          "name": "argument kinds > toBeGreaterThan string expected",
+          "status": "failed",
+          "message": "TypeError: expected value must be number or bigint, received \"string\""
+        },
+        {
+          "name": "argument kinds > toBeLessThan string expected",
+          "status": "failed",
+          "message": "TypeError: expected value must be number or bigint, received \"string\""
+        },
+        {
+          "name": "not with a wrong kind > not.toThrow non-function",
+          "status": "failed",
+          "message": "AssertionError: expected 5 to be a function"
+        },
+        {
+          "name": "not with a wrong kind > not.toBeInstanceOf non-constructor",
+          "status": "failed",
+          "message": "AssertionError: The instanceof assertion needs a constructor but Object was given."
+        },
+        {
+          "name": "not with a wrong kind > not.toHaveBeenCalledWith on non-mock",
+          "status": "failed",
+          "message": "TypeError: [Function] is not a spy or a call to a spy!"
+        },
+        {
+          "name": "not with a wrong kind > not.toHaveBeenCalledTimes on non-mock",
+          "status": "failed",
+          "message": "TypeError: [Function] is not a spy or a call to a spy!"
+        },
+        {
+          "name": "not with a wrong kind > not.toBeGreaterThan string actual",
+          "status": "failed",
+          "message": "TypeError: actual value must be number or bigint, received \"string\""
+        },
+        {
+          "name": "not with a wrong kind > not.toMatch non-string actual",
+          "status": "failed",
+          "message": "TypeError: .toMatch() expects to receive a string, but got number"
+        },
+        {
+          "name": "not with a wrong kind > not.toHaveProperty on null",
+          "status": "failed",
+          "message": "TypeError: .toHaveProperty() expects to receive a valid object, but got null"
+        },
+        {
+          "name": "not with a wrong kind > not.toHaveLength no length",
+          "status": "failed",
+          "message": "AssertionError: expected {} to have property 'length'"
+        },
+        {
+          "name": "not with a wrong kind > not.toContain null",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "not with a wrong kind > not.toEqual with a throwing ownKeys trap",
+          "status": "failed",
+          "message": "Error: trap"
+        },
+        {
+          "name": "not verdicts > not.toContain string present",
+          "status": "failed",
+          "message": "AssertionError: expected 'hello' not to contain 'ell'"
+        },
+        {
+          "name": "not verdicts > not.toMatch present",
+          "status": "failed",
+          "message": "AssertionError: expected 'abc' not to match /b/"
+        },
+        {
+          "name": "not verdicts > not.toBeTypeOf same",
+          "status": "failed",
+          "message": "AssertionError: expected 1 not to be type of 'number'"
+        },
+        {
+          "name": "not verdicts > not.toThrow matching string",
+          "status": "failed",
+          "message": "AssertionError: expected [Function boom] to throw error not including 'boom'"
+        },
+        {
+          "name": "not verdicts > not.toHaveProperty present",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to not have property \"a\""
+        },
+        {
+          "name": "not verdicts > not.toHaveLength same",
+          "status": "failed",
+          "message": "AssertionError: expected [ 1 ] to not have a length of 1"
+        },
+        {
+          "name": "not verdicts > not.toBeInstanceOf same class",
+          "status": "failed",
+          "message": "AssertionError: expected Error: x to not be an instance of Error"
+        },
+        {
+          "name": "not verdicts > not.toBeNull null",
+          "status": "failed",
+          "message": "AssertionError: expected null not to be null"
+        },
+        {
+          "name": "not verdicts > not.toBeUndefined undefined",
+          "status": "failed",
+          "message": "AssertionError: expected undefined not to be undefined"
+        },
+        {
+          "name": "not verdicts > not.toBeDefined defined",
+          "status": "failed",
+          "message": "AssertionError: expected 1 to be undefined"
+        },
+        {
+          "name": "not verdicts > not.toBeGreaterThan greater",
+          "status": "failed",
+          "message": "AssertionError: expected 2 to be not greater than 1"
+        },
+        {
+          "name": "not verdicts > not.toBeGreaterThanOrEqual equal",
+          "status": "failed",
+          "message": "AssertionError: expected 1 to be not greater than or equal to 1"
+        },
+        {
+          "name": "not verdicts > not.toBeLessThan less",
+          "status": "failed",
+          "message": "AssertionError: expected 1 to be not less than 2"
+        },
+        {
+          "name": "not verdicts > not.toBeLessThanOrEqual equal",
+          "status": "failed",
+          "message": "AssertionError: expected 1 to be not less than or equal to 1"
+        },
+        {
+          "name": "not verdicts > not.toMatchObject subset",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1, b: 2 } to not match object { a: 1 }"
+        },
+        {
+          "name": "not verdicts > not.toHaveBeenCalledTimes same",
+          "status": "failed",
+          "message": "AssertionError: expected \"vi.fn()\" to not be called 1 times"
+        },
+        {
+          "name": "not verdicts > not.toHaveBeenCalledWith called",
+          "status": "failed",
+          "message": "AssertionError: expected \"vi.fn()\" to not be called with arguments: [ 1 ]"
+        },
+        {
+          "name": "not verdicts > not.toStrictEqual same",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to not strictly equal { a: 1 }"
+        },
+        {
+          "name": "not verdicts > rejects.not.toThrow matching",
+          "status": "failed",
+          "message": "Error: expected [Function] to throw error not including 'boom'"
+        },
+        {
+          "name": "not verdicts > resolves.not.toBe same",
+          "status": "failed",
+          "message": "Error: expected 7 not to be 7 // Object.is equality"
+        },
+        {
+          "name": "equality > self cycle vs two-node cycle",
+          "status": "failed",
+          "message": "AssertionError: expected { next: [Circular] } to deeply equal { next: { next: [Circular] } }"
+        },
+        {
+          "name": "equality > two-node cycles",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "equality > toEqual [0] [-0]",
+          "status": "failed",
+          "message": "AssertionError: expected [ +0 ] to deeply equal [ -0 ]"
+        },
+        {
+          "name": "equality > toEqual Map value 0 -0",
+          "status": "failed",
+          "message": "AssertionError: expected Map{ 1 => +0 } to deeply equal Map{ 1 => -0 }"
+        },
+        {
+          "name": "equality > toEqual Error cause differs",
+          "status": "failed",
+          "message": "AssertionError: expected Error: x to deeply equal Error: x"
+        },
+        {
+          "name": "equality > toEqual Error cause same",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "equality > toStrictEqual Uint8Array vs Uint16Array",
+          "status": "failed",
+          "message": "AssertionError: expected Uint8Array[ 1, 2 ] to strictly equal Uint16Array[ 1, 2 ]"
+        },
+        {
+          "name": "equality > toStrictEqual Uint8Array vs array",
+          "status": "failed",
+          "message": "AssertionError: expected Uint8Array[ 1, 2 ] to strictly equal [ 1, 2 ]"
+        },
+        {
+          "name": "equality > toStrictEqual Uint8Array lengths differ",
+          "status": "failed",
+          "message": "AssertionError: expected Uint8Array[ 1, 2 ] to strictly equal Uint8Array[ 1, 2, 0 ]"
+        },
+        {
+          "name": "equality > toHaveProperty value -0",
+          "status": "failed",
+          "message": "AssertionError: expected { a: +0 } to have property \"a\" with value -0"
+        },
+        {
+          "name": "equality > toEqual undefined vs missing in array element",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "display > toEqual boxed zero",
+          "status": "failed",
+          "message": "AssertionError: expected 0 to deeply equal 1"
+        },
+        {
+          "name": "display > toEqual boxed string",
+          "status": "failed",
+          "message": "AssertionError: expected 's' to deeply equal 's'"
+        },
+        {
+          "name": "display > toEqual boxed boolean",
+          "status": "failed",
+          "message": "AssertionError: expected true to deeply equal true"
+        },
+        {
+          "name": "display > toEqual Uint8Array with zero",
+          "status": "failed",
+          "message": "AssertionError: expected Uint8Array[ 0 ] to deeply equal Uint8Array[ 1 ]"
+        },
+        {
+          "name": "display > toEqual Float64Array with -0",
+          "status": "failed",
+          "message": "AssertionError: expected Float64Array[ 0 ] to deeply equal Float64Array[ 1 ]"
+        },
+        {
+          "name": "display > toEqual BigInt64Array",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "display > toBe null-prototype object",
+          "status": "failed",
+          "message": "AssertionError: expected {} to be 1 // Object.is equality"
+        },
+        {
+          "name": "display > toBe nested arrays",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "display > toBe deeply nested objects",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "async forms > rejects on a sync-throwing function",
+          "status": "failed",
+          "message": "Error: sync"
+        },
+        {
+          "name": "async forms > then reads undefined",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "async forms > await expect settles",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}
