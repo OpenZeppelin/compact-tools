@@ -113,3 +113,63 @@ fn a_stubbed_clock_neither_trips_nor_hides_a_timeout() {
     );
     assert_eq!(stubbed.tests[1].status, TestStatus::Passed);
 }
+
+#[test]
+fn a_top_level_await_that_never_settles_fails_the_load() {
+    let report = support::run("tla");
+    let never = &report.files[0];
+    assert!(never.tests.is_empty());
+    assert_eq!(never.errors.len(), 1);
+    // The engine ends the load itself: no deadline is reached.
+    assert_eq!(
+        never.errors[0].kind,
+        FileErrorKind::Engine,
+        "{:?}",
+        never.errors
+    );
+    assert_eq!(
+        never.errors[0].failure.message,
+        "Top-level await promise never resolved"
+    );
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
+fn every_hook_and_a_timer_between_tests_that_never_yield_stop_their_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("stop-hooks", temp.path());
+    options.test_timeout = Some(50);
+    options.hook_timeout = Some(50);
+    options.jobs = std::num::NonZeroUsize::new(4).unwrap();
+    let report = support::run_with(&options);
+    assert_eq!(report.files.len(), 4);
+    for stopped in &report.files {
+        assert!(
+            stopped
+                .errors
+                .iter()
+                .any(|error| error.kind == FileErrorKind::Stopped),
+            "{}: {:?}",
+            stopped.relative,
+            stopped.errors
+        );
+        assert_eq!(
+            stopped.status(),
+            compact_test::FileStatus::Failed,
+            "{}",
+            stopped.relative
+        );
+    }
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
+fn a_spec_flooding_the_console_is_still_stopped() {
+    let report = support::run("flood");
+    let flood = &report.files[0];
+    assert_eq!(flood.tests[0].status, TestStatus::Passed);
+    assert_eq!(flood.tests[1].status, TestStatus::Failed);
+    assert_eq!(flood.errors[0].kind, FileErrorKind::Stopped);
+    let written: usize = flood.console.iter().map(|chunk| chunk.text.len()).sum();
+    assert!(written >= 10_000_000, "{written}");
+}
