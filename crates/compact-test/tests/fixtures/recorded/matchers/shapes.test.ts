@@ -246,6 +246,15 @@ describe('classes', () => {
   it('toEqual instances with different toStringTags', () => {
     expect(new TaggedA()).toEqual(new TaggedC());
   });
+  it('toEqual a TextEncoder against an empty object', () => {
+    expect(new TextEncoder()).toEqual({});
+  });
+  it('toEqual an empty object against a TextEncoder', () => {
+    expect({}).toEqual(new TextEncoder());
+  });
+  it('toEqual two TextEncoders', () => {
+    expect(new TextEncoder()).toEqual(new TextEncoder());
+  });
 });
 
 describe('toThrow error instance', () => {

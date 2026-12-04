@@ -311,8 +311,7 @@ Deep equality (`toEqual`, `toStrictEqual`, `toHaveBeenCalledWith`, the leaves of
 - `Object.is` for primitives: `NaN` equals `NaN`, `0` differs from `-0` at any depth,
   `1n` differs from `1`.
 - Two objects whose `Object.prototype.toString` tags differ are unequal: a `Promise`, an
-  `ArrayBuffer` or a `DataView` never equals `{}`. The engine's `TextEncoder` and
-  `TextDecoder` have no tag of their own, so each equals `{}` where vitest fails.
+  `ArrayBuffer` or a `DataView` never equals `{}`.
 - Functions by identity. `Date` by time, `RegExp` by source and flags, a boxed primitive
   by value, a `URL` by `href`, an `Error` by prototype, `name`, message, `cause` when
   the expected error has one (and an `AggregateError`'s `errors`), then its keys.
