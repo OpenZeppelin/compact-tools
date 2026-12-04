@@ -6,12 +6,15 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use compact_engine::{Arg, Console, EngineError, Runtime, RuntimeBuilder, Url};
 
 use crate::discover::SpecFile;
-use crate::ops::{self, ErrorPayload, FileState, Outcome, Plan, Shared, Sink, SuiteErrorKind};
+use crate::ops::{
+    self, ErrorPayload, FileState, Outcome, Plan, Shared, Sink, SuiteErrorKind, Watch, Watcher,
+};
 use crate::result::{
     ConsoleChunk, Failure, FileError, FileErrorKind, FileReport, TestReport, TestStatus,
 };
@@ -39,19 +42,26 @@ pub(crate) struct Context {
     pub hook_timeout: u32,
     pub name_pattern: Option<String>,
     pub builtins: Vec<(String, Cow<'static, str>)>,
+    /// How long loading the spec may take.
+    pub collect_deadline: Duration,
 }
 
-/// Runs one spec file on a new JS thread and reports it. Never fails: every error becomes
-/// part of the report.
+/// Runs one spec file on a new JS thread and reports it, watching its deadline from the
+/// calling thread until the JS thread ends. Never fails: every error becomes part of the
+/// report.
 pub(crate) fn run_file(context: &Arc<Context>, spec: &SpecFile) -> FileReport {
     let start = SystemTime::now();
     let clock = Instant::now();
     let thread_context = Arc::clone(context);
     let thread_spec = spec.clone();
+    let (sender, receiver) = mpsc::channel();
     let joined = compact_engine::spawn("compact-test", move |builder| {
-        on_js_thread(builder, &thread_context, &thread_spec)
+        on_js_thread(builder, &thread_context, &thread_spec, sender)
     })
-    .and_then(compact_engine::JsThread::join);
+    .and_then(|thread| {
+        watch(&receiver);
+        thread.join()
+    });
     let (parts, ending) = joined.unwrap_or_else(|error| {
         let failure = Failure::new("Error", format!("the JS thread failed: {error}"));
         (Parts::default(), Ending::Failed(failure))
@@ -105,11 +115,52 @@ pub(crate) struct Running {
     pub hook: bool,
 }
 
-fn on_js_thread(builder: RuntimeBuilder, context: &Context, spec: &SpecFile) -> (Parts, Ending) {
+/// Terminates the runtime when an armed deadline passes. Returns once the JS thread has
+/// dropped its sender, that is, once it is done.
+fn watch(receiver: &Receiver<Watch>) {
+    let mut handle = None;
+    let mut deadline: Option<Instant> = None;
+    loop {
+        let message = match deadline {
+            None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some(at) => receiver.recv_timeout(at.saturating_duration_since(Instant::now())),
+        };
+        match message {
+            Ok(Watch::Handle(interrupt)) => handle = Some(interrupt),
+            Ok(Watch::Arm(at)) => deadline = Some(at),
+            Ok(Watch::Disarm) => deadline = None,
+            Err(RecvTimeoutError::Timeout) => {
+                if let Some(interrupt) = &handle {
+                    interrupt.terminate();
+                }
+                deadline = None;
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+fn on_js_thread(
+    builder: RuntimeBuilder,
+    context: &Context,
+    spec: &SpecFile,
+    sender: Sender<Watch>,
+) -> (Parts, Ending) {
     let state: Shared = Rc::new(RefCell::new(FileState::default()));
+    state.borrow_mut().watch = Some(Watcher {
+        sender,
+        idle_ms: context.hook_timeout,
+    });
     let ending = drive(builder, context, spec, &state);
     let parts = Parts::from(state.take());
     (parts, ending)
+}
+
+/// Sends `watch` to the worker. The borrow ends before the next JS call.
+fn send(state: &Shared, watch: Watch) {
+    if let Some(watcher) = &state.borrow().watch {
+        watcher.send(watch);
+    }
 }
 
 fn drive(builder: RuntimeBuilder, context: &Context, spec: &SpecFile, state: &Shared) -> Ending {
@@ -129,6 +180,7 @@ fn drive(builder: RuntimeBuilder, context: &Context, spec: &SpecFile, state: &Sh
         Err(error) => return ending_of(&error, state, true),
     };
     runtime.op_state().borrow_mut().put(Rc::clone(state));
+    send(state, Watch::Handle(runtime.interrupt_handle()));
     collect_and_run(&mut runtime, context, spec, state)
 }
 
@@ -154,13 +206,20 @@ fn collect_and_run(
         "namePattern": context.name_pattern,
     });
     let collect = [Arg::Json(url.as_str().into()), Arg::Json(options)];
+    send(state, Watch::Arm(Instant::now() + context.collect_deadline));
     if let Err(error) = runtime.call(&boot, "collect", &collect) {
         return ending_of(&error, state, true);
     }
-    match runtime.call(&boot, "run", &[]) {
+    // From here every body, hook and the time between them runs under a deadline.
+    if let Some(watcher) = &state.borrow().watch {
+        watcher.arm(watcher.idle_ms);
+    }
+    let ending = match runtime.call(&boot, "run", &[]) {
         Ok(_) => Ending::Completed,
         Err(error) => ending_of(&error, state, false),
-    }
+    };
+    send(state, Watch::Disarm);
+    ending
 }
 
 fn ending_of(error: &EngineError, state: &Shared, collecting: bool) -> Ending {

@@ -20,6 +20,18 @@ pub struct Cli {
     #[arg(value_name = "FILTER")]
     pub filters: Vec<String>,
 
+    /// Run only tests whose `ancestor > title` matches this JS regular expression.
+    #[arg(short = 't', long, value_name = "REGEX")]
+    pub test_name_pattern: Option<String>,
+
+    /// Test timeout in ms, over `[test] test_timeout`.
+    #[arg(long, value_name = "MS", value_parser = timeout)]
+    pub test_timeout: Option<u32>,
+
+    /// Hook timeout in ms, over `[test] hook_timeout`.
+    #[arg(long, value_name = "MS", value_parser = timeout)]
+    pub hook_timeout: Option<u32>,
+
     /// Where `compact.toml` discovery starts [default: the current directory].
     #[arg(long, value_name = "DIR")]
     pub root: Option<PathBuf>,
@@ -75,9 +87,22 @@ impl Cli {
             ColorWhen::Auto => host.stdout_is_terminal && var(&host.env, "NO_COLOR").is_none(),
         };
         options.filters.clone_from(&self.filters);
+        options
+            .test_name_pattern
+            .clone_from(&self.test_name_pattern);
+        options.test_timeout = self.test_timeout;
+        options.hook_timeout = self.hook_timeout;
         options.env = host.env;
         options
     }
+}
+
+/// A timeout flag: 1 to 2,147,483,647 ms, as `setTimeout` takes.
+fn timeout(text: &str) -> Result<u32, String> {
+    text.parse::<i64>()
+        .ok()
+        .and_then(crate::config::timeout)
+        .ok_or_else(|| format!("must be 1 to {} ms", crate::config::MAX_TIMEOUT_MS))
 }
 
 fn var<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {

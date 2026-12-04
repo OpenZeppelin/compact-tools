@@ -12,9 +12,10 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Instant;
+use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
 
-use compact_engine::{ConsoleSink, Stream};
+use compact_engine::{ConsoleSink, InterruptHandle, Stream};
 use deno_core::{Extension, OpState, extension, op2};
 use serde::Deserialize;
 
@@ -37,6 +38,40 @@ pub(crate) struct FileState {
     pub current: Option<u32>,
     /// When the running body or hook started, its timeout, and whether it is a hook.
     pub entered: Option<Entered>,
+    /// Arms the deadline the file's worker thread enforces.
+    pub watch: Option<Watcher>,
+}
+
+/// What a file's JS thread tells the worker thread that watches it.
+pub(crate) enum Watch {
+    /// The runtime's handle, sent once after it is built.
+    Handle(InterruptHandle),
+    /// Terminate the runtime at this instant unless re-armed first.
+    Arm(Instant),
+    /// No deadline.
+    Disarm,
+}
+
+/// The sending side of a file's watch channel.
+pub(crate) struct Watcher {
+    pub sender: Sender<Watch>,
+    /// The timeout the deadline between tests derives from: the hook timeout.
+    pub idle_ms: u32,
+}
+
+impl Watcher {
+    /// Arms a deadline of `timeout + max(timeout, 1 s)` from now, so a body or hook that
+    /// never yields is stopped and one that merely runs late is reported as a timeout.
+    pub fn arm(&self, timeout_ms: u32) {
+        let timeout = u64::from(timeout_ms);
+        let grace = Duration::from_millis(timeout + timeout.max(1_000));
+        self.send(Watch::Arm(Instant::now() + grace));
+    }
+
+    /// A failed send means the worker is gone; nothing is left to arm.
+    pub fn send(&self, watch: Watch) {
+        let _ = self.sender.send(watch);
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -113,10 +148,18 @@ impl FileState {
             timeout_ms,
             hook,
         });
+        if let Some(watch) = &self.watch {
+            watch.arm(timeout_ms);
+        }
     }
 
+    /// Between bodies and hooks the deadline stays armed, from the hook timeout, so a
+    /// timer callback that never yields there is stopped too.
     fn leave(&mut self) -> f64 {
         self.current = None;
+        if let Some(watch) = &self.watch {
+            watch.arm(watch.idle_ms);
+        }
         self.entered
             .take()
             .map_or(0.0, |entered| entered.at.elapsed().as_secs_f64() * 1000.0)
