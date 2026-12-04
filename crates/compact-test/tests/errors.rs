@@ -6,6 +6,43 @@ mod support;
 use compact_test::{FileStatus, TestStatus, UnhandledKind};
 
 use support::file;
+use support::recorded::{Case, pinned};
+
+fn recorded(name: &'static str, filter: &'static str) -> Case<'static> {
+    Case {
+        group: "errors",
+        name,
+        filter,
+        configure: pinned,
+        differences: &[],
+    }
+}
+
+#[test]
+fn timers_and_floating_rejections_count_as_vitest_recorded() {
+    recorded("timer", "timer.test.ts").check();
+    recorded("last", "last.test.ts").check();
+    recorded("top-level", "top-level.test.ts").check();
+}
+
+#[test]
+fn load_failures_report_no_tests_as_vitest_recorded() {
+    recorded("load-throw", "load-throw.test.ts").check();
+    recorded("missing-import", "missing-import.test.ts").check();
+    recorded("bigint-title", "bigint-title.test.ts").check();
+}
+
+#[test]
+fn an_empty_file_and_an_empty_describe_fail_as_vitest_recorded() {
+    recorded("empty", "empty.test.ts").check();
+    recorded("no-tests-describe", "no-tests-describe.test.ts").check();
+}
+
+#[test]
+fn unawaited_and_late_rejections_count_as_vitest_recorded() {
+    recorded("unawaited-rejects", "unawaited-rejects.test.ts").check();
+    recorded("late-rejection", "late-rejection.test.ts").check();
+}
 
 fn unhandled(report: &compact_test::FileReport) -> Vec<(UnhandledKind, String, Option<String>)> {
     report

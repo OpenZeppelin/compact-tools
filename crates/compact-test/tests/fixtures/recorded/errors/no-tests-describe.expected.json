@@ -1,0 +1,18 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "no-tests-describe.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "beside it > passes",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

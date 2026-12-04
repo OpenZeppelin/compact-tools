@@ -1,0 +1,12 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "bigint-title.test.ts",
+      "status": "failed",
+      "message": "Do not know how to serialize a BigInt",
+      "tests": []
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "load-throw.test.ts",
+      "status": "failed",
+      "message": "load",
+      "tests": []
+    }
+  ]
+}

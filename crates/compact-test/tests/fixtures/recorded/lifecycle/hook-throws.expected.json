@@ -1,0 +1,63 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "hook-throws.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "beforeAll throws > is skipped",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "beforeAll throws > nested > is skipped too",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "beforeAll rejects > is skipped",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "beforeAll times out > is skipped",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "beforeEach throws > fails with the hook error",
+          "status": "failed",
+          "message": "Error: beforeEach boom"
+        },
+        {
+          "name": "beforeEach rejects > fails with the hook error",
+          "status": "failed",
+          "message": "Error: beforeEach async boom"
+        },
+        {
+          "name": "afterEach throws > fails a passing body",
+          "status": "failed",
+          "message": "Error: afterEach boom"
+        },
+        {
+          "name": "afterEach throws > keeps its own error first",
+          "status": "failed",
+          "message": "Error: own boom"
+        },
+        {
+          "name": "afterAll throws > keeps its status",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "after the others > saw which hooks ran",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}
