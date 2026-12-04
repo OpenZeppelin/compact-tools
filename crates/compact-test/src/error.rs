@@ -1,0 +1,36 @@
+//! Errors that stop a run before any spec file runs.
+
+use std::path::PathBuf;
+
+use thiserror::Error;
+
+/// Why [`run`](crate::run) could not start. A failing spec is never an `Error`: it is a
+/// result in the report.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// A directory option is relative.
+    #[error("{} is not an absolute path", path.display())]
+    Relative {
+        /// The path as given.
+        path: PathBuf,
+    },
+    /// The test root cannot be listed.
+    #[error("cannot read the test root {}", path.display())]
+    Root {
+        /// The root.
+        path: PathBuf,
+        /// What the OS said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A glob does not compile.
+    #[error("invalid glob \"{glob}\"")]
+    Glob {
+        /// The glob as given.
+        glob: String,
+        /// Why it does not compile.
+        #[source]
+        source: globset::Error,
+    },
+}

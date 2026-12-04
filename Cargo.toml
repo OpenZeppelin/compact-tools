@@ -5,7 +5,6 @@ members = ["crates/*"]
 exclude = [
     "crates/compact-deploy",
     "crates/compact-simulate",
-    "crates/compact-test",
     "crates/compact-wallet",
 ]
 
@@ -64,6 +63,7 @@ compact-tree-sitter = { version = "0.2.0", path = "crates/compact-tree-sitter" }
 compact-mock = { version = "0.1.0", path = "crates/compact-mock", default-features = false }
 compact-lint = { version = "0.2.0", path = "crates/compact-lint", default-features = false }
 compact-toolchain = { version = "0.1.0", path = "crates/compact-toolchain" }
+compact-engine = { version = "0.1.0", path = "crates/compact-engine" }
 tree-sitter-language = "0.1"
 tempfile = "3.27"
 walkdir = "2.5"

@@ -824,6 +824,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "compact-test"
+version = "0.1.0"
+dependencies = [
+ "anstyle",
+ "anyhow",
+ "assert_cmd",
+ "clap",
+ "compact-engine",
+ "deno_core",
+ "globset",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.20",
+ "walkdir",
+]
+
+[[package]]
 name = "compact-toolchain"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,27 @@
+// Runs before the engine's bootstrap. Publishes the runner's op wrappers under a global
+// that specs can read but neither replace nor delete.
+((core) => {
+  const ops = core.ops;
+  const internal = {
+    /** Starts timing a test body or hook; `test` is -1 outside a test. */
+    enter(test, timeout, hook) {
+      ops.op_ct_enter(test, timeout, hook);
+    },
+    /** Stops timing and returns the elapsed milliseconds, measured in Rust. */
+    leave() {
+      return ops.op_ct_leave();
+    },
+    plan(plan) {
+      ops.op_ct_plan(plan);
+    },
+    result(outcome) {
+      ops.op_ct_result(outcome);
+    },
+    suiteError(error) {
+      ops.op_ct_suite_error(error);
+    },
+  };
+  Object.defineProperty(globalThis, Symbol.for('compact-test.internal'), {
+    value: Object.freeze(internal),
+  });
+})(Deno.core);
