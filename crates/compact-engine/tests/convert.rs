@@ -80,16 +80,21 @@ fn deserialize_reads_integers_at_their_bounds_exactly() {
 }
 
 #[test]
-fn deserialize_keeps_negative_zero_a_float_and_rounds_a_large_integer_into_f64() {
-    let (zero, large) = support::with_runtime(|runtime| {
-        refused::<i64>(runtime, "-0");
+fn deserialize_reads_negative_zero_as_zero_and_rounds_a_large_integer_into_f64() {
+    let (integers, zero, large) = support::with_runtime(|runtime| {
         Ok((
+            (
+                read::<i64>(runtime, "-0")?,
+                read::<i64>(runtime, "Math.round(-0.4)")?,
+                read::<i64>(runtime, "-4 % 2")?,
+            ),
             read::<f64>(runtime, "-0")?,
             read::<f64>(runtime, "2n ** 53n + 1n")?,
         ))
     })
     .unwrap();
-    assert_eq!(zero.to_bits(), (-0.0_f64).to_bits());
+    assert_eq!(integers, (0, 0, 0));
+    assert_eq!(zero.to_bits(), 0.0_f64.to_bits());
     assert_eq!(large.to_bits(), 9_007_199_254_740_992.0_f64.to_bits());
 }
 
