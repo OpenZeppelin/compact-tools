@@ -105,6 +105,9 @@ Options:
 - `--color auto`: colour when stdout is a terminal and `NO_COLOR` is unset.
 - A config, root or report error prints `compact-test: <reason>` to stderr; an argument
   error prints clap's message.
+- A run where nothing ran says why on stderr, with or without `--pass-with-no-tests`:
+  `compact-test: no test file matched the filters: <filters>`, `compact-test: no test
+  file matched [test] include`, or `compact-test: no test matched -t "<pattern>"`.
 
 Exit codes:
 

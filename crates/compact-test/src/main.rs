@@ -9,10 +9,10 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use compact_test::RunReport;
 use compact_test::cli::{Cli, Host};
 use compact_test::report::default::DefaultReporter;
 use compact_test::report::json;
+use compact_test::{FileStatus, RunReport, TestStatus};
 
 /// Exit code for a usage, config or startup error, or a report that cannot be written.
 const EXIT_ERROR: u8 = 2;
@@ -49,10 +49,35 @@ fn run(cli: &Cli) -> Result<u8> {
         reporter.summary(&report);
         report
     };
+    if let Some(reason) = nothing_ran(cli, &report) {
+        eprintln!("compact-test: {reason}");
+    }
     if let Some(path) = &cli.json {
         write_json(path, &report, cli.pass_with_no_tests)?;
     }
     Ok(report.exit_code(cli.pass_with_no_tests))
+}
+
+/// Why no test ran, when no file failed and the filters or `-t` selected nothing.
+fn nothing_ran(cli: &Cli, report: &RunReport) -> Option<String> {
+    if report.files.is_empty() {
+        if cli.filters.is_empty() {
+            return Some("no test file matched [test] include".to_owned());
+        }
+        return Some(format!(
+            "no test file matched the filters: {}",
+            cli.filters.join(", ")
+        ));
+    }
+    let pattern = cli.test_name_pattern.as_deref()?;
+    let ran_or_failed = report.files.iter().any(|file| {
+        file.status() == FileStatus::Failed
+            || file
+                .tests
+                .iter()
+                .any(|test| matches!(test.status, TestStatus::Passed | TestStatus::Failed))
+    });
+    (!ran_or_failed).then(|| format!("no test matched -t {pattern:?}"))
 }
 
 /// A requested report that cannot be written is an error: a CI step reading it must never
