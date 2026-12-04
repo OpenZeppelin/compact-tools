@@ -164,6 +164,19 @@ fn every_hook_and_a_timer_between_tests_that_never_yield_stop_their_file() {
 }
 
 #[test]
+fn work_that_never_yields_after_the_last_test_stops_its_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("stop-idle", temp.path());
+    options.hook_timeout = Some(50);
+    let report = support::run_with(&options);
+    let idle = &report.files[0];
+    assert_eq!(idle.tests[0].status, TestStatus::Passed);
+    assert_eq!(idle.errors.len(), 1, "{:?}", idle.errors);
+    assert_eq!(idle.errors[0].kind, FileErrorKind::Stopped);
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
 fn a_spec_flooding_the_console_is_still_stopped() {
     let report = support::run("flood");
     let flood = &report.files[0];

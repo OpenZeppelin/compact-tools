@@ -137,6 +137,27 @@ fn a_failing_after_all_and_an_empty_describe_fail_the_file() {
 }
 
 #[test]
+fn a_throwing_cleanup_from_before_all_fails_the_file() {
+    let report = support::run("cleanup");
+    let cleanup = &report.files[0];
+    assert_eq!(cleanup.tests[0].status, TestStatus::Passed);
+    let errors: Vec<(FileErrorKind, Vec<String>, String)> = cleanup
+        .errors
+        .iter()
+        .map(|error| (error.kind, error.suite.clone(), error.failure.headline()))
+        .collect();
+    assert_eq!(
+        errors,
+        [(
+            FileErrorKind::Suite,
+            vec![s("suite")],
+            s("Error: cleanup of beforeAll failed")
+        )]
+    );
+    assert_eq!(cleanup.status(), FileStatus::Failed);
+}
+
+#[test]
 fn an_empty_spec_file_fails() {
     let report = support::run("empty");
     let nothing = file(&report, "nothing.test.ts");

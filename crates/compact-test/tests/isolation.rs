@@ -210,6 +210,13 @@ fn mock_facades_are_removed_however_the_file_ends() {
 }
 
 #[test]
+fn a_mock_facade_never_sits_in_the_project_root() {
+    let report = support::run("facade-root");
+    let mocked = &report.files[0];
+    assert_eq!(mocked.tests[0].status, TestStatus::Passed, "{mocked:?}");
+}
+
+#[test]
 fn a_mocked_package_is_never_evaluated() {
     let temp = tempfile::tempdir().unwrap();
     let mut options = support::options("mock-boundary", temp.path());

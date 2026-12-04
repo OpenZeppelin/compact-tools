@@ -261,6 +261,36 @@
           "name": "toThrow a thrown non-error > not with a number against its text",
           "status": "passed",
           "message": null
+        },
+        {
+          "name": "sizes and signs > toEqual with one more expected key",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to deeply equal { a: 1, b: 2 }"
+        },
+        {
+          "name": "sizes and signs > toStrictEqual with one more expected key",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to strictly equal { a: 1, b: 2 }"
+        },
+        {
+          "name": "sizes and signs > toMatchObject with one more expected key",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to match object { a: 1, b: 2 }"
+        },
+        {
+          "name": "sizes and signs > a set against a superset",
+          "status": "failed",
+          "message": "AssertionError: expected Set{ 1 } to deeply equal Set{ 1, 2 }"
+        },
+        {
+          "name": "sizes and signs > a Float64Array 0 against -0",
+          "status": "failed",
+          "message": "AssertionError: expected Float64Array[ 0 ] to deeply equal Float64Array[ 0 ]"
+        },
+        {
+          "name": "sizes and signs > a Float64Array NaN against NaN",
+          "status": "passed",
+          "message": null
         }
       ]
     }
