@@ -337,7 +337,8 @@ Matcher arguments:
 ### `expect` modifiers
 
 - `expect(actual, message)`: `message: ` prefixes every failure.
-- `.not` inverts the verdict; `.not.not` inverts it twice.
+- `.not` inverts the verdict. A second `.not` on one chain throws `compact-test: .not.not
+  is not supported`.
 - `.resolves` and `.rejects` take a promise, or a function they call. The settled value,
   or the rejection reason, is the actual: `rejects.toThrow('x')` matches a rejected
   string too. A function that throws at once fails the test with that error.
@@ -560,7 +561,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `toHaveProperty` with a path that starts with a bracket (`'[0]'`) | Fails | Reads index `0` |
 | `toContain(undefined)` on an array with a hole | Fails: `indexOf` skips holes | Passes |
 | One `RegExp` with the `g` flag given to `toThrow` twice | Matches from index 0 both times | The second use starts at the `lastIndex` the first left, and fails |
-| `.not.not` | Inverts twice: `expect(1).not.not.toBe(1)` passes | Inverts once: fails, `expected 1 not to be 1` |
+| `.not.not` | Throws `TypeError: compact-test: .not.not is not supported` | Treats a repeated `.not` as one: `expect(1).not.not.toBe(2)` passes |
 | `expect(fn).resolves` | Calls `fn` and judges what its promise resolves to | `TypeError: You must provide a Promise to expect() when using .resolves, not 'function'` |
 | Mock calls between tests | Cleared before each test, always | Cleared by the default `clearMocks: true`, which a config can turn off |
 | End of a test body or hook | One event-loop turn after it settles: an immediate or a floating rejection it left is reported under it. An error from a 0 ms timer it left is reported under the test running when the timer fires, or on the file | Ends when it settles (not recorded) |

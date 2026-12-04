@@ -133,6 +133,14 @@ describe('fails', () => {
     expect(5).not.toThrow();
   });
 
+  it('not.not.toBe on an equal value', () => {
+    expect(1).not.not.toBe(1);
+  });
+
+  it('not.not.toBe on a different value', () => {
+    expect(1).not.not.toBe(2);
+  });
+
   it('a self cycle against a two-node cycle', () => {
     const self: Record<string, unknown> = {};
     self.next = self;

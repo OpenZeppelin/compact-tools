@@ -86,7 +86,27 @@ fn the_matchers_pass_and_fail_as_vitest_recorded() {
             (test.title.clone(), message.unwrap_or_default())
         })
         .collect();
-    let expected = [
+    let expected: Vec<(String, String)> = smoke_failures()
+        .iter()
+        .map(|(title, message)| ((*title).to_owned(), (*message).to_owned()))
+        .collect();
+    assert_eq!(fails, expected);
+
+    let diff = smoke
+        .tests
+        .iter()
+        .find(|test| test.title == "toEqual shows a diff")
+        .and_then(|test| test.failures[0].diff.clone())
+        .unwrap();
+    assert_eq!(
+        diff,
+        "- Expected\n+ Received\n\n  Object {\n-   \"a\": 2,\n+   \"a\": 1,\n  }"
+    );
+}
+
+/// The smoke file's failing tests, in order, with their first message line.
+fn smoke_failures() -> [(&'static str, &'static str); 16] {
+    [
         (
             "toBe 0 -0",
             "AssertionError: expected +0 to be -0 // Object.is equality",
@@ -136,6 +156,14 @@ fn the_matchers_pass_and_fail_as_vitest_recorded() {
             "AssertionError: expected 5 to be a function",
         ),
         (
+            "not.not.toBe on an equal value",
+            "TypeError: compact-test: .not.not is not supported",
+        ),
+        (
+            "not.not.toBe on a different value",
+            "TypeError: compact-test: .not.not is not supported",
+        ),
+        (
             "a self cycle against a two-node cycle",
             "AssertionError: expected { next: [Circular] } to deeply equal { next: { next: [Circular] } }",
         ),
@@ -143,21 +171,5 @@ fn the_matchers_pass_and_fail_as_vitest_recorded() {
             "toEqual shows a diff",
             "AssertionError: expected { a: 1 } to deeply equal { a: 2 }",
         ),
-    ];
-    let expected: Vec<(String, String)> = expected
-        .iter()
-        .map(|(title, message)| ((*title).to_owned(), (*message).to_owned()))
-        .collect();
-    assert_eq!(fails, expected);
-
-    let diff = smoke
-        .tests
-        .iter()
-        .find(|test| test.title == "toEqual shows a diff")
-        .and_then(|test| test.failures[0].diff.clone())
-        .unwrap();
-    assert_eq!(
-        diff,
-        "- Expected\n+ Received\n\n  Object {\n-   \"a\": 2,\n+   \"a\": 1,\n  }"
-    );
+    ]
 }
