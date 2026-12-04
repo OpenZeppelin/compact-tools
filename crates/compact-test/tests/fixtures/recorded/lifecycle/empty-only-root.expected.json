@@ -1,0 +1,18 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "empty-only-root.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "focused",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

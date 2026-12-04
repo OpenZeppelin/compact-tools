@@ -93,6 +93,10 @@ fn an_empty_describe_beside_skipped_tests_fails_as_vitest_recorded() {
 fn an_empty_describe_hidden_by_only_or_skip_passes_as_vitest_recorded() {
     lifecycle("empty-only-elsewhere", "empty-only-elsewhere.test.ts").check();
     lifecycle("empty-under-skip", "empty-under-skip.test.ts").check();
+    lifecycle("empty-only-root", "empty-only-root.test.ts").check();
+    lifecycle("empty-only-nested", "empty-only-nested.test.ts").check();
+    lifecycle("empty-only-suite", "empty-only-suite.test.ts").check();
+    lifecycle("empty-own-skip", "empty-own-skip.test.ts").check();
 }
 
 #[test]

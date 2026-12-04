@@ -639,6 +639,10 @@ async function runSuite(suite, outer) {
   }
   const cleanups = [];
   const afterAll = suite.afterAll.slice().reverse();
+  if (suite.empty && !emptyRuns(suite)) {
+    reportSuiteNotRun(suite, false);
+    return;
+  }
   if (suite.empty) {
     await runAllHooks(suite, suite.beforeAll, cleanups);
     await runAllHooks(suite, afterAll, cleanups);

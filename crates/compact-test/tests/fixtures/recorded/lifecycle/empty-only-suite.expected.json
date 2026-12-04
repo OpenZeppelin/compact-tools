@@ -1,0 +1,18 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "empty-only-suite.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "focused suite > runs",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

@@ -227,10 +227,9 @@ supported` when called.
   4. `-t`, on top.
 - A `describe` with no test under it is a suite error, `No test found in suite <name>`,
   even when every test beside it is skipped or filtered out by `-t`; its `beforeAll` and
-  `afterAll` still run. A `.skip` or `.todo` above it, its own `.todo`, or a `.only`
-  elsewhere in its file, hides it. Its own `.skip` does not, nor does leaving out the
-  function. A file that registers nothing fails with `No test suite found in file
-  <path>`.
+  `afterAll` still run. Its own `.skip` or `.todo`, a `.skip` or `.todo` above it, or a
+  `.only` in its file that it is not under, hides it. Leaving out the function does
+  not. A file that registers nothing fails with `No test suite found in file <path>`.
 
 ### Hooks
 
@@ -558,7 +557,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `.only` with `CI` set, left out by `-t` | Still fails; exit 1 | Still fails; exit 0 when `-t` selected no other test (recorded) |
 | `describe.only` holding an `it.only` | Every test in the `describe` runs | Only the `it.only` runs; the others are `skipped` |
 | `it.todo` left out by `-t` | `todo` | `skipped` |
-| `describe.skip(name, fn)` with no test in it, `describe(name)` with no function | Suite error: `No test found in suite <name>` | No error |
+| `describe(name)` with no function | Suite error: `No test found in suite <name>` | No error |
 | `-t` selecting no test | Exit 1, unless `--pass-with-no-tests` | Exit 0 (recorded) |
 | A spec file or directory reached through a symlink | Skipped, one stderr line per link | Run |
 | A sync test that never returns | The file is stopped; its remaining tests fail as not run | Hangs |
