@@ -1,4 +1,4 @@
-# compact-sim
+# compact-simulate
 
 Planned: nothing is implemented yet. Built in phase 4 (Dry simulator), with its live
 backend in phase 7 (Live backend), of the Rust tooling migration.

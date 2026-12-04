@@ -8,7 +8,7 @@ published: the Rust tools built on it ship as binaries.
 It is a library and nothing more:
 
 - No spec runner: no `describe`, `it` or `expect`. That is [`compact-test`](../compact-test).
-- No simulator. That is [`compact-sim`](../compact-sim).
+- No simulator. That is [`compact-simulate`](../compact-simulate).
 - No CLI.
 - Not a sandbox: JS reads any file the process can read, and consumer ops run with the
   embedder's rights.
@@ -23,7 +23,7 @@ as Node 24.15.0 for each pinned runtime:
 | 0.31.0 | 0.16.0 | identical to Node |
 | 0.36.0 | 0.16.0 | Node's version-mismatch error |
 
-Planned users: [`compact-test`](../compact-test), [`compact-sim`](../compact-sim),
+Planned users: [`compact-test`](../compact-test), [`compact-simulate`](../compact-simulate),
 [`compact-profile`](../compact-profile), [`compact-deploy`](../compact-deploy).
 
 ## Example

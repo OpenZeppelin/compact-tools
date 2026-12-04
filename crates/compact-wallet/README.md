@@ -35,7 +35,7 @@ Missing upstream:
 | Crate | Phase | Needs |
 |---|---|---|
 | [`compact-deploy`](../compact-deploy) | 6 | Seed, keystore, private-state store for a deploy |
-| [`compact-sim`](../compact-sim), live backend | 7 | A wallet that submits transactions, and a private-state store |
+| [`compact-simulate`](../compact-simulate), live backend | 7 | A wallet that submits transactions, and a private-state store |
 
 ## Known constraints
 
