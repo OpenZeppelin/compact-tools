@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 use compact_engine::{Arg, Console, EngineError, Runtime, RuntimeBuilder, Url};
 
 use crate::discover::SpecFile;
+use crate::mock::{MockHook, MockTable, SharedMocks};
 use crate::ops::{
     self, ErrorPayload, FileState, Outcome, Plan, Shared, Sink, SuiteErrorKind, Watch, Watcher,
 };
@@ -26,6 +27,7 @@ const BUILTINS: &[(&str, &str)] = &[
     ("compact-test/internal/expect", include_str!("js/expect.js")),
     ("compact-test/internal/equals", include_str!("js/equals.js")),
     ("compact-test/internal/format", include_str!("js/format.js")),
+    ("compact-test/internal/vi", include_str!("js/vi.js")),
 ];
 
 const BOOT: &str = include_str!("js/boot.js");
@@ -44,6 +46,8 @@ pub(crate) struct Context {
     pub builtins: Vec<(String, Cow<'static, str>)>,
     /// How long loading the spec may take.
     pub collect_deadline: Duration,
+    /// Where each file's mock facades go.
+    pub temp_dir: PathBuf,
 }
 
 /// Runs one spec file on a new JS thread and reports it, watching its deadline from the
@@ -175,11 +179,23 @@ fn drive(builder: RuntimeBuilder, context: &Context, spec: &SpecFile, state: &Sh
     for (specifier, source) in &context.builtins {
         builder = builder.builtin_module(specifier.clone(), source.clone());
     }
-    let mut runtime = match builder.extension(ops::extension()).build() {
+    let root_url = Url::from_directory_path(&context.root)
+        .map(String::from)
+        .unwrap_or_default();
+    let mocks: SharedMocks = Rc::new(RefCell::new(MockTable::new(
+        context.temp_dir.clone(),
+        root_url,
+    )));
+    let built = builder
+        .module_hook(MockHook(Rc::clone(&mocks)))
+        .extension(ops::extension())
+        .build();
+    let mut runtime = match built {
         Ok(runtime) => runtime,
         Err(error) => return ending_of(&error, state, true),
     };
     runtime.op_state().borrow_mut().put(Rc::clone(state));
+    runtime.op_state().borrow_mut().put(mocks);
     send(state, Watch::Handle(runtime.interrupt_handle()));
     collect_and_run(&mut runtime, context, spec, state)
 }

@@ -833,6 +833,7 @@ dependencies = [
  "clap",
  "compact-engine",
  "deno_core",
+ "deno_error",
  "globset",
  "serde",
  "serde_json",

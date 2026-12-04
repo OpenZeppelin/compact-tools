@@ -1,0 +1,192 @@
+// The `vi` subset: `fn`, `hoisted`, `clearAllMocks` and `mock(specifier, factory)`,
+// plus the call matchers. Every other `vi` name throws, naming what is supported.
+import { equals } from 'compact-test/internal/equals';
+import { addMatchers } from 'compact-test/internal/expect';
+import { display } from 'compact-test/internal/format';
+
+const internal = globalThis[Symbol.for('compact-test.internal')];
+const TypeErrorCtor = TypeError;
+const ErrorCtor = Error;
+const PromiseCtor = Promise;
+const ProxyCtor = Proxy;
+const StringCtor = String;
+const defineProperty = Object.defineProperty;
+const hasOwn = Object.hasOwn;
+const objectKeys = Object.keys;
+
+const mockKey = Symbol('compact-test.mock');
+/** Every mock function of this file, for `vi.clearAllMocks`. */
+const created = [];
+
+/** Mock methods vitest has and compact-test does not. */
+const UNSUPPORTED_METHODS = [
+  'mockReturnValue',
+  'mockReturnValueOnce',
+  'mockImplementationOnce',
+  'mockRejectedValue',
+  'mockRejectedValueOnce',
+  'mockClear',
+  'mockReset',
+  'mockRestore',
+  'mockName',
+  'mockReturnThis',
+  'withImplementation',
+];
+
+function isObjectLike(value) {
+  if (value === null) return false;
+  return typeof value === 'object' || typeof value === 'function';
+}
+
+function isThenable(value) {
+  return isObjectLike(value) && typeof value.then === 'function';
+}
+
+function isMock(value) {
+  return typeof value === 'function' && hasOwn(value, mockKey);
+}
+
+/**
+ * `vi.fn(impl?)`: records each call's arguments and result. A call uses the next
+ * `*Once` value first, then the implementation, else returns `undefined`.
+ */
+function fn(impl) {
+  if (impl !== undefined && typeof impl !== 'function') {
+    throw new TypeErrorCtor('compact-test: vi.fn expects a function');
+  }
+  const state = { calls: [], results: [], once: [], impl };
+  const spy = function (...args) {
+    state.calls.push(args);
+    const next = state.once.length > 0 ? state.once.shift() : state.impl;
+    try {
+      const value = next === undefined ? undefined : next.apply(this, args);
+      state.results.push({ type: 'return', value });
+      return value;
+    } catch (error) {
+      state.results.push({ type: 'throw', value: error });
+      throw error;
+    }
+  };
+  defineProperty(spy, mockKey, { value: state });
+  spy.mock = { calls: state.calls, results: state.results };
+  spy.mockImplementation = (next) => {
+    state.impl = next;
+    return spy;
+  };
+  spy.mockResolvedValue = (value) => {
+    state.impl = () => PromiseCtor.resolve(value);
+    return spy;
+  };
+  spy.mockResolvedValueOnce = (value) => {
+    state.once.push(() => PromiseCtor.resolve(value));
+    return spy;
+  };
+  for (const name of UNSUPPORTED_METHODS) {
+    spy[name] = () => {
+      throw new ErrorCtor(`compact-test: ${name} is not supported`);
+    };
+  }
+  created.push(state);
+  return spy;
+}
+
+/** `vi.hoisted(factory)`: the factory's value. Nothing is hoisted. */
+function hoisted(factory) {
+  if (typeof factory !== 'function') {
+    throw new TypeErrorCtor('compact-test: vi.hoisted expects a function');
+  }
+  return factory();
+}
+
+/** Empties every mock's calls and results; implementations and queues stay. */
+function clearAllMocks() {
+  for (const state of created) {
+    state.calls.length = 0;
+    state.results.length = 0;
+  }
+}
+
+function isBare(specifier) {
+  if (typeof specifier !== 'string' || specifier === '') return false;
+  for (const prefix of ['.', '/', 'file:', 'node:']) {
+    if (specifier.startsWith(prefix)) return false;
+  }
+  return true;
+}
+
+/**
+ * `vi.mock(specifier, factory)`: every later import of exactly `specifier` gets the
+ * factory's object. The factory runs now, once. A specifier some module already
+ * imported is refused, since nothing is hoisted.
+ */
+function mock(specifier, factory) {
+  if (!isBare(specifier)) {
+    const shown = StringCtor(specifier);
+    const message = `compact-test: vi.mock supports bare package specifiers only; got '${shown}'`;
+    throw new TypeErrorCtor(message);
+  }
+  if (typeof factory !== 'function') {
+    const message = 'compact-test: vi.mock needs a factory; automocking is not supported';
+    throw new TypeErrorCtor(message);
+  }
+  const value = factory();
+  if (isThenable(value)) {
+    value.then(undefined, () => {});
+    const message = 'compact-test: an async vi.mock factory is not supported';
+    throw new TypeErrorCtor(message);
+  }
+  if (!isObjectLike(value)) {
+    const message = `compact-test: vi.mock factory for '${specifier}' must return an object`;
+    throw new TypeErrorCtor(message);
+  }
+  internal.mock(specifier, value, objectKeys(value));
+}
+
+const supported = { fn, hoisted, clearAllMocks, mock };
+
+export const vi = new ProxyCtor(supported, {
+  get(target, key) {
+    if (typeof key === 'symbol' || key === 'then') return undefined;
+    if (hasOwn(target, key)) return target[key];
+    const message = `compact-test: vi.${key} is not supported (supported: vi.fn, vi.hoisted, vi.mock, vi.clearAllMocks)`;
+    throw new TypeErrorCtor(message);
+  },
+});
+
+function spyState(actual) {
+  if (!isMock(actual)) {
+    const message = `${display(actual)} is not a spy or a call to a spy!`;
+    throw new TypeErrorCtor(message);
+  }
+  return actual[mockKey];
+}
+
+addMatchers({
+  toHaveBeenCalledWith(actual, ...args) {
+    const calls = spyState(actual).calls;
+    const matches = (call) =>
+      call.length === args.length && equals(call, args, false);
+    return {
+      pass: calls.some(matches),
+      message: (not) => {
+        const to = not ? 'to not be' : 'to be';
+        return `expected "vi.fn()" ${to} called with arguments: ${display(args)}`;
+      },
+      diff: [args, calls.length > 0 ? calls[calls.length - 1] : []],
+    };
+  },
+  toHaveBeenCalledTimes(actual, expected) {
+    const count = spyState(actual).calls.length;
+    if (typeof expected !== 'number') {
+      const message = `compact-test: toHaveBeenCalledTimes expects a number, got ${display(expected)}`;
+      throw new TypeErrorCtor(message);
+    }
+    return {
+      pass: count === expected,
+      message: (not) => {
+        if (not) return `expected "vi.fn()" to not be called ${expected} times`;
+        return `expected "vi.fn()" to be called ${expected} times, but got ${count} times`;
+      },
+    };
+  },
+});
