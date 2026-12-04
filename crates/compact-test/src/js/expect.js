@@ -25,9 +25,9 @@ const MapCtor = Map;
 const SetCtor = Set;
 const StringCtor = String;
 const ObjectCtor = Object;
+const BooleanCtor = Boolean;
 const ObjectIs = Object.is;
 const objectKeys = Object.keys;
-const getPrototypeOf = Object.getPrototypeOf;
 const hasOwn = Object.hasOwn;
 const isArray = Array.isArray;
 const isView = ArrayBuffer.isView;
@@ -55,18 +55,19 @@ function typeName(value) {
   return className(value) || 'Object';
 }
 
-/** What a thrown value's message is, for `toThrow`. */
+/** What a thrown value's message is, for `toThrow`: empty for a value with none. */
 function messageOf(thrown) {
   if (typeof thrown === 'string') return thrown;
   if (isObjectLike(thrown) && 'message' in thrown) {
     return StringCtor(thrown.message);
   }
-  return StringCtor(thrown);
+  return '';
 }
 
 function thrownText(thrown) {
   if (thrown instanceof ErrorCtor) return display(thrown);
-  return messageOf(thrown);
+  if (isObjectLike(thrown)) return messageOf(thrown);
+  return StringCtor(thrown);
 }
 
 function checkNumeric(side, value) {
@@ -146,14 +147,8 @@ function throwCheck(expected, shown) {
   }
   if (expected instanceof ErrorCtor) {
     const text = display(expected);
-    const proto = getPrototypeOf(expected);
     return {
-      test: (thrown) => {
-        if (!isObjectLike(thrown) || getPrototypeOf(thrown) !== proto) {
-          return false;
-        }
-        return messageOf(thrown) === expected.message;
-      },
+      test: (thrown) => equals(thrown, expected, false),
       mismatch: () => `expected a thrown error to be ${text}`,
       negated: `expected a thrown error not to be ${text}`,
     };
@@ -281,8 +276,8 @@ function toHaveLength(actual, expected) {
   };
 }
 
+/** `===` membership; a `Set` is iterated, never asked through its `has`. */
 function contains(actual, expected, shown) {
-  if (actual instanceof SetCtor) return actual.has(expected);
   if (isArray(actual) || isView(actual)) {
     return actual.indexOf(expected) !== -1;
   }
@@ -444,7 +439,7 @@ export function addMatchers(more) {
 /** Runs one matcher and throws its failure as an `errorName`. */
 function check(state, name, args, errorName) {
   const result = matchers[name].apply(state, [state.actual, ...args]);
-  if (result.pass !== state.negate) return;
+  if (BooleanCtor(result.pass) !== state.negate) return;
   const text = result.message(state.negate);
   const prefix = state.message === undefined ? '' : `${state.message}: `;
   const error = failure(errorName, `${prefix}${text}`);
