@@ -138,7 +138,6 @@ function addSuite(mode, name, first, second) {
   const title = nameOf('describe', name);
   const { fn, timeout } = parseArgs('describe', first, second);
   checkTimeout(`describe("${title}")`, timeout);
-  if (mode === 'todo') return;
   if (mode === 'only') state.hasOnly = true;
   const parent = current();
   const suite = newSuite(title, parent, mode, timeout ?? parent.timeout);
@@ -330,23 +329,29 @@ function countTests(suite) {
   for (const child of suite.children) {
     count += child.kind === 'test' ? 1 : countTests(child);
   }
-  if (suite.parent !== null && count === 0) suite.empty = true;
+  if (suite.parent !== null && count === 0 && suite.mode !== 'todo') {
+    suite.empty = true;
+  }
   return count;
 }
 
 /**
- * Whether a test runs. Skip wins over only at any depth, `.only` limits its own file,
- * and the name pattern applies on top. Under CI a `.only` test fails without running.
+ * Whether a test runs. Its own todo or skip wins, else the nearest skipped or todo
+ * describe decides; skip wins over only at any depth, `.only` limits its own file, and
+ * the name pattern applies on top. Under CI a `.only` test fails without running.
  */
 function statusOf(entry) {
   if (entry.mode === 'todo') return 'todo';
-  let skipped = entry.mode === 'skip';
+  let hidden = entry.mode === 'skip' ? 'skip' : null;
   let only = entry.mode === 'only';
   for (let at = entry.suite; at !== null; at = at.parent) {
-    if (at.mode === 'skip') skipped = true;
+    if (hidden === null && (at.mode === 'skip' || at.mode === 'todo')) {
+      hidden = at.mode;
+    }
     if (at.mode === 'only') only = true;
   }
-  if (skipped) return 'skip';
+  if (hidden === 'todo' && entry.mode === 'run') return 'todo';
+  if (hidden !== null) return 'skip';
   if (state.hasOnly && !only) return 'skip';
   if (state.pattern !== null) {
     const name = [...pathOf(entry.suite), entry.title].join(' > ');

@@ -28,6 +28,7 @@ fn a_skipped_test_never_runs_and_is_never_passed() {
             (s("describe.skip > inside"), TestStatus::Skipped),
             (s("describe.skipIf true > inside"), TestStatus::Skipped),
             (s("describe.runIf false > inside"), TestStatus::Skipped),
+            (s("describe.todo > is todo"), TestStatus::Todo),
         ]
     );
     assert!(modifiers.errors.is_empty(), "{:?}", modifiers.errors);
