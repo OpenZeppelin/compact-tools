@@ -527,7 +527,12 @@ function assertion(state) {
     {
       get(_target, key) {
         if (key === 'not') {
-          return assertion({ ...state, negate: !state.negate });
+          // vitest reads a second `.not` as the first; inverting twice would
+          // pass a failing assertion.
+          if (state.negate) {
+            throw new TypeErrorCtor('compact-test: .not.not is not supported');
+          }
+          return assertion({ ...state, negate: true });
         }
         if (key === 'rejects' || key === 'resolves') {
           return assertion({ ...state, mode: key });
