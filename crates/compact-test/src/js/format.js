@@ -22,6 +22,12 @@ const NumberParseInt = Number.parseInt;
 const StringCtor = String;
 const stringify = JSON.stringify;
 const objectToString = Object.prototype.toString;
+/** Each wrapper's `valueOf`, which throws for any other receiver, and its quoting. */
+const BOXES = [
+  [Number.prototype.valueOf, false],
+  [String.prototype.valueOf, true],
+  [Boolean.prototype.valueOf, false],
+];
 
 /** Nesting below this depth shows as `[Object]` or `[Array]`. */
 const MAX_DEPTH = 6;
@@ -157,12 +163,15 @@ function showObject(value, seen, depth) {
     return list('', items);
   }
   if (isView(value) && !(value instanceof DataViewCtor)) {
+    // Elements show as `String` shows them: `0` for both zeros.
     const items = [];
     for (let index = 0; index < value.length; index += 1) {
-      items.push(item(value[index]));
+      items.push(StringCtor(value[index]));
     }
     return list(className(value), items);
   }
+  const boxed = showBoxed(value);
+  if (boxed !== null) return boxed;
   if (value instanceof MapCtor) {
     const items = [];
     for (const [key, member] of value) {
@@ -269,6 +278,17 @@ function showPlainObject(value) {
     return `${name} ${shown.slice(name.length)}`;
   }
   return shown;
+}
+
+/** A `Number`, `String` or `Boolean` wrapper shows its primitive; null otherwise. */
+function showBoxed(value) {
+  for (const [valueOf, quoted] of BOXES) {
+    try {
+      const primitive = StringCtor(valueOf.call(value));
+      return quoted ? `'${primitive}'` : primitive;
+    } catch {}
+  }
+  return null;
 }
 
 function showError(error) {

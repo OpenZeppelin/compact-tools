@@ -1,10 +1,23 @@
-//! A smoke run of the matchers. The recorded vitest comparison lives in its own suite.
+//! The matchers against vitest's recorded verdicts, and a smoke run with diffs.
 
 mod support;
 
 use compact_test::TestStatus;
 
+use support::recorded::{Case, pinned};
 use support::{file, first_messages};
+
+#[test]
+fn every_recorded_matcher_case_has_the_vitest_status() {
+    Case {
+        group: "matchers",
+        name: "matchers",
+        filter: "matchers.test.ts",
+        configure: pinned,
+        differences: &[],
+    }
+    .check();
+}
 
 #[test]
 fn the_matchers_pass_and_fail_as_vitest_recorded() {
