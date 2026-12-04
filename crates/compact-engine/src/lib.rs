@@ -154,7 +154,7 @@ pub use runtime::{
     Arg, InterruptHandle, JsValue, ModuleHandle, Output, Runtime, TraceEntry, TraceKind,
 };
 
-/// Compiles and runs the README's Rust example.
+/// Compiles and runs the README's first Rust example; compiles the `no_run` one.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeExample;
