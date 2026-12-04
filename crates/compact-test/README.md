@@ -531,7 +531,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | A spec that never finishes loading | Stopped after 60 s | Waits |
 | A matcher argument of the wrong kind | Throws, so the test fails, under `.not` too | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` pass (recorded); other wrong kinds fail with chai's message |
 | Mock calls between tests | Cleared before each test, always | Cleared by the default `clearMocks: true`, which a config can turn off |
-| End of a test body or hook | One event-loop turn after it settles: an immediate or a floating rejection it left is reported under it. A 0 ms timer it left is reported under the next test, or dropped after the last | Ends when it settles (not recorded) |
+| End of a test body or hook | One event-loop turn after it settles: an immediate or a floating rejection it left is reported under it. An error from a 0 ms timer it left is reported under the test running when the timer fires, or on the file | Ends when it settles (not recorded) |
 | Options object of a test or suite | Only `timeout` is read; `skip`, `retry` and the rest are ignored | Honoured |
 | `globalSetup`, `setupFiles`, a config file | None. Compile fixture contracts before the run | Supported |
 | `projects` | None: one root and one `[test]` table per run | Supported |
@@ -544,7 +544,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | Value display | 6 levels, then `[Object]`/`[Array]`; no truncation; `BigInt64Array[ 1 ]` | Objects 4 levels, long values truncated; `BigInt64Array{ '0': 1n }` (recorded) |
 | A missing import | The engine's message, with the absolute path | `Cannot find module './x.ts' imported from ...` (recorded) |
 | `VITEST`, `NODE_ENV` | Not set | Set |
-| Timers pending after the last test | Dropped with the runtime | Run until teardown |
+| Timers pending when the last hook ends | Work already due runs and is reported on the file: immediates, 0 ms timers and the immediates they leave. A timer whose delay has not passed is dropped | A 0 or 1 ms timer runs; a 5 or 20 ms timer is dropped (not recorded) |
 | An async `describe` callback | Suite error | Allowed |
 | The test context | Throws on any read | A context object |
 | `process.on` listeners | Never run | Run |
@@ -563,8 +563,9 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
     `apply`. After `RegExp.prototype.test = () => true`, a failing `toMatch` passes.
   - The runner's internals sit on `globalThis[Symbol.for('compact-test.internal')]`,
     readable by specs. It is not a security boundary.
-- A timer still pending when a file's last test ends never runs. If it would have
-  thrown, nothing is reported.
+- Work already due when a file's last hook ends runs, and its errors fail the file. A
+  timer whose delay has not passed by then never runs: if it would have thrown,
+  nothing is reported.
 - `process.on('uncaughtException')` and `process.on('unhandledRejection')` listeners
   never run; the runner reports the error instead.
 - Tests within a file run one at a time.
