@@ -1,0 +1,31 @@
+import { it, vi } from 'vitest';
+
+const loose = vi.mock as unknown as (...args: unknown[]) => void;
+
+it('refuses a relative specifier', () => {
+  loose('./x.ts', () => ({}));
+});
+
+it('refuses an absolute specifier', () => {
+  loose('/x.ts', () => ({}));
+});
+
+it('refuses a file URL', () => {
+  loose('file:///x.ts', () => ({}));
+});
+
+it('refuses a node builtin', () => {
+  loose('node:fs', () => ({}));
+});
+
+it('refuses a missing factory', () => {
+  loose('pkg-a');
+});
+
+it('refuses an async factory', () => {
+  loose('pkg-b', async () => ({}));
+});
+
+it('refuses a non-object result', () => {
+  loose('pkg-c', () => 5);
+});
