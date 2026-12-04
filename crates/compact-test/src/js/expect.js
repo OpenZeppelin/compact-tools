@@ -87,7 +87,7 @@ function ordering(verb, compare) {
     return {
       pass: compare(actual, expected),
       message: (not) => {
-        const to = not ? 'not to be' : 'to be';
+        const to = not ? 'to be not' : 'to be';
         const shown = showNumeric(expected);
         return `expected ${showNumeric(actual)} ${to} ${verb} ${shown}`;
       },
@@ -350,7 +350,7 @@ function toBeInstanceOf(actual, expected) {
   return {
     pass: actual instanceof expected,
     message: (not) => {
-      const to = not ? 'not to be' : 'to be';
+      const to = not ? 'to not be' : 'to be';
       return `expected ${display(actual)} ${to} an instance of ${expected.name}`;
     },
   };
@@ -397,13 +397,10 @@ function toBe(actual, expected) {
   };
 }
 
-function strictCheck(verb, test) {
+function strictCheck(verb, test, negated = `not ${verb}`) {
   return (actual) => ({
     pass: test(actual),
-    message: (not) => {
-      const to = not ? `not ${verb}` : verb;
-      return `expected ${display(actual)} ${to}`;
-    },
+    message: (not) => `expected ${display(actual)} ${not ? negated : verb}`,
   });
 }
 
@@ -430,7 +427,7 @@ const matchers = {
   toMatchObject,
   toHaveProperty,
   toBeTypeOf,
-  toBeDefined: strictCheck('to be defined', isDefined),
+  toBeDefined: strictCheck('to be defined', isDefined, 'to be undefined'),
   toBeUndefined: strictCheck('to be undefined', isUndefined),
   toBeNull: strictCheck('to be null', isNull),
   toBeGreaterThan: ordering('greater than', greater),

@@ -38,6 +38,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | Case | Group | Filter | Args |
 |---|---|---|---|
 | `matchers` | `matchers` | `matchers.test.ts` | |
+| `kinds` | `matchers` | `kinds.test.ts` | |
 | `hooks-order` | `lifecycle` | `hooks-order.test.ts` | |
 | `hook-throws` | `lifecycle` | `hook-throws.test.ts` | |
 | `modifiers` | `lifecycle` | `modifiers.test.ts` | |
@@ -61,6 +62,9 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | Case | Test or file | Why |
 |---|---|---|
 | `matchers` | `matchers > unknown matcher` | compact-test names the unsupported matcher |
+| `kinds` | 15 `argument kinds` and `not with a wrong kind` rows | a wrong argument kind throws compact-test's own `TypeError` |
+| `kinds` | `display > toEqual BigInt64Array` | vitest shows a bigint typed array as a keyed object |
+| `kinds` | `display > toBe nested arrays`, `display > toBe deeply nested objects` | compact-test shows 6 levels, then `[Array]` or `[Object]` |
 | `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
 | `missing-import` | the file | the engine's resolution error names the absolute path |
 
@@ -71,6 +75,7 @@ Asserted as compact-test's behaviour in the Rust tests, with vitest's verdict ke
 | Case | Where | vitest | compact-test |
 |---|---|---|---|
 | every case | a file whose only failure is an unhandled error | `passed` | `failed` |
+| `kinds` | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` | pass | a wrong argument kind throws |
 | `combos` | `.only` inside `describe.skip` | `pending` | `skipped` |
 | `tracked-hooks` | unawaited failing assertion in `afterEach` | test fails "not awaited", plus an unhandled rejection | test fails with the assertion's error |
 | `tracked-hooks` | unawaited failing assertion in `beforeAll` | tests pass, plus an unhandled rejection | the suite fails, its tests are skipped |

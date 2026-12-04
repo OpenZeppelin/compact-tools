@@ -4,7 +4,7 @@ mod support;
 
 use compact_test::TestStatus;
 
-use support::recorded::{Case, pinned};
+use support::recorded::{Case, Difference, pinned};
 use support::{file, first_messages};
 
 #[test]
@@ -15,6 +15,37 @@ fn every_recorded_matcher_case_has_the_vitest_status() {
         filter: "matchers.test.ts",
         configure: pinned,
         differences: &[],
+    }
+    .check();
+}
+
+#[test]
+fn argument_kinds_and_not_forms_fail_as_vitest_recorded() {
+    Case {
+        group: "matchers",
+        name: "kinds",
+        filter: "kinds.test.ts",
+        configure: pinned,
+        // A wrong argument kind throws, where vitest passes these three.
+        differences: &[
+            Difference::Test {
+                name: "argument kinds > toMatch number expected",
+                status: TestStatus::Failed,
+                message: Some("TypeError: compact-test: toMatch expects a string or a RegExp, got 5"),
+            },
+            Difference::Test {
+                name: "argument kinds > toHaveLength string expected",
+                status: TestStatus::Failed,
+                message: Some("TypeError: compact-test: toHaveLength expects a number, got '1'"),
+            },
+            Difference::Test {
+                name: "argument kinds > toHaveProperty number path",
+                status: TestStatus::Failed,
+                message: Some(
+                    "TypeError: compact-test: toHaveProperty expects a string or an array path, got 1",
+                ),
+            },
+        ],
     }
     .check();
 }
