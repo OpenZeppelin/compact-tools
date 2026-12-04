@@ -124,3 +124,25 @@ fn an_unwritable_json_path_exits_two() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("cannot write report"), "{stderr}");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_json_report_stdout_cannot_take_exits_two() {
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let output = std::process::Command::new(assert_cmd::cargo::cargo_bin("compact-test"))
+        .args(["--color", "never", "--jobs", "1", "a-pass", "--json", "-"])
+        .current_dir(support::fixture("parallel"))
+        .env_clear()
+        .stdout(full)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{stderr}");
+    assert!(
+        stderr.contains("cannot write the report to stdout"),
+        "{stderr}"
+    );
+}
