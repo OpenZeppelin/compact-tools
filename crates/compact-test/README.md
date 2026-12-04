@@ -149,7 +149,8 @@ Discovery:
 - That first file must parse, `[test]` or not. Another table in it is ignored; an
   unknown key or a wrong type inside `[test]` is an error.
 - Globs: `*` stays within one path segment, `**` crosses them, `{a,b}` alternates.
-- Symlinks are not followed. Files are listed and reported in byte order of their
+- Symlinks are not followed: a spec file or directory reached through a symlink is
+  skipped, with nothing printed. Files are listed and reported in byte order of their
   root-relative path.
 - Timeouts apply in this order, the last winning: `[test]`, the CLI flag, a `describe`
   timeout (inherited), the test's own.
@@ -543,6 +544,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | A timeout of `0` or `Infinity` | Refused: test API, CLI and `[test]` take 1 to 2147483647 ms | No timeout |
 | `.only` with `CI` set | Every test under a `.only`, its own or a `describe.only`, fails without running: `[compact-test] Unexpected .only modifier. Remove it` | `it.only` fails with a `[Vitest]` message (recorded) |
 | `-t` selecting no test | Exit 1, unless `--pass-with-no-tests` | Exit 0 (recorded) |
+| A spec file or directory reached through a symlink | Skipped, nothing printed | Run |
 | A sync test that never returns | The file is stopped; its remaining tests fail as not run | Hangs |
 | A spec that never finishes loading | Stopped after 60 s | Waits |
 | A matcher argument of the wrong kind | Throws, so the test fails, under `.not` too | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` pass (recorded); other wrong kinds fail with chai's message |
