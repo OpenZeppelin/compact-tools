@@ -170,6 +170,16 @@ mod tests {
     }
 
     #[test]
+    fn an_exclude_glob_naming_a_file_drops_that_file() {
+        let dir = tree(&["skipme.test.ts", "a/skipme.test.ts", "a/kept.test.ts"]);
+        let (include, _) = defaults();
+        let exclude = vec!["**/skipme.test.ts".to_owned()];
+        let files = discover(dir.path(), &include, &exclude, &[]).unwrap();
+        let relative: Vec<&str> = files.iter().map(|file| file.relative.as_str()).collect();
+        assert_eq!(relative, ["a/kept.test.ts"]);
+    }
+
+    #[test]
     fn files_are_listed_in_byte_order_of_their_relative_path() {
         let dir = tree(&["a-b.test.ts", "a/b.test.ts", "B.test.ts"]);
         assert_eq!(
