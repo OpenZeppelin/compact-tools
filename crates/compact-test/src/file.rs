@@ -279,6 +279,15 @@ pub(crate) fn assemble(
     start: SystemTime,
     duration: Duration,
 ) -> FileReport {
+    let mut violations = parts.violations;
+    // A load error ends collection before the plan; any other completed run sends one.
+    let loaded = !parts
+        .suite_errors
+        .iter()
+        .any(|error| error.kind == SuiteErrorKind::Load);
+    if parts.plan.is_none() && ending == Ending::Completed && loaded {
+        violations.push("the runner sent no plan".to_owned());
+    }
     let plan = parts.plan.unwrap_or(Plan {
         tests: Vec::new(),
         describes: 0,
@@ -302,7 +311,7 @@ pub(crate) fn assemble(
             failure: assembly.failure(error.error),
         })
         .collect();
-    errors.extend(parts.violations.into_iter().map(|violation| {
+    errors.extend(violations.into_iter().map(|violation| {
         engine_error(Failure::new("Error", format!("compact-test: {violation}")))
     }));
     errors.extend(assembly.ending_error(ending, missing));
@@ -628,6 +637,30 @@ mod tests {
         );
         assert_eq!(report.tests[0].status, TestStatus::Failed);
         assert!(report.errors.is_empty());
+    }
+
+    #[test]
+    fn a_completed_run_that_sent_no_plan_is_an_engine_error() {
+        let report = assemble(
+            &spec(),
+            Path::new("/root"),
+            Parts::default(),
+            Ending::Completed,
+            SystemTime::UNIX_EPOCH,
+            Duration::ZERO,
+        );
+        let errors: Vec<(FileErrorKind, String)> = report
+            .errors
+            .iter()
+            .map(|error| (error.kind, error.failure.message.clone()))
+            .collect();
+        assert_eq!(
+            errors,
+            [(
+                FileErrorKind::Engine,
+                "compact-test: the runner sent no plan".to_owned()
+            )]
+        );
     }
 
     #[test]

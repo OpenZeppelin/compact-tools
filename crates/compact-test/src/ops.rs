@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use compact_engine::{ConsoleSink, InterruptHandle, Stream};
 use deno_core::{Extension, OpState, extension, op2};
+use deno_error::JsErrorBox;
 use serde::Deserialize;
 
 use crate::mock::op_ct_mock;
@@ -204,43 +205,51 @@ impl FileState {
     }
 }
 
-fn with_state<T: Default>(state: &OpState, f: impl FnOnce(&mut FileState) -> T) -> T {
-    let Some(shared) = state.try_borrow::<Shared>() else {
-        return T::default();
-    };
-    match shared.try_borrow_mut() {
-        Ok(mut file) => f(&mut file),
-        Err(_) => T::default(),
-    }
+/// Runs `f` on the file state. A state that is missing or already borrowed throws in the
+/// calling JS, so a report is never dropped without a trace.
+fn with_state<T>(state: &OpState, f: impl FnOnce(&mut FileState) -> T) -> Result<T, JsErrorBox> {
+    let busy = || JsErrorBox::generic("compact-test: the file state is unavailable");
+    let shared = state.try_borrow::<Shared>().ok_or_else(busy)?;
+    let mut file = shared.try_borrow_mut().map_err(|_| busy())?;
+    Ok(f(&mut file))
 }
 
 #[op2(fast)]
-fn op_ct_enter(state: &mut OpState, test: i32, timeout_ms: u32, hook: bool) {
-    with_state(state, |file| file.enter(test, timeout_ms, hook));
+fn op_ct_enter(
+    state: &mut OpState,
+    test: i32,
+    timeout_ms: u32,
+    hook: bool,
+) -> Result<(), JsErrorBox> {
+    with_state(state, |file| file.enter(test, timeout_ms, hook))
 }
 
 #[op2(fast)]
-fn op_ct_leave(state: &mut OpState) -> f64 {
+fn op_ct_leave(state: &mut OpState) -> Result<f64, JsErrorBox> {
     with_state(state, FileState::leave)
 }
 
 #[op2]
-fn op_ct_plan(state: &mut OpState, #[serde] plan: Plan) {
-    with_state(state, |file| file.plan(plan));
+fn op_ct_plan(state: &mut OpState, #[serde] plan: Plan) -> Result<(), JsErrorBox> {
+    with_state(state, |file| file.plan(plan))
 }
 
 #[op2]
-fn op_ct_result(state: &mut OpState, #[serde] outcome: Outcome) {
-    with_state(state, |file| file.outcome(outcome));
+fn op_ct_result(state: &mut OpState, #[serde] outcome: Outcome) -> Result<(), JsErrorBox> {
+    with_state(state, |file| file.outcome(outcome))
 }
 
 #[op2]
-fn op_ct_suite_error(state: &mut OpState, #[serde] error: SuiteError) {
-    with_state(state, |file| file.suite_errors.push(error));
+fn op_ct_suite_error(state: &mut OpState, #[serde] error: SuiteError) -> Result<(), JsErrorBox> {
+    with_state(state, |file| file.suite_errors.push(error))
 }
 
 #[op2]
-fn op_ct_unhandled(state: &mut OpState, #[serde] error: ErrorPayload, #[string] kind: &str) {
+fn op_ct_unhandled(
+    state: &mut OpState,
+    #[serde] error: ErrorPayload,
+    #[string] kind: &str,
+) -> Result<(), JsErrorBox> {
     let kind = if kind == "rejection" {
         UnhandledKind::Rejection
     } else {
@@ -249,7 +258,7 @@ fn op_ct_unhandled(state: &mut OpState, #[serde] error: ErrorPayload, #[string] 
     with_state(state, |file| {
         let running = file.current;
         file.unhandled.push((error, kind, running));
-    });
+    })
 }
 
 #[op2]
@@ -341,6 +350,18 @@ mod tests {
             describes: 0,
         });
         file
+    }
+
+    #[test]
+    fn an_op_on_a_missing_or_busy_state_throws() {
+        let mut state = OpState::new(None);
+        assert!(with_state(&state, |_| ()).is_err());
+        let shared: Shared = Rc::new(RefCell::new(FileState::default()));
+        state.put(Rc::clone(&shared));
+        let held = shared.borrow_mut();
+        assert!(with_state(&state, |_| ()).is_err());
+        drop(held);
+        assert!(with_state(&state, |_| ()).is_ok());
     }
 
     #[test]
