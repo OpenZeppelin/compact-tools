@@ -291,7 +291,7 @@ The titles render as vitest 5.1.1 rendered them in the recorded fixtures.
 | `toBe` | `Object.is` |
 | `toEqual` | Deep equality, below |
 | `toStrictEqual` | Deep equality, strict |
-| `toThrow`, `toThrowError` | No argument: any throw. A string: a substring of the message. A `RegExp`: tests the message. A class: `instanceof`. An `Error`: deep equality with the thrown value, as `toEqual`. `expect.any(...)`: matched against the thrown value. A thrown string is its own message; a thrown value with no `message` has an empty one |
+| `toThrow`, `toThrowError` | No argument: any throw. A string: a substring of the message. A `RegExp`: tests the message. A class: `instanceof`. An `Error`: deep equality with the thrown value, as `toEqual`. `expect.any(...)`: matched against the thrown value. A thrown string is its own message. A string or a `RegExp` fails on a thrown value with no `message` (`42`, `{}`) and passes on a falsy one (`null`, `undefined`, `0`), with or without `.not`, as in vitest |
 | `toBeInstanceOf` | `instanceof` |
 | `toHaveLength` | `size` of a `Map` or `Set`, else `length` |
 | `toMatch` | A string actual; a `RegExp` (from `lastIndex` 0) or a substring |
@@ -314,8 +314,8 @@ Deep equality (`toEqual`, `toStrictEqual`, `toHaveBeenCalledWith`, the leaves of
   `ArrayBuffer` or a `DataView` never equals `{}`. The engine's `TextEncoder` and
   `TextDecoder` have no tag of their own, so each equals `{}` where vitest fails.
 - Functions by identity. `Date` by time, `RegExp` by source and flags, a boxed primitive
-  by value, a `URL` by `href`, an `Error` by prototype, message, `cause` (and an
-  `AggregateError`'s `errors`) and then its keys.
+  by value, a `URL` by `href`, an `Error` by prototype, `name`, message, `cause` when
+  the expected error has one (and an `AggregateError`'s `errors`), then its keys.
 - Arrays, typed arrays, `Map` and `Set` need the same constructor: a `Uint8Array` never
   equals a `Buffer`. `Map` and `Set` compare without order. Arrays and typed arrays then
   compare their other own keys, such as a match result's `index`.

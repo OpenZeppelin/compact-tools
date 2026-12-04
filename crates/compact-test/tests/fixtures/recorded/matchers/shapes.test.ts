@@ -35,6 +35,12 @@ const throwing = (value: unknown) => () => {
   throw value;
 };
 
+const named = (errorName: string) => {
+  const error = new Error('m');
+  Object.defineProperty(error, 'name', { value: errorName });
+  return error;
+};
+
 class TaggedA {
   get [Symbol.toStringTag]() {
     return 'Same';
@@ -252,6 +258,81 @@ describe('toThrow error instance', () => {
   });
   it('not with a different own field', () => {
     expect(throwing(new Coded('m', 1))).not.toThrow(new Coded('m', 2));
+  });
+  it('a cause on the thrown error only', () => {
+    const thrown = new Error('m', { cause: 1 });
+    expect(throwing(thrown)).toThrow(new Error('m'));
+  });
+  it('a cause on the expected error only', () => {
+    expect(throwing(new Error('m'))).toThrow(new Error('m', { cause: 1 }));
+  });
+  it('a non-enumerable own name on the thrown error', () => {
+    expect(throwing(named('Other'))).toThrow(new Error('m'));
+  });
+});
+
+describe('error equality', () => {
+  it('toEqual with a cause on the actual error only', () => {
+    expect(new Error('m', { cause: 1 })).toEqual(new Error('m'));
+  });
+  it('toEqual with a cause on the expected error only', () => {
+    expect(new Error('m')).toEqual(new Error('m', { cause: 1 }));
+  });
+  it('toStrictEqual with a cause on the actual error only', () => {
+    expect(new Error('m', { cause: 1 })).toStrictEqual(new Error('m'));
+  });
+  it('toStrictEqual with a cause on the expected error only', () => {
+    expect(new Error('m')).toStrictEqual(new Error('m', { cause: 1 }));
+  });
+  it('toEqual objects holding an error with a cause on one side', () => {
+    expect({ e: new Error('m', { cause: 1 }) }).toEqual({ e: new Error('m') });
+  });
+  it('toEqual with a non-enumerable own name on the actual error', () => {
+    expect(named('Other')).toEqual(new Error('m'));
+  });
+  it('toEqual with a non-enumerable own name on the expected error', () => {
+    expect(new Error('m')).toEqual(named('Other'));
+  });
+  it('toEqual with the same non-enumerable own name', () => {
+    expect(named('Other')).toEqual(named('Other'));
+  });
+});
+
+const thrownValues: [string, unknown, string, RegExp][] = [
+  ['null', null, 'null', /null/],
+  ['undefined', undefined, 'undefined', /undefined/],
+  ['42', 42, '42', /42/],
+  ["'str'", 'str', 'str', /str/],
+  ['{}', {}, 'object', /object/],
+  ["{ message: 'm' }", { message: 'm' }, 'm', /m/],
+];
+
+describe('toThrow a thrown value by kind of argument', () => {
+  for (const [label, value, text, regex] of thrownValues) {
+    it(`${label} with no argument`, () => {
+      expect(throwing(value)).toThrow();
+    });
+    it(`${label} against ''`, () => {
+      expect(throwing(value)).toThrow('');
+    });
+    it(`${label} against '${text}'`, () => {
+      expect(throwing(value)).toThrow(text);
+    });
+    it(`${label} against /^$/`, () => {
+      expect(throwing(value)).toThrow(/^$/);
+    });
+    it(`${label} against ${regex}`, () => {
+      expect(throwing(value)).toThrow(regex);
+    });
+  }
+  it('not with null against its text', () => {
+    expect(throwing(null)).not.toThrow('null');
+  });
+  it('a numeric message against its text', () => {
+    expect(throwing({ message: 5 })).toThrow('5');
+  });
+  it('a numeric message against a regexp', () => {
+    expect(throwing({ message: 5 })).toThrow(/5/);
   });
 });
 

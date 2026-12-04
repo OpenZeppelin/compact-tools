@@ -56,6 +56,16 @@ function typeName(value) {
   return className(value) || 'Object';
 }
 
+/**
+ * Whether a truthy thrown value passes `toThrow(string)` or `toThrow(regexp)`, as chai
+ * judges it: a value with no `message` never does.
+ */
+function messageMatches(thrown, test) {
+  const text = typeof thrown === 'string' ? thrown : thrown.message;
+  if (text === undefined) return false;
+  return test(text);
+}
+
 /** What a thrown value's message is, for `toThrow`: empty for a value with none. */
 function messageOf(thrown) {
   if (typeof thrown === 'string') return thrown;
@@ -117,8 +127,10 @@ function deepEqual(strict) {
 /** How `toThrow(expected)` judges a thrown value, for each kind of `expected`. */
 function throwCheck(expected, shown) {
   if (typeof expected === 'string') {
+    const includes = (text) =>
+      typeof text === 'string' && text.includes(expected);
     return {
-      test: (thrown) => messageOf(thrown).includes(expected),
+      test: (thrown) => messageMatches(thrown, includes),
       mismatch: (thrown) => {
         const got = messageOf(thrown);
         return `expected ${shown} to throw error including '${expected}' but got '${got}'`;
@@ -127,11 +139,12 @@ function throwCheck(expected, shown) {
     };
   }
   if (expected instanceof RegExpCtor) {
+    const matches = (text) => {
+      expected.lastIndex = 0;
+      return expected.test(text);
+    };
     return {
-      test: (thrown) => {
-        expected.lastIndex = 0;
-        return expected.test(messageOf(thrown));
-      },
+      test: (thrown) => messageMatches(thrown, matches),
       mismatch: (thrown) => {
         const got = messageOf(thrown);
         return `expected ${shown} to throw error matching ${expected} but got '${got}'`;
@@ -198,6 +211,12 @@ function toThrow(actual, expected) {
     };
   }
   const judge = throwCheck(expected, shown);
+  // chai skips the message check on a falsy thrown value, under `.not` too.
+  const byMessage =
+    typeof expected === 'string' || expected instanceof RegExpCtor;
+  if (threw && !thrown && byMessage) {
+    return { pass: !this.negate, message: () => '' };
+  }
   return {
     pass: threw && judge.test(thrown),
     message: (not) => {
