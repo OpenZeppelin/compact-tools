@@ -60,7 +60,7 @@ pub struct Cli {
 /// The `--color` values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum ColorWhen {
-    /// When stdout is a terminal and `NO_COLOR` is unset.
+    /// When stdout is a terminal and `NO_COLOR` is unset or empty.
     Auto,
     /// Always.
     Always,
@@ -100,7 +100,10 @@ impl Cli {
         options.color = match self.color {
             ColorWhen::Always => true,
             ColorWhen::Never => false,
-            ColorWhen::Auto => host.stdout_is_terminal && var(&host.env, "NO_COLOR").is_none(),
+            // An empty `NO_COLOR` counts as unset, as no-color.org specifies.
+            ColorWhen::Auto => {
+                host.stdout_is_terminal && var(&host.env, "NO_COLOR").is_none_or(str::is_empty)
+            }
         };
         options.filters.clone_from(&self.filters);
         options
@@ -176,6 +179,7 @@ mod tests {
     fn auto_colour_needs_a_terminal_and_no_no_color() {
         assert!(parse(&[]).options(host(&[], true)).color);
         assert!(!parse(&[]).options(host(&[("NO_COLOR", "1")], true)).color);
+        assert!(parse(&[]).options(host(&[("NO_COLOR", "")], true)).color);
         assert!(!parse(&[]).options(host(&[], false)).color);
         assert!(
             parse(&["--color", "always"])
