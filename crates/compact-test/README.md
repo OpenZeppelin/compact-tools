@@ -203,7 +203,8 @@ supported` when called.
 | `.skip`, `.only`, `.todo`, `.skipIf(cond)`, `.runIf(cond)`, `.each(rows)` | On `describe` and `it`, chainable: `describe.skipIf(c).each(rows)` |
 | `it(name)` with no function | `todo` |
 
-- Only `timeout` is read from an options object.
+- An options object takes `timeout` only. Any other key fails the file at load:
+  `compact-test: test option '<key>' is not supported`.
 - A `describe` callback must be synchronous. One that returns a promise is a suite
   error; its tests still run.
 - A test function receives a context that throws on any read.
@@ -534,7 +535,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | A matcher argument of the wrong kind | Throws, so the test fails, under `.not` too | `toMatch(5)`, `toHaveLength('1')`, `toHaveProperty(1)` pass (recorded); other wrong kinds fail with chai's message |
 | Mock calls between tests | Cleared before each test, always | Cleared by the default `clearMocks: true`, which a config can turn off |
 | End of a test body or hook | One event-loop turn after it settles: an immediate or a floating rejection it left is reported under it. An error from a 0 ms timer it left is reported under the test running when the timer fires, or on the file | Ends when it settles (not recorded) |
-| Options object of a test or suite | Only `timeout` is read; `skip`, `retry` and the rest are ignored | Honoured |
+| Options object of a test or suite | `timeout` only; `fails`, `skip`, `retry` or any other key fails the file at load | Honoured |
 | `globalSetup`, `setupFiles`, a config file | None. Compile fixture contracts before the run | Supported |
 | `projects` | None: one root and one `[test]` table per run | Supported |
 | `vi.mock` | Not hoisted; the factory runs at the call; async factories refused; a prior import refused | Hoisted; the factory runs at the first import |
