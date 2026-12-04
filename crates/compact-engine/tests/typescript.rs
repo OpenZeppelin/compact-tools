@@ -121,3 +121,14 @@ fn a_js_specifier_loads_the_ts_file_when_no_js_exists() {
     .unwrap();
     assert_eq!(green, serde_json::json!(1));
 }
+
+/// The README's doc test runs the fixture, so its `ts` block must be the file.
+#[test]
+fn the_readme_typescript_example_is_the_fixture() {
+    let readme = include_str!("../README.md");
+    let block = readme
+        .split_once("```ts\n")
+        .and_then(|(_, rest)| rest.split_once("```"))
+        .map(|(block, _)| block);
+    assert_eq!(block, Some(include_str!("fixtures/typescript/example.ts")));
+}

@@ -72,6 +72,40 @@ fn main() -> Result<(), EngineError> {
 }
 ```
 
+A `.ts` module runs with its types stripped, never checked (see [modules](#modules)).
+`tests/fixtures/typescript/example.ts`:
+
+```ts
+export interface Point {
+  x: number;
+  y: number;
+}
+
+type Pair<T> = [T, T];
+
+export function distance([from, to]: Pair<Point>): number {
+  return Math.hypot(to.x - from.x, to.y - from.y);
+}
+```
+
+```rust
+use std::path::Path;
+
+use compact_engine::{Arg, EngineError};
+use serde_json::json;
+
+fn main() -> Result<(), EngineError> {
+    compact_engine::run(|builder| {
+        let mut runtime = builder.project_root(env!("CARGO_MANIFEST_DIR")).build()?;
+        let module = runtime.run_main_module(Path::new("tests/fixtures/typescript/example.ts"))?;
+        let points = json!([{ "x": 0, "y": 0 }, { "x": 3, "y": 4 }]);
+        let distance = runtime.call(&module, "distance", &[Arg::Json(points)])?;
+        assert_eq!(runtime.deserialize::<i64>(&distance)?, 5);
+        Ok(())
+    })?
+}
+```
+
 ## API by task
 
 | Task | API |
