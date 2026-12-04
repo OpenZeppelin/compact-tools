@@ -177,13 +177,19 @@ impl<W: Write> DefaultReporter<W> {
             .iter()
             .filter(|file| file.status() == FileStatus::Failed)
             .count();
+        let skipped_files = report
+            .files
+            .iter()
+            .filter(|file| file.status() == FileStatus::Passed && !ran(file))
+            .count();
         let files = [
             (failed_files, "failed", AnsiColor::Red),
             (
-                report.files.len() - failed_files,
+                report.files.len() - failed_files - skipped_files,
                 "passed",
                 AnsiColor::Green,
             ),
+            (skipped_files, "skipped", AnsiColor::Yellow),
         ];
         let counts = report.counts();
         let tests = [
@@ -322,6 +328,14 @@ impl<W: Write> Listener for DefaultReporter<W> {
         let block = self.file_block(file);
         self.write(&block);
     }
+}
+
+/// Whether a test of `file` ran: a file where every test was skipped or todo is counted
+/// as skipped, as vitest counts it.
+fn ran(file: &FileReport) -> bool {
+    file.tests
+        .iter()
+        .any(|test| matches!(test.status, TestStatus::Passed | TestStatus::Failed))
 }
 
 /// `HH:MM:SS` in UTC.
