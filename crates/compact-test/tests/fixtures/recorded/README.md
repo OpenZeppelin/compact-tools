@@ -52,6 +52,8 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `timeouts` | `lifecycle` | `timeouts.test.ts` | `--testTimeout=40` |
 | `filter` | `lifecycle` | `filter.test.ts` | `-t 'inner > leaf one'` |
 | `filter-none` | `lifecycle` | `filter.test.ts` | `-t 'no such name'` |
+| `empty-beside-skipped`, `empty-at-root`, `empty-only-elsewhere`, `empty-under-skip` | `lifecycle` | `<case>.test.ts` | |
+| `empty-beside-filtered` | `lifecycle` | `empty-beside-filtered.test.ts` | `-t chosen` |
 | `only` | `lifecycle` | `only/` | |
 | `only-ci` | `lifecycle` | `only/` | `CI=true` |
 | `lazy` | `mock` | `lazy.test.ts` | |

@@ -77,6 +77,25 @@ fn a_describe_whose_table_has_no_rows_fails_its_file() {
 }
 
 #[test]
+fn an_empty_describe_beside_skipped_tests_fails_as_vitest_recorded() {
+    lifecycle("empty-beside-skipped", "empty-beside-skipped.test.ts").check();
+    lifecycle("empty-at-root", "empty-at-root.test.ts").check();
+    Case {
+        configure: |options: &mut RunOptions| {
+            options.test_name_pattern = Some("chosen".to_owned());
+        },
+        ..lifecycle("empty-beside-filtered", "empty-beside-filtered.test.ts")
+    }
+    .check();
+}
+
+#[test]
+fn an_empty_describe_hidden_by_only_or_skip_passes_as_vitest_recorded() {
+    lifecycle("empty-only-elsewhere", "empty-only-elsewhere.test.ts").check();
+    lifecycle("empty-under-skip", "empty-under-skip.test.ts").check();
+}
+
+#[test]
 fn an_assertion_left_unawaited_in_a_hook_fails_the_test_or_the_suite() {
     Case {
         // An each-hook's assertion fails its test with its own error, an all-hook's

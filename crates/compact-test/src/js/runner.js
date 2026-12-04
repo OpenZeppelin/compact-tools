@@ -483,9 +483,25 @@ function callHook(hook, testId) {
   return invoke(hook.fn, [], testId, timeout, true);
 }
 
+/**
+ * Whether an empty `describe` still runs to report itself: no skip or todo above it, and
+ * under a `.only` when its file has one.
+ */
+function emptyRuns(suite) {
+  let only = false;
+  for (let at = suite; at !== null; at = at.parent) {
+    if (at.mode === 'skip' || at.mode === 'todo') return false;
+    if (at.mode === 'only') only = true;
+  }
+  return only || !state.hasOnly;
+}
+
+/** Whether `suite` holds a test that runs or an empty `describe` that reports. */
 function hasRunnable(suite) {
   for (const child of suite.children) {
-    if (child.kind === 'test' ? child.status === 'run' : hasRunnable(child)) {
+    if (child.kind === 'test') {
+      if (child.status === 'run') return true;
+    } else if ((child.empty && emptyRuns(child)) || hasRunnable(child)) {
       return true;
     }
   }
