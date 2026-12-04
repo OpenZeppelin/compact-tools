@@ -237,6 +237,31 @@ fn a_relative_temp_dir_is_refused_before_any_spec_runs() {
 }
 
 #[test]
+fn a_spec_cannot_import_the_runner_modules() {
+    let report = support::run("internal-modules");
+    let reset = file(&report, "reset.test.ts");
+    let load: Vec<(FileErrorKind, &str)> = reset
+        .errors
+        .iter()
+        .map(|error| (error.kind, error.failure.message.as_str()))
+        .collect();
+    assert_eq!(load.len(), 1, "{reset:?}");
+    assert_eq!(load[0].0, FileErrorKind::Load);
+    assert!(
+        load[0].1.contains("compact-test/internal/runner"),
+        "{load:?}"
+    );
+    let in_test = file(&report, "in-test.test.ts");
+    assert_eq!(in_test.tests[0].status, TestStatus::Failed);
+    let message = first_messages(in_test)[0].clone().unwrap_or_default();
+    assert!(
+        message.contains("compact-test/internal/expect"),
+        "{message}"
+    );
+    assert_eq!(report.exit_code(false), 1);
+}
+
+#[test]
 fn a_mocked_package_is_never_evaluated() {
     let temp = tempfile::tempdir().unwrap();
     let mut options = support::options("mock-boundary", temp.path());
