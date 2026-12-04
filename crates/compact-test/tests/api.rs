@@ -165,3 +165,16 @@ fn under_ci_an_only_test_fails_as_vitest_recorded() {
     }
     .check();
 }
+
+#[test]
+fn under_ci_an_only_test_left_out_by_the_pattern_still_fails_as_vitest_recorded() {
+    Case {
+        configure: |options: &mut RunOptions| {
+            options.ci = true;
+            options.test_name_pattern = Some("picked".to_owned());
+        },
+        differences: &[Difference::ExitCode(1)],
+        ..lifecycle("only-ci-pattern", "only-pattern.test.ts")
+    }
+    .check();
+}
