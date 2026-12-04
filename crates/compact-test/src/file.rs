@@ -115,11 +115,13 @@ pub(crate) enum Ending {
 }
 
 /// The test whose body or each-hook a stop interrupted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Running {
     pub id: u32,
     pub timeout_ms: u32,
     pub hook: bool,
+    /// Time from entering the body or hook to the stop, measured in Rust.
+    pub elapsed_ms: f64,
 }
 
 /// Terminates the runtime when an armed deadline passes. Returns once the JS thread has
@@ -250,6 +252,7 @@ fn ending_of(error: &EngineError, state: &Shared, collecting: bool) -> Ending {
                     id: file.current?,
                     timeout_ms: entered.timeout_ms,
                     hook: entered.hook,
+                    elapsed_ms: entered.at.elapsed().as_secs_f64() * 1000.0,
                 })
             });
             Ending::Stopped {
@@ -414,11 +417,17 @@ impl Assembly {
                         (status, outcome.duration, failures)
                     } else {
                         missing += 1;
-                        let failure = match running {
-                            Some(running) if running.id as usize == index => timed_out(running),
-                            _ => Failure::new("Error", format!("not run: {not_run}")),
-                        };
-                        (TestStatus::Failed, 0.0, vec![failure])
+                        match running {
+                            Some(running) if running.id as usize == index => (
+                                TestStatus::Failed,
+                                running.elapsed_ms,
+                                vec![timed_out(running)],
+                            ),
+                            _ => {
+                                let failure = Failure::new("Error", format!("not run: {not_run}"));
+                                (TestStatus::Failed, 0.0, vec![failure])
+                            }
+                        }
                     };
                 TestReport {
                     ancestors: planned.ancestors,
@@ -569,6 +578,7 @@ mod tests {
         id: 1,
         timeout_ms: 50,
         hook: false,
+        elapsed_ms: 1_050.5,
     };
 
     #[test]
@@ -616,6 +626,8 @@ mod tests {
             "not run: the file was stopped after \"suite > two\" timed out"
         );
         assert_eq!(report.errors[0].kind, FileErrorKind::Stopped);
+        let durations: Vec<f64> = report.tests.iter().map(|t| t.duration_ms).collect();
+        assert_eq!(durations, [1.0, RUNNING.elapsed_ms, 0.0]);
     }
 
     #[test]

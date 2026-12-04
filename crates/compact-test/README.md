@@ -102,7 +102,7 @@ Options:
 - `--json <PATH>`: written after the run, beside the terminal report. With `-`, stdout
   holds only the JSON: no terminal report and no spec console output.
 - `--test-timeout`, `--hook-timeout`: 1 to 2147483647 ms.
-- `--color auto`: colour when stdout is a terminal and `NO_COLOR` is unset.
+- `--color auto`: colour when stdout is a terminal and `NO_COLOR` is unset or empty.
 - A config, root or report error prints `compact-test: <reason>` to stderr; an argument
   error prints clap's message.
 - A run where nothing ran says why on stderr, with or without `--pass-with-no-tests`:
@@ -439,7 +439,7 @@ Four files: a failed `toEqual`, a spec that throws at load, a test that spins pa
  ✓ unhandled.test.ts > waits 22ms
  × stop.test.ts
    → Error: compact-test stopped the file: "spins" did not yield
- × stop.test.ts > spins 0ms
+ × stop.test.ts > spins 1051ms
    → Test timed out in 50ms.
  × stop.test.ts > never runs 0ms
    → not run: the file was stopped after "spins" timed out
