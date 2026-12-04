@@ -137,6 +137,45 @@ fn a_failing_after_all_and_an_empty_describe_fail_the_file() {
 }
 
 #[test]
+fn hooks_of_a_skipped_describe_never_run() {
+    let report = support::run("skipped-hooks");
+    let skipped = &report.files[0];
+    assert_eq!(
+        statuses(skipped),
+        [
+            (s("skipped suite > never runs"), TestStatus::Skipped),
+            (s("passes"), TestStatus::Passed),
+        ]
+    );
+    assert!(skipped.errors.is_empty(), "{:?}", skipped.errors);
+    assert_eq!(report.exit_code(false), 0);
+}
+
+#[test]
+fn an_async_describe_fails_its_file() {
+    let report = support::run("async-describe");
+    let late = &report.files[0];
+    let errors: Vec<(Vec<String>, String)> = late
+        .errors
+        .iter()
+        .map(|error| (error.suite.clone(), error.failure.headline()))
+        .collect();
+    let returned = "Error: compact-test: describe('async suite') returned a promise; \
+                    describe callbacks must be synchronous";
+    assert_eq!(
+        errors,
+        [
+            (vec![s("async suite")], s(returned)),
+            (
+                vec![s("async suite")],
+                s("Error: No test found in suite async suite")
+            ),
+        ]
+    );
+    assert_eq!(late.status(), FileStatus::Failed);
+}
+
+#[test]
 fn a_throwing_cleanup_from_before_all_fails_the_file() {
     let report = support::run("cleanup");
     let cleanup = &report.files[0];
