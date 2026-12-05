@@ -298,6 +298,143 @@ fn the_shadow_notice_leaves_json_stdout_clean() {
     );
 }
 
+/// Sets every time field of a JSON report to zero.
+fn zero_times(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                if matches!(key.as_str(), "startTime" | "endTime" | "duration") {
+                    *field = serde_json::Value::from(0);
+                } else {
+                    zero_times(field);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(zero_times),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_json_report_is_the_same_with_and_without_a_shadowed_copy() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = project(
+        &temp,
+        "project",
+        None,
+        "builtin",
+        &[("which.test.ts", WHICH_SPEC)],
+    );
+    let json_run = || {
+        let output = support::binary(&project)
+            .args(["--json", "-"])
+            .env("TMPDIR", temp.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let mut report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        zero_times(&mut report);
+        let report = serde_json::to_string_pretty(&report).unwrap();
+        (report, String::from_utf8(output.stderr).unwrap())
+    };
+    let (alone, quiet) = json_run();
+    install_fake(
+        &temp.path().join("node_modules"),
+        &fake_package_json("0.5.0"),
+    );
+    let (shadowing, notice) = json_run();
+    assert_eq!(quiet, "");
+    assert!(
+        notice.starts_with("compact-test: specs get the built-in "),
+        "{notice}"
+    );
+    assert_eq!(shadowing, alone);
+}
+
+#[test]
+fn simulator_tampering_stays_in_its_file() {
+    let spec =
+        "import { AbstractSimulator, createSimulator } from '@openzeppelin/compact-simulator';
+import { expect, it } from 'vitest';
+
+it('sees a pristine simulator, then tampers with it', () => {
+  expect(Object.hasOwn(AbstractSimulator.prototype.as, 'tampered')).toBe(false);
+  expect(Object.hasOwn(createSimulator, 'tampered')).toBe(false);
+  AbstractSimulator.prototype.as = Object.assign(() => undefined, { tampered: true });
+  Object.assign(createSimulator, { tampered: true });
+});
+";
+    let temp = tempfile::tempdir().unwrap();
+    let project = project(
+        &temp,
+        "project",
+        Some("builtin"),
+        "builtin",
+        &[("a.test.ts", spec), ("b.test.ts", spec)],
+    );
+    let (report, _) = run(&project, 1);
+    assert_eq!(report.files.len(), 2);
+    for file in &report.files {
+        assert_eq!(file.tests.len(), 1, "{file:?}");
+    }
+    assert_passed(&report);
+}
+
+/// Laid out as the spec vitest 5.1.1 ran: the call is at line 5, column 3.
+const STACK_SPEC: &str = "import { composePrivateState } from '@openzeppelin/compact-simulator';
+import { it } from 'vitest';
+
+it('shows where the simulator threw', () => {
+  composePrivateState(
+    () => ({ a: 1 }),
+    () => ({ a: 2 }),
+  );
+});
+";
+
+#[test]
+fn simulator_frames_keep_their_ts_positions() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = project(
+        &temp,
+        "project",
+        Some("builtin"),
+        "builtin",
+        &[("stack.test.ts", STACK_SPEC)],
+    );
+    let (report, _) = run(&project, 1);
+    let failure = &report.files[0].tests[0].failures[0];
+    let stack = failure.stack.as_deref().unwrap();
+    let source = compact_simulate::sources()
+        .iter()
+        .find(|source| source.path == "factory/composeParts.ts")
+        .unwrap()
+        .text;
+    let prefix = "engine:compact-simulate/internal/factory/composeParts.ts:";
+    let mut pointed = Vec::new();
+    for frame in stack.lines() {
+        let Some((_, position)) = frame.split_once(prefix) else {
+            continue;
+        };
+        let (line, column) = position.trim_end_matches(')').split_once(':').unwrap();
+        let line: usize = line.parse().unwrap();
+        let column: usize = column.parse().unwrap();
+        let text = source.lines().nth(line - 1).unwrap();
+        pointed.push(text.get(column - 1..).unwrap_or_default());
+    }
+    // vitest names these four positions in composeParts.ts for this spec, outermost last.
+    let calls = ["new Error(", "forEach(", "mergeParts(", "composeParts("];
+    assert_eq!(pointed.len(), calls.len(), "{stack}");
+    for (text, call) in pointed.iter().zip(calls) {
+        assert!(text.starts_with(call), "{call} at {text:?}\n{stack}");
+    }
+    assert_eq!(
+        stack.lines().last(),
+        Some("at stack.test.ts:5:3"),
+        "{stack}"
+    );
+}
+
 #[test]
 fn write_types_runs_no_spec_and_reads_no_config() {
     let temp = tempfile::tempdir().unwrap();

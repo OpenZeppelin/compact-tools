@@ -19,6 +19,11 @@ fn builtins() -> Vec<(String, Cow<'static, str>)> {
             "export const where = 'builtin';\nexport { helper } from './helper.ts';\n",
         ),
         ("fake-sim/internal/helper.ts", "export const helper = {};\n"),
+        (
+            "fake-sim/internal/uses-pkg.ts",
+            "export { where } from 'fake-pkg';\n\
+             export const later = () => import('fake-pkg').then((m) => m.where);\n",
+        ),
         ("compact-simulate/internal/index.ts", "export {};\n"),
     ]
     .into_iter()
@@ -103,6 +108,31 @@ fn a_redirect_through_a_symlinked_path_still_applies() {
     let report = support::run_with(&options);
     assert_eq!(relatives(&report), ["served.test.ts"]);
     assert_all_passed(&report.files[0]);
+}
+
+#[test]
+fn a_static_import_of_a_redirected_file_without_a_builtin_fails_its_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("compact.toml"), "").unwrap();
+    std::fs::write(root.join("src/extra.ts"), "export const disk = true;\n").unwrap();
+    std::fs::write(
+        root.join("static.test.ts"),
+        "import { it } from 'vitest';\nimport './src/extra.ts';\n\nit('never runs', () => {});\n",
+    )
+    .unwrap();
+    let mut options = RunOptions::new(&root, &root, temp.path());
+    options.redirects = vec![(root.join("src"), "fake-sim/internal/".to_owned())];
+    let report = support::run_with(&options);
+    let file = &report.files[0];
+    assert!(file.tests.is_empty(), "{file:?}");
+    assert_eq!(report.exit_code(false), 1);
+    let headline = file.errors[0].failure.headline();
+    assert!(
+        headline.contains("fake-sim/internal/extra.ts"),
+        "{headline}"
+    );
 }
 
 #[test]

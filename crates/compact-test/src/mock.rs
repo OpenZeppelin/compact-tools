@@ -329,6 +329,35 @@ mod tests {
     }
 
     #[test]
+    fn the_refusal_comes_before_a_mock_and_a_mock_before_a_redirect() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut mocks = table(temp.path());
+        // Registered directly: `vi.mock` itself refuses internal specifiers.
+        mocks
+            .register("compact-simulate/internal/index.ts", &[])
+            .unwrap();
+        mocks.register("fake-pkg", &[]).unwrap();
+        let facade = Url::from_file_path(&mocks.facades["fake-pkg"]).unwrap();
+        let hook = MockHook {
+            mocks: Rc::new(RefCell::new(mocks)),
+            redirects: vec![(PathBuf::from("/root/src"), "sim/".to_owned())],
+        };
+        let spec = Url::parse("file:///root/a.test.ts").unwrap();
+        let under = Url::parse("file:///root/src/index.ts").unwrap();
+        assert!(
+            matches!(
+                hook.substitute(&request("compact-simulate/internal/index.ts", &spec, &under)),
+                Some(Substitution::Builtin(name)) if name.ends_with("(runner modules only)")
+            ),
+            "the refusal must decide first"
+        );
+        assert_eq!(
+            hook.substitute(&request("fake-pkg", &spec, &under)),
+            Some(Substitution::Url(facade))
+        );
+    }
+
+    #[test]
     fn facades_live_in_one_directory_removed_with_the_table() {
         let temp = tempfile::tempdir().unwrap();
         let mut mocks = table(temp.path());
