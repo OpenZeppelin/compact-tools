@@ -4,7 +4,7 @@
 
 use std::io::{self, IsTerminal, Write};
 use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
@@ -31,7 +31,7 @@ fn main() -> ExitCode {
 fn run(cli: &Cli) -> Result<u8> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     if let Some(dir) = &cli.write_types {
-        compact_simulate::write_types(&cwd.join(dir))?;
+        compact_simulate::write_types(&types_target(&cwd, dir)?)?;
         return Ok(0);
     }
     let host = Host {
@@ -90,6 +90,21 @@ impl Listener for Stderr<'_> {
         );
         self.0.simulator_shadowed(installed, version);
     }
+}
+
+/// The `--write-types` directory from `cwd`. Its leading `..` components climb from the
+/// real `cwd`, as the OS would; `write_types` refuses a `..` after a name.
+fn types_target(cwd: &Path, dir: &Path) -> Result<PathBuf> {
+    let mut rest = dir.components().peekable();
+    while rest.next_if_eq(&Component::CurDir).is_some() {}
+    let mut base = cwd.to_owned();
+    if rest.peek() == Some(&Component::ParentDir) {
+        base = std::fs::canonicalize(cwd).context("cannot read the current directory")?;
+    }
+    while rest.next_if_eq(&Component::ParentDir).is_some() {
+        base.pop();
+    }
+    Ok(base.join(rest.collect::<PathBuf>()))
 }
 
 /// The OS temp directory. An empty or relative `TMPDIR` is ignored for `/tmp`, std's own
