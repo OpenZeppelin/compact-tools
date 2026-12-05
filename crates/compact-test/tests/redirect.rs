@@ -136,6 +136,24 @@ fn a_static_import_of_a_redirected_file_without_a_builtin_fails_its_file() {
 }
 
 #[test]
+fn a_spec_static_import_of_a_simulator_internal_fails_its_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("compact.toml"), "").unwrap();
+    std::fs::write(
+        root.join("static.test.ts"),
+        "import { it } from 'vitest';\nimport 'compact-simulate/internal/index.ts';\n\nit('never runs', () => {});\n",
+    )
+    .unwrap();
+    let report = support::run_with(&RunOptions::new(&root, &root, temp.path()));
+    let file = &report.files[0];
+    assert!(file.tests.is_empty(), "{file:?}");
+    let headline = file.errors[0].failure.headline();
+    assert!(headline.contains("runner modules only"), "{headline}");
+}
+
+#[test]
 fn a_missing_redirect_dir_is_an_error() {
     let temp = tempfile::tempdir().unwrap();
     for dir in [
