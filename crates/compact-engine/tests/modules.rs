@@ -534,6 +534,51 @@ fn a_relative_import_cannot_climb_out_of_its_builtin_namespace() {
     }
 }
 
+#[test]
+fn a_relative_node_spelling_from_a_builtin_names_only_the_exact_join() {
+    let value = support::with_fixture(
+        "api",
+        |builder| {
+            builder
+                .builtin_module(
+                    "compact-simulate/internal/index.ts",
+                    "export const load = (s) => import(s);",
+                )
+                .builtin_module("compact-simulate/node:fs", "export const which = 'joined';")
+        },
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import { load } from 'compact-simulate/internal/index.ts';
+                 const settle = (s) => load(s).then(
+                   (m) => m.which ?? typeof m.readFileSync, (e) => e.message);
+                 globalThis.value = [
+                   await settle('../node:fs'), await settle('./node:fs'),
+                   await settle('../../node:fs'), await settle('node:fs'),
+                 ];",
+            )?;
+            support::eval_json(runtime, "globalThis.value")
+        },
+    )
+    .unwrap();
+    let value = value.as_array().unwrap();
+    assert_eq!(value[0], json!("joined"));
+    assert!(
+        value[1]
+            .as_str()
+            .unwrap()
+            .contains("no built-in module \"compact-simulate/internal/node:fs\" is registered"),
+        "{}",
+        value[1]
+    );
+    assert!(
+        value[2].as_str().unwrap().contains("climbs out"),
+        "{}",
+        value[2]
+    );
+    assert_eq!(value[3], json!("function"));
+}
+
 /// A request's specifier and the URL the engine resolved it to.
 type Resolution = (String, Option<String>);
 
