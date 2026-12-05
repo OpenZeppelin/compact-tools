@@ -507,6 +507,11 @@ fn join_builtin(base: &str, specifier: &str) -> Result<String, &'static str> {
     if specifier.contains(['?', '#', '%']) {
         return Err("a relative import from a built-in module cannot hold '?', '#' or '%'");
     }
+    // An empty segment or a final `.` or `..` names a directory, as Node reads it.
+    let last = specifier.rsplit('/').next();
+    if specifier.contains("//") || matches!(last, Some("" | "." | "..")) {
+        return Err("a relative import from a built-in module must name a file");
+    }
     let mut parts: Vec<&str> = base.split('/').collect();
     parts.pop();
     if parts.is_empty() {
@@ -514,7 +519,7 @@ fn join_builtin(base: &str, specifier: &str) -> Result<String, &'static str> {
     }
     for segment in specifier.split('/') {
         match segment {
-            "." | "" => {}
+            "." => {}
             ".." => {
                 parts.pop();
                 if parts.is_empty() {
@@ -638,6 +643,29 @@ mod tests {
                 "{base} {specifier}"
             );
         }
+    }
+
+    #[test]
+    fn a_builtin_join_refuses_an_empty_segment_and_a_directory() {
+        for specifier in [
+            "../util/b.ts/",
+            "../util//b.ts",
+            ".//b.ts",
+            "./",
+            "../util/b.ts/.",
+            "./b/..",
+        ] {
+            assert!(
+                join_builtin("ns/lib/a.ts", specifier)
+                    .unwrap_err()
+                    .contains("must name a file"),
+                "{specifier}"
+            );
+        }
+        assert_eq!(
+            join_builtin("ns/lib/a.ts", "./x/../c.ts"),
+            Ok("ns/lib/c.ts".to_owned())
+        );
     }
 
     #[test]

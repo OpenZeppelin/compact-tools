@@ -513,7 +513,8 @@ fn a_relative_import_cannot_climb_out_of_its_builtin_namespace() {
                    await settle('../b.ts'), await settle('../../vitest'),
                    await settle('../../ns/b.ts'), await settle('/ns/b.ts'),
                    await settle('../b.ts?v=1'), await settle('../b.ts#x'),
-                   await settle('../b%2Ets'),
+                   await settle('../b%2Ets'), await settle('../b.ts/'),
+                   await settle('..//b.ts'),
                  ];",
             )?;
             support::eval_json(runtime, "globalThis.value")
@@ -522,6 +523,7 @@ fn a_relative_import_cannot_climb_out_of_its_builtin_namespace() {
     .unwrap();
     let errors = errors.as_array().unwrap();
     assert_eq!(errors[0], json!("loaded"));
+    assert_eq!(errors.len(), 9);
     for (error, reason) in errors[1..].iter().zip([
         "climbs out",
         "climbs out",
@@ -529,6 +531,8 @@ fn a_relative_import_cannot_climb_out_of_its_builtin_namespace() {
         "cannot hold",
         "cannot hold",
         "cannot hold",
+        "must name a file",
+        "must name a file",
     ]) {
         assert!(error.as_str().unwrap().contains(reason), "{error}");
     }
