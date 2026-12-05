@@ -1,13 +1,18 @@
 import { expect, it } from 'vitest';
 
 type Internal = {
-  mock(specifier: string, value: object, names: string[]): void;
+  mock(specifier: unknown, value: object, names: string[]): void;
 };
 
 const key = Symbol.for('compact-test.internal');
 const internal = (globalThis as unknown as Record<symbol, Internal>)[key];
 
-const refused = [
+const refused: unknown[] = [
+  5,
+  null,
+  undefined,
+  {},
+  ['fake-pkg'],
   '',
   './backend/DryBackend.js',
   '../x.ts',
@@ -25,7 +30,7 @@ const refused = [
 ];
 
 for (const specifier of refused) {
-  it(`refuses '${specifier}'`, () => {
+  it(`refuses ${JSON.stringify(specifier) ?? 'undefined'}`, () => {
     internal.mock(specifier, { faked: true }, ['faked']);
   });
 }
