@@ -58,7 +58,7 @@ pub struct Cli {
 
     /// Write the built-in simulator's types into this directory and exit, reading no
     /// config and running no spec.
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", exclusive = true)]
     pub write_types: Option<PathBuf>,
 }
 

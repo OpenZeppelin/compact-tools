@@ -543,5 +543,32 @@ fn write_types_runs_no_spec_and_reads_no_config() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(stderr.contains(&foreign.display().to_string()), "{stderr}");
+    assert_eq!(
+        stderr,
+        format!(
+            "compact-test: cannot write types into {}: {} was not written by compact-test\n",
+            temp.path().join("types/compact-simulator").display(),
+            foreign.display()
+        )
+    );
+}
+
+#[test]
+fn write_types_with_another_argument_is_a_usage_error() {
+    let temp = tempfile::tempdir().unwrap();
+    for args in [
+        &["--write-types", "types", "--json", "report.json"][..],
+        &["--write-types", "types", "somefilter"],
+        &["--root", "elsewhere", "--write-types", "types"],
+        &["-t", "name", "--write-types", "types"],
+    ] {
+        let output = support::bare_binary(temp.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        assert!(!temp.path().join("types").exists(), "{args:?}");
+        assert!(!temp.path().join("report.json").exists(), "{args:?}");
+    }
 }
