@@ -17,4 +17,11 @@ describe('a redirected source', () => {
     const load = import('./src/extra.ts');
     await expect(load).rejects.toThrow('fake-sim/internal/extra.ts');
   });
+
+  it('fails for json and require too', async () => {
+    const json = import('./src/data.json', { with: { type: 'json' } });
+    await expect(json).rejects.toThrow('fake-sim/internal/data.json');
+    const { default: message } = await import('./requires-src.cjs');
+    expect(message).toContain('fake-sim/internal/data.json');
+  });
 });

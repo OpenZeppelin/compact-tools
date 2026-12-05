@@ -16,6 +16,19 @@ describe('a spec cannot reach simulator internals', () => {
     await expect(load).rejects.toThrow('runner modules only');
   });
 
+  it('by a static import in a helper', async () => {
+    const load = import('./imports-internal.ts');
+    await expect(load).rejects.toThrow('runner modules only');
+  });
+
+  it('through require', async () => {
+    const { default: messages } = await import('./requires-internal.cjs');
+    expect(messages).toHaveLength(2);
+    for (const message of messages) {
+      expect(message).toContain('runner modules only');
+    }
+  });
+
   it('through vi.mock', () => {
     for (const specifier of INTERNAL) {
       expect(() => vi.mock(specifier, () => ({}))).toThrow(

@@ -192,6 +192,9 @@ fn every_invalid_config_exits_two_before_any_spec_runs() {
         "[test.env]\nA = 1",
         "[test.env]\nA = true",
         "[test.env]\nA = { b = 1 }",
+        "[test]\nsimulator = \"Builtin\"",
+        "[test]\nsimulator = \"\"",
+        "[test]\nsimulator = true",
     ];
     for table in invalid {
         let dir = project(table);
