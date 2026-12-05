@@ -195,8 +195,9 @@ const SHOWN_VERSION_CHARS: usize = 32;
 
 /// The nearest installed `@openzeppelin/compact-simulator` at or above `dir`, as Node
 /// would find it, with its version (`unknown` when its `package.json` cannot be read).
-/// The version comes from `node_modules`, so control characters are dropped and it is
-/// cut to 32 characters before it reaches a terminal.
+/// The version comes from `node_modules`, so only ASCII graphic characters are kept and
+/// it is cut to 32 characters before it reaches a terminal; nothing left reads as
+/// `unknown`.
 fn installed_simulator(dir: &Path) -> Option<(PathBuf, String)> {
     let dir = dir
         .ancestors()
@@ -206,14 +207,14 @@ fn installed_simulator(dir: &Path) -> Option<(PathBuf, String)> {
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|package| {
-            let version = package.get("version")?.as_str()?;
-            Some(
-                version
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(SHOWN_VERSION_CHARS)
-                    .collect(),
-            )
+            let version: String = package
+                .get("version")?
+                .as_str()?
+                .chars()
+                .filter(char::is_ascii_graphic)
+                .take(SHOWN_VERSION_CHARS)
+                .collect();
+            (!version.is_empty()).then_some(version)
         })
         .unwrap_or_else(|| "unknown".to_owned());
     Some((dir, version))

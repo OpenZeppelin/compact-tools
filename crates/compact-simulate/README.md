@@ -81,8 +81,8 @@ compact-test: specs get the built-in @openzeppelin/compact-simulator 0.6.0; the 
 - It goes to stderr, once per run. stdout, the JSON report and the exit code are the
   same with and without it.
 - It also prints when the two versions are equal (see [version](#version)). An
-  unreadable `package.json` shows `unknown`. The version is shown with control
-  characters dropped, cut at 32 characters.
+  unreadable `package.json` shows `unknown`. The version is shown with ASCII graphic
+  characters only, cut at 32 characters; a version with none left shows `unknown`.
 - Set the key, to either value, to silence it. `--write-types` never prints it.
 - It is tied to use: it prints when the built-in first serves the package name to a
   project module, and names the copy found walking up from that module's directory, so

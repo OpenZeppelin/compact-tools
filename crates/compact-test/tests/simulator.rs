@@ -251,9 +251,30 @@ fn the_shadow_notice_strips_control_characters_and_cuts_the_version() {
         "builtin",
         &[("which.test.ts", WHICH_SPEC)],
     );
-    let shown = "1.0[31mcompact-test: FAKE LINE a";
+    let shown = "1.0[31mcompact-test:FAKELINEandm";
     let (_, notices) = run(&project, 1);
     assert_eq!(notices, [(fake.clone(), shown.to_owned())]);
+    // Format characters, line and paragraph separators and spaces are dropped too; a
+    // version left empty reads as a missing one.
+    for (version, expected) in [
+        ("1.0\u{202e}\u{2028}\u{2029} 2", "1.02"),
+        ("\u{202e} \u{2028}", "unknown"),
+        ("", "unknown"),
+    ] {
+        let package_json = serde_json::json!({ "version": version });
+        std::fs::write(fake.join("package.json"), package_json.to_string()).unwrap();
+        let (_, notices) = run(&project, 1);
+        assert_eq!(
+            notices,
+            [(fake.clone(), expected.to_owned())],
+            "{version:?}"
+        );
+    }
+    std::fs::write(
+        fake.join("package.json"),
+        serde_json::json!({ "version": version }).to_string(),
+    )
+    .unwrap();
     let output = support::binary(&project)
         .args(["--json", "-"])
         .env("TMPDIR", temp.path())
