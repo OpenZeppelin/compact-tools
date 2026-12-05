@@ -1,5 +1,6 @@
-// The `vi` subset: `fn`, `hoisted`, `clearAllMocks` and `mock(specifier, factory)`,
-// plus the call matchers. Every other `vi` name throws, naming what is supported.
+// The `vi` subset: `fn`, `spyOn`, `hoisted`, `clearAllMocks`, `restoreAllMocks` and
+// `mock(specifier, factory)`, plus the call matchers. Every other `vi` name throws,
+// naming what is supported.
 import { equals } from 'compact-test/internal/equals';
 import { addMatchers } from 'compact-test/internal/expect';
 import { display } from 'compact-test/internal/format';
@@ -12,12 +13,24 @@ const promiseResolve = Promise.resolve.bind(Promise);
 const ProxyCtor = Proxy;
 const StringCtor = String;
 const defineProperty = Object.defineProperty;
+const deleteProperty = Reflect.deleteProperty;
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const getPrototypeOf = Object.getPrototypeOf;
 const hasOwn = Object.hasOwn;
 const objectKeys = Object.keys;
 
 const mockKey = Symbol('compact-test.mock');
 /** Every mock function of this file, for `vi.clearAllMocks`. */
 const created = [];
+/** Every spy of this file not yet restored, for `vi.restoreAllMocks`. */
+const spies = [];
+
+/**
+ * Web globals Node has and the engine lacks. `vi.spyOn(globalThis, name)` gives each a
+ * spy with no original, as a spec under Node finds a function there. A runner test
+ * pins every name as absent from the engine.
+ */
+const ABSENT_WEB_GLOBALS = ['fetch'];
 
 /** Mock methods vitest has and compact-test does not. */
 const UNSUPPORTED_METHODS = [
@@ -55,7 +68,14 @@ function fn(impl) {
   if (impl !== undefined && typeof impl !== 'function') {
     throw new TypeErrorCtor('compact-test: vi.fn expects a function');
   }
-  const state = { calls: [], results: [], once: [], impl };
+  const spy = makeMock(impl, 'vi.fn()');
+  created.push(spy[mockKey]);
+  return spy;
+}
+
+/** A mock function; `label` is what the call matchers' messages call it. */
+function makeMock(impl, label) {
+  const state = { calls: [], results: [], once: [], impl, label };
   const spy = function (...args) {
     state.calls.push(args);
     const next = state.once.length > 0 ? state.once.shift() : state.impl;
@@ -87,8 +107,87 @@ function fn(impl) {
       throw new ErrorCtor(`compact-test: ${name} is not supported`);
     };
   }
-  created.push(state);
   return spy;
+}
+
+/** The descriptor of `key` on `object` or on the nearest prototype holding it. */
+function findDescriptor(object, key) {
+  for (let at = object; at !== null; at = getPrototypeOf(at)) {
+    const descriptor = getOwnPropertyDescriptor(at, key);
+    if (descriptor !== undefined) return descriptor;
+  }
+  return undefined;
+}
+
+/**
+ * `vi.spyOn(object, key)`: replaces the function at `key` with a mock that calls it
+ * with the same `this`. The spy is an own property with the found property's flags; a
+ * non-configurable, non-writable one throws. A property that already holds a mock
+ * returns that mock.
+ */
+function spyOn(object, key, accessType) {
+  if (accessType !== undefined) {
+    const shown = StringCtor(accessType);
+    const message = `compact-test: vi.spyOn with access type '${shown}' is not supported`;
+    throw new TypeErrorCtor(message);
+  }
+  if (object === undefined || object === null) {
+    const message =
+      'The vi.spyOn() function could not find an object to spy upon. The first argument must be defined.';
+    throw new ErrorCtor(message);
+  }
+  if (!isObjectLike(object)) {
+    throw new ErrorCtor('Vitest cannot spy on a primitive value.');
+  }
+  const found = findDescriptor(object, key);
+  const listed = object === globalThis && ABSENT_WEB_GLOBALS.includes(key);
+  if (found === undefined && !listed) {
+    const message = `The property "${StringCtor(key)}" is not defined on the object.`;
+    throw new ErrorCtor(message);
+  }
+  const original = found === undefined ? undefined : object[key];
+  if (isMock(original)) return original;
+  const absent = listed && original === undefined;
+  if (!absent && typeof original !== 'function') {
+    const message = `vi.spyOn() can only spy on a function. Received ${typeof original}.`;
+    throw new ErrorCtor(message);
+  }
+  const spy = makeMock(original, StringCtor(key));
+  const entry = { object, key, own: getOwnPropertyDescriptor(object, key) };
+  defineProperty(object, key, {
+    value: spy,
+    writable: found?.writable ?? true,
+    enumerable: found?.enumerable ?? true,
+    configurable: found?.configurable ?? true,
+  });
+  const state = spy[mockKey];
+  spy.mockRestore = () => {
+    restore(entry);
+    state.calls.length = 0;
+    state.results.length = 0;
+    state.once.length = 0;
+    state.impl = original;
+  };
+  created.push(state);
+  spies.push(entry);
+  return spy;
+}
+
+/** Puts back the property a spy replaced, or deletes it when it was not own. */
+function restore(entry) {
+  if (entry.restored) return;
+  entry.restored = true;
+  if (entry.own === undefined) {
+    deleteProperty(entry.object, entry.key);
+  } else {
+    defineProperty(entry.object, entry.key, entry.own);
+  }
+}
+
+/** Restores every spy of the file; calls and implementations stay. */
+function restoreAllMocks() {
+  for (const entry of spies) restore(entry);
+  spies.length = 0;
 }
 
 /** `vi.hoisted(factory)`: the factory's value. Nothing is hoisted. */
@@ -165,13 +264,20 @@ function mock(specifier, factory) {
   internal.mock(specifier, value, objectKeys(value));
 }
 
-const supported = { fn, hoisted, clearAllMocks, mock };
+const supported = {
+  fn,
+  spyOn,
+  hoisted,
+  clearAllMocks,
+  restoreAllMocks,
+  mock,
+};
 
 export const vi = new ProxyCtor(supported, {
   get(target, key) {
     if (typeof key === 'symbol' || key === 'then') return undefined;
     if (hasOwn(target, key)) return target[key];
-    const message = `compact-test: vi.${key} is not supported (supported: vi.fn, vi.hoisted, vi.mock, vi.clearAllMocks)`;
+    const message = `compact-test: vi.${key} is not supported (supported: vi.fn, vi.spyOn, vi.hoisted, vi.mock, vi.clearAllMocks, vi.restoreAllMocks)`;
     throw new TypeErrorCtor(message);
   },
 });
@@ -186,32 +292,34 @@ function spyState(actual) {
 
 addMatchers({
   toHaveBeenCalled(actual) {
-    const count = spyState(actual).calls.length;
+    const { calls, label } = spyState(actual);
+    const count = calls.length;
     return {
       pass: count > 0,
       message: (not) => {
         if (not) {
-          return `expected "vi.fn()" to not be called at all, but actually been called ${count} times`;
+          return `expected "${label}" to not be called at all, but actually been called ${count} times`;
         }
-        return 'expected "vi.fn()" to be called at least once';
+        return `expected "${label}" to be called at least once`;
       },
     };
   },
   toHaveBeenCalledWith(actual, ...args) {
-    const calls = spyState(actual).calls;
+    const { calls, label } = spyState(actual);
     const matches = (call) =>
       call.length === args.length && equals(call, args, false);
     return {
       pass: calls.some(matches),
       message: (not) => {
         const to = not ? 'to not be' : 'to be';
-        return `expected "vi.fn()" ${to} called with arguments: ${display(args)}`;
+        return `expected "${label}" ${to} called with arguments: ${display(args)}`;
       },
       diff: [args, calls.length > 0 ? calls[calls.length - 1] : []],
     };
   },
   toHaveBeenCalledTimes(actual, expected) {
-    const count = spyState(actual).calls.length;
+    const { calls, label } = spyState(actual);
+    const count = calls.length;
     if (typeof expected !== 'number') {
       const message = `compact-test: toHaveBeenCalledTimes expects a number, got ${display(expected)}`;
       throw new TypeErrorCtor(message);
@@ -219,8 +327,10 @@ addMatchers({
     return {
       pass: count === expected,
       message: (not) => {
-        if (not) return `expected "vi.fn()" to not be called ${expected} times`;
-        return `expected "vi.fn()" to be called ${expected} times, but got ${count} times`;
+        if (not) {
+          return `expected "${label}" to not be called ${expected} times`;
+        }
+        return `expected "${label}" to be called ${expected} times, but got ${count} times`;
       },
     };
   },

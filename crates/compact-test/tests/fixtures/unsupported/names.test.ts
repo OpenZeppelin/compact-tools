@@ -20,8 +20,8 @@ it('expect.objectContaining', () => {
   (expect as unknown as { objectContaining(): void }).objectContaining();
 });
 
-it('vi.spyOn', () => {
-  (vi as unknown as { spyOn(): void }).spyOn();
+it('vi.useFakeTimers', () => {
+  (vi as unknown as { useFakeTimers(): void }).useFakeTimers();
 });
 
 it('mockReturnValue', () => {

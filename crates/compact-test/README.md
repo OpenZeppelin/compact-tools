@@ -361,14 +361,19 @@ Matcher arguments:
 | Member | Rule |
 |---|---|
 | `vi.fn(impl?)` | A mock function. `mock.calls`, `mock.results`, `mockImplementation`, `mockResolvedValue`, `mockResolvedValueOnce`. A call takes the next `*Once` value, then the implementation, else returns `undefined` |
+| `vi.spyOn(object, key)` | Replaces the function at `key` with a mock that calls it with the same `this`, as an own property with the found property's flags. A key holding a mock returns that mock. `mockRestore()` puts back the exact descriptor (deletes the own property an inherited function got) and empties the calls. vitest's errors for a missing key, a non-function and a non-object; a frozen property throws V8's `TypeError` |
 | `vi.hoisted(f)` | Returns `f()`. Nothing is hoisted |
 | `vi.clearAllMocks()` | Empties the calls and results of every mock of the file; implementations and queues stay |
+| `vi.restoreAllMocks()` | Restores every spy of the file as `mockRestore` does, but keeps their calls and implementations. `vi.fn` mocks are untouched |
 | `vi.mock(specifier, factory)` | Every later import of exactly `specifier` gets the object `factory` returns |
 
 - Every mock's calls and results are cleared before each test, as under vitest's default
   `clearMocks`.
+- The call matchers name a spy by its key (`expected "add" to be called ...`) and a
+  `vi.fn` as `vi.fn()`, as vitest does.
 - Other mock methods (`mockReturnValue`, `mockClear`, `mockReset`, ...) throw when
-  called. Other `vi` members (`spyOn`, `useFakeTimers`, `stubEnv`, ...) throw when read.
+  called, and so does `mockRestore` on a `vi.fn`. Other `vi` members (`useFakeTimers`,
+  `stubEnv`, `isMockFunction`, ...) throw when read.
 
 `vi.mock` limits:
 
@@ -578,7 +583,10 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `vi.mock('pkg')`, then an import of another spelling of the same file (`pkg/index.js`) | The real module: only the exact specifier is replaced | The mock |
 | `vi.mock` of a Node builtin (`node:fs`, `fs`) | Refused | Mocked |
 | `vi.mock`: missing export, namespace, `require` | V8 link error or `undefined`; `[object Module]`; `ERR_REQUIRE_ESM` | `No "<name>" export is defined`; `[object Object]`; the real package |
-| APIs not covered (`expect.objectContaining`, `vi.spyOn`, `it.concurrent`, `it.fails`, `.for`, `.extend`, tagged template `each`, `mockReturnValue`, ...) | Throw `compact-test: <name> is not supported` | Supported |
+| `vi.spyOn(globalThis, 'fetch')` | The engine has no `fetch`: a spy with no original, whose calls return `undefined`. A restore deletes it again | Spies on Node's `fetch` |
+| `vi.spyOn(object, key, 'get' \| 'set')` | Throws `compact-test: vi.spyOn with access type '<type>' is not supported` | Spies on the accessor |
+| `vi.spyOn` of a getter that returns a function | The getter is replaced by a data property until restored | Keeps the getter and spies on what it returns (not a recorded fixture) |
+| APIs not covered (`expect.objectContaining`, `it.concurrent`, `it.fails`, `.for`, `.extend`, tagged template `each`, `mockReturnValue`, ...) | Throw `compact-test: <name> is not supported` | Supported |
 | `.only` inside `describe.skip` | `skipped`: there is no `pending` status | `pending` (recorded) |
 | An unawaited failing `.rejects` in `afterEach` | The test fails with the assertion's error | The test fails "not awaited", plus an unhandled rejection (recorded) |
 | An unawaited failing `.rejects` in `beforeAll` | The suite fails; its tests are `skipped` | Tests pass, plus an unhandled rejection (recorded) |

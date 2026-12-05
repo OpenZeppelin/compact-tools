@@ -39,8 +39,8 @@ describe('fails', () => {
     expect(() => {}).toHaveBeenCalledTimes(1);
   });
 
-  it('vi.spyOn', () => {
-    (vi as any).spyOn({}, 'x');
+  it('vi.useFakeTimers', () => {
+    (vi as any).useFakeTimers();
   });
 
   it('mockReturnValue', () => {
