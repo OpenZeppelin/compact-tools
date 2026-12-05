@@ -47,6 +47,8 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `combos` | `lifecycle` | `combos.test.ts` | |
 | `combos-pattern` | `lifecycle` | `combos-pattern.test.ts` | `-t match` |
 | `each` | `lifecycle` | `each.test.ts` | |
+| `long-titles` | `lifecycle` | `long-titles.test.ts` | |
+| `long-titles-pattern` | `lifecycle` | `long-titles.test.ts` | `-t 'x… and'` |
 | `all-skipped` | `lifecycle` | `all-skipped.test.ts` | |
 | `describe-todo` | `lifecycle` | `describe-todo.test.ts` | |
 | `no-rows` | `lifecycle` | `no-rows.test.ts` | |

@@ -264,7 +264,7 @@ one argument. An empty table registers nothing. A tagged template table throws.
 | `%o` | A string quoted, else as `%s` |
 | `%#`, `%$` | The row index from 0, from 1 |
 | `%%` | `%` |
-| `$name`, `$a.b` | A key path of an object row, as `%s` would show it |
+| `$name`, `$a.b`, `$0` | A key path of an object row, or an index of an array row, as `%s` would show it. A string over 40 UTF-16 units becomes its first 39 and `…` (a high surrogate the cut leaves alone is dropped); `%s` is never cut |
 
 The titles render as vitest 5.1.1 rendered them in the recorded fixtures.
 
@@ -583,6 +583,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `vi.mock('pkg')`, then an import of another spelling of the same file (`pkg/index.js`) | The real module: only the exact specifier is replaced | The mock |
 | `vi.mock` of a Node builtin (`node:fs`, `fs`) | Refused | Mocked |
 | `vi.mock`: missing export, namespace, `require` | V8 link error or `undefined`; `[object Module]`; `ERR_REQUIRE_ESM` | `No "<name>" export is defined`; `[object Object]`; the real package |
+| An object or array as a `$` title value | Shown whole, as `%s` shows it | Shortened: `{ …(1) }`, `[ 'xxxxxxxxxxxxxxxxxxxx', …(1) ]` (seen in vitest 5.1.1, not a recorded fixture) |
 | `vi.spyOn(globalThis, 'fetch')` | The engine has no `fetch`: a spy with no original, whose calls return `undefined`. A restore deletes it again | Spies on Node's `fetch` |
 | `vi.spyOn(object, key, 'get' \| 'set')` | Throws `compact-test: vi.spyOn with access type '<type>' is not supported` | Spies on the accessor |
 | `vi.spyOn` of a getter that returns a function | The getter is replaced by a data property until restored | Keeps the getter and spies on what it returns (not a recorded fixture) |
