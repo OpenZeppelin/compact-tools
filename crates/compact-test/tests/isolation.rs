@@ -343,7 +343,7 @@ fn the_mock_op_refuses_what_vi_mock_refuses() {
     let calls = &report.files[0];
     assert_eq!(calls.status(), FileStatus::Failed);
     let (real, refusals) = calls.tests.split_last().unwrap();
-    assert_eq!(refusals.len(), 14);
+    assert_eq!(refusals.len(), 19);
     for (test, message) in refusals.iter().zip(first_messages(calls)) {
         assert_eq!(test.status, TestStatus::Failed, "{test:?}");
         assert!(

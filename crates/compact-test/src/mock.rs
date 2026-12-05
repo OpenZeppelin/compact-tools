@@ -271,9 +271,15 @@ fn redirected(redirects: &[(PathBuf, String)], resolved: &Url) -> Option<String>
 )]
 pub(crate) fn op_ct_mock(
     state: &mut OpState,
-    #[string] specifier: &str,
+    #[serde] specifier: serde_json::Value,
     #[serde] names: Vec<String>,
 ) -> Result<(), JsErrorBox> {
+    // Taken as a value: a `#[string]` argument would coerce a non-string to text.
+    let Value::String(specifier) = specifier else {
+        return Err(JsErrorBox::generic(format!(
+            "compact-test: vi.mock supports bare package specifiers only; got {specifier}"
+        )));
+    };
     let shared = state
         .try_borrow::<SharedMocks>()
         .ok_or_else(|| JsErrorBox::generic("compact-test: vi.mock is unavailable here"))?;
@@ -281,7 +287,7 @@ pub(crate) fn op_ct_mock(
         .try_borrow_mut()
         .map_err(|_| JsErrorBox::generic("compact-test: vi.mock is unavailable here"))?;
     table
-        .register(specifier, &names)
+        .register(&specifier, &names)
         .map_err(JsErrorBox::generic)
 }
 
