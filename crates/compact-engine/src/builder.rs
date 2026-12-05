@@ -113,7 +113,8 @@ impl RuntimeBuilder {
     /// `engine:<specifier>`. Its bare imports resolve from the project root. A `./` or
     /// `../` import from it names the registered built-in at the joined path (`.js` names
     /// the `.ts` one when no `.js` one exists), never a file; a join that leaves the
-    /// first `/` segment of `specifier`, or holds `?`, `#` or `%`, fails.
+    /// first `/` segment of `specifier`, holds `?`, `#` or `%`, or names no built-in
+    /// fails.
     pub fn builtin_module(
         mut self,
         specifier: impl Into<String>,
