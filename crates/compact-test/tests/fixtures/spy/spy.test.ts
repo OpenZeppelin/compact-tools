@@ -28,7 +28,7 @@ describe('a spy on an absent web global', () => {
     expect(globals.fetch).toBe(fetchSpy);
     fetchSpy.mockRestore();
     expect(Object.getOwnPropertyDescriptor(globalThis, 'fetch')?.get).toBe(get);
-    delete globals.fetch;
+    Reflect.deleteProperty(globalThis, 'fetch');
   });
 });
 
