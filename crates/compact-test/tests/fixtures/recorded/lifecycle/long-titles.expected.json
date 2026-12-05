@@ -1,0 +1,88 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "long-titles.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "long $ values > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxéx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > 1.2345678901234567e+49",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > 123456789012345678901234567890123456789012345678901234567890n",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > null",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > nested xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > two xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… and xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > percent-s xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > indexed y and xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "long $ values > describe xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… > inner",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

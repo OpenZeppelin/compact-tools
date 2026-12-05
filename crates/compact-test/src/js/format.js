@@ -214,8 +214,23 @@ export function formatTitle(template, items, index) {
     const numeric = DIGITS.test(key);
     if (!objectRow && !numeric) return match;
     const value = objectRow ? readPath(first, key) : items[NumberCtor(key)];
-    return typeof value === 'string' ? value : showPlain(value);
+    return typeof value === 'string' ? cutTitleValue(value) : showPlain(value);
   });
+}
+
+/** Longest `$` string value vitest puts in a title uncut, in UTF-16 units. */
+const TITLE_VALUE_LIMIT = 40;
+
+/**
+ * vitest's cut of a long `$` string value: its first 39 units and `…`, a high surrogate
+ * left alone at the end dropped. `%s` values and template text are never cut.
+ */
+function cutTitleValue(text) {
+  if (text.length <= TITLE_VALUE_LIMIT) return text;
+  const head = text.slice(0, TITLE_VALUE_LIMIT - 1);
+  const last = head.charCodeAt(head.length - 1);
+  const whole = last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+  return `${whole}…`;
 }
 
 function objectTag(value) {

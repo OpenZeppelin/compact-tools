@@ -62,6 +62,22 @@ fn each_titles_render_as_vitest_recorded() {
 }
 
 #[test]
+fn long_dollar_titles_are_cut_as_vitest_cuts_them() {
+    lifecycle("long-titles", "long-titles.test.ts").check();
+}
+
+#[test]
+fn a_name_pattern_matches_the_cut_title() {
+    Case {
+        configure: |options: &mut RunOptions| {
+            options.test_name_pattern = Some("x… and".to_owned());
+        },
+        ..lifecycle("long-titles-pattern", "long-titles.test.ts")
+    }
+    .check();
+}
+
+#[test]
 fn a_file_of_skipped_and_todo_tests_passes() {
     lifecycle("all-skipped", "all-skipped.test.ts").check();
 }
