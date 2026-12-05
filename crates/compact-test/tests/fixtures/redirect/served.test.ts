@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import * as viaTs from './src/index.ts';
 import { helper, where } from './src/index.js';
+import * as viaTs from './src/index.ts';
 
 describe('a redirected source', () => {
   it('is served by its built-in', () => {
