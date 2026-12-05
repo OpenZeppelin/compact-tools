@@ -142,7 +142,7 @@ fn an_unawaited_assertion_made_by_due_work_fails_its_file() {
 }
 
 #[test]
-fn an_unawaited_assertion_left_unsettled_by_due_work_names_itself() {
+fn an_unawaited_assertion_outside_any_test_that_never_settles_names_itself() {
     let temp = tempfile::tempdir().unwrap();
     let mut options = support::options("late-never", temp.path());
     options.hook_timeout = Some(50);
