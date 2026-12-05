@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::{Error, sources};
 
@@ -29,12 +29,14 @@ const INDEX: &str =
 /// leave empty. Any other file, a symlink, or a directory where a file of the set goes,
 /// at or under `dir`, stops the write before anything changes.
 ///
+/// A `..` after a directory name is refused: it would hide what the scan must see. A
+/// leading `..` is left to the OS, which resolves it against the real directory.
+///
 /// # Errors
 /// [`Error::Refused`] naming the offending path; [`Error::Write`] with the path the OS
 /// failed on.
 pub fn write_types(dir: &Path) -> Result<(), Error> {
-    // `link/` and `link/.` name the link itself.
-    let dir: PathBuf = dir.components().collect();
+    let dir = resolve_target(dir)?;
     if fs::symlink_metadata(&dir).is_ok_and(|metadata| metadata.is_file()) {
         return Err(refused(&dir, &dir, "is a file, not a directory"));
     }
@@ -67,6 +69,22 @@ pub fn write_types(dir: &Path) -> Result<(), Error> {
         fs::write(path, text).map_err(|source| write_error(path, source))?;
     }
     Ok(())
+}
+
+/// `dir` without `.` components or a trailing `/`, so `link/` and `link/.` name the
+/// link itself. A `..` after a name is refused.
+fn resolve_target(dir: &Path) -> Result<PathBuf, Error> {
+    let mut named = false;
+    for component in dir.components() {
+        match component {
+            Component::ParentDir if named => {
+                return Err(refused(dir, dir, "holds \"..\" after a directory name"));
+            }
+            Component::Normal(_) => named = true,
+            _ => {}
+        }
+    }
+    Ok(dir.components().collect())
 }
 
 /// Each file of the set under `dir`, with its text.
@@ -202,6 +220,61 @@ mod tests {
         fs::create_dir_all(temp.path().join("index.ts")).unwrap();
         assert_eq!(refused_path(temp.path()), temp.path().join("index.ts"));
         assert!(!temp.path().join("src").exists());
+    }
+
+    /// A project with an unmarked `index.ts` and an unmarked file at a set path.
+    fn user_project(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let set_path = dir.join("src").join(sources()[0].path);
+        fs::create_dir_all(set_path.parent().unwrap()).unwrap();
+        fs::write(dir.join("index.ts"), "export const mine = 1;\n").unwrap();
+        fs::write(&set_path, "export const mineSrc = 2;\n").unwrap();
+        [dir.join("index.ts"), set_path]
+            .into_iter()
+            .map(|path| {
+                let bytes = fs::read(&path).unwrap();
+                (path, bytes)
+            })
+            .collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dot_dot_after_a_name_is_refused_before_anything_changes() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let files = user_project(&project);
+        for spelling in ["nope/..", "src/../nope/..", "nope/../src", "a/./nope/.."] {
+            let target = project.join(spelling);
+            match write_types(&target).unwrap_err() {
+                Error::Refused { dir, reason, .. } => {
+                    assert_eq!(dir, target, "{spelling}");
+                    assert_eq!(reason, "holds \"..\" after a directory name");
+                }
+                other => panic!("{spelling}: not a refusal: {other:?}"),
+            }
+            assert!(!project.join("nope").exists(), "{spelling}");
+            for (path, bytes) in &files {
+                assert_eq!(&fs::read(path).unwrap(), bytes, "{spelling}");
+            }
+        }
+        let user = temp.path().join("types");
+        let user_files = user_project(&user);
+        let types = project.join("types");
+        std::os::unix::fs::symlink(&user, &types).unwrap();
+        assert!(matches!(
+            write_types(&types.join("src/..")),
+            Err(Error::Refused { .. })
+        ));
+        for (path, bytes) in &user_files {
+            assert_eq!(&fs::read(path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_dot_segment_in_the_target_still_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        write_types(&temp.path().join("a/./b")).unwrap();
+        assert!(temp.path().join("a/b/index.ts").is_file());
     }
 
     #[test]

@@ -124,7 +124,9 @@ Then point `paths` at them in `tsconfig.json`:
 - Costs: a tsconfig that emits also emits the simulator files, and a `rootDir` that
   leaves the directory out fails with `TS6059`.
 - The command reads no `compact.toml`, runs no spec, and exits 0. The path is relative
-  to the current directory. Any other argument beside it exits 2.
+  to the current directory; a leading `..` resolves against the real one, and a `..`
+  after a directory name (`nope/..`) is refused with exit 2. `--help` and `--version`
+  beside it win; any other argument beside it exits 2.
 - The directory must be absent, empty, or hold only files carrying the header. Those are
   replaced and the ones no longer in the set removed, with the directories that leaves
   empty, so a second run writes the same bytes.

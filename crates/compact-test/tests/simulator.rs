@@ -554,6 +554,53 @@ fn write_types_runs_no_spec_and_reads_no_config() {
 }
 
 #[test]
+fn write_types_resolves_a_leading_dot_dot_and_refuses_a_later_one() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("project");
+    std::fs::create_dir_all(project.join("types/src")).unwrap();
+    std::fs::write(project.join("index.ts"), "export const mine = 1;\n").unwrap();
+    std::fs::write(project.join("types/src/index.ts"), "export {};\n").unwrap();
+    for target in ["nope/..", "types/nope/..", "nope/../types"] {
+        let output = support::bare_binary(&project)
+            .args(["--write-types", target])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{target}: {output:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        let shown = project.join(target);
+        assert_eq!(
+            stderr,
+            format!(
+                "compact-test: cannot write types into {}: {} holds \"..\" after a directory name\n",
+                shown.display(),
+                shown.display()
+            ),
+            "{target}"
+        );
+        assert!(!project.join("nope").exists(), "{target}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(project.join("index.ts")).unwrap(),
+        "export const mine = 1;\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(project.join("types/src/index.ts")).unwrap(),
+        "export {};\n"
+    );
+    for (target, written) in [("../sibling", "sibling"), ("./../other/.", "other")] {
+        let output = support::bare_binary(&project)
+            .args(["--write-types", target])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{target}: {output:?}");
+        assert!(
+            temp.path().join(written).join("index.ts").is_file(),
+            "{target}"
+        );
+    }
+}
+
+#[test]
 fn write_types_with_another_argument_is_a_usage_error() {
     let temp = tempfile::tempdir().unwrap();
     for args in [

@@ -106,8 +106,10 @@ Options:
 - `--color auto`: colour when stdout is a terminal and `NO_COLOR` is unset or empty.
 - `--write-types <DIR>`: writes the [types set](#the-built-in-simulator) relative to the
   current directory and exits 0. It reads no `compact.toml`, so an invalid one does not
-  block it, and runs no spec. Any other argument beside it is an argument error (exit
-  2). A refusal or a write error exits 2 naming the path.
+  block it, and runs no spec. `--help` and `--version` beside it win, as with every
+  flag; any other argument beside it is an argument error (exit 2). A leading `..` in
+  the directory resolves against the real current directory; a `..` after a directory
+  name (`nope/..`) is refused. A refusal or a write error exits 2 naming the path.
 - A config, root or report error prints `compact-test: <reason>` to stderr; an argument
   error prints clap's message.
 - A run where nothing ran says why on stderr, with or without `--pass-with-no-tests`:
