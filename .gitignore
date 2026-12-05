@@ -35,6 +35,8 @@ managed/
 artifacts/
 # Except the seeded artifacts the fill-constraints tests read.
 !crates/compact-lint/tests/fixtures/**/artifacts/
+# And the sample contracts compact-simulate's guard runs the simulator's specs on.
+!crates/compact-simulate/tests/fixtures/artifacts/
 midnight-level-db
 compactc
 
@@ -94,6 +96,7 @@ coverage
 
 # compact-engine fixtures install with `npm ci`, which needs their lockfiles.
 !crates/compact-engine/tests/fixtures/*/package-lock.json
+!crates/compact-simulate/tests/fixtures/package-specs/package-lock.json
 # Hand-written packages for the resolver parity fixture.
 !crates/compact-engine/tests/fixtures/parity/**/node_modules/
 # A hand-written package whose source map the engine must not apply.

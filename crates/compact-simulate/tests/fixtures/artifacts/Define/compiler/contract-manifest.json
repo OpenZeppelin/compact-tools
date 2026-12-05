@@ -1,0 +1,46 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.0",
+  "compiler-commit": "b5d9e4dfc532fe47011c4f6296e254f4853eb469",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 2824,
+      "hash": "ee6c7026c7d8cb5de1405196df272603a845938015dd07b1f66b19c1d5ce91c9"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 2675,
+      "hash": "4e2e2090cfa432543e82cf8ee6d18bd9d9d27e3ea21e9fba71017edd50e4456d"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 35069,
+      "hash": "ad0dcd7685a002892530e1c01c92721196a95bc91e0c758f8329e6e7e20ba72e"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 1539,
+      "hash": "dbc44d7248d6beb3da633991f7b7e5b359ab934a130df39a17b45e4f54e4bdf5"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "storeCount.zkir": {
+      "type": "file",
+      "size": 882,
+      "hash": "8edbfb1002b29d865130195067e0cef188ebbff04f9189a2b8f69c0c98d08bd6"
+    },
+    "storeSecret.zkir": {
+      "type": "file",
+      "size": 882,
+      "hash": "563fe5b05fa66c428fd6f41acfc2ee4c188608aa779b68da3d64685c123f624c"
+    }
+  }
+}
