@@ -316,7 +316,7 @@ fn zero_times(value: &mut serde_json::Value) {
 }
 
 #[test]
-fn the_json_report_is_the_same_with_and_without_a_shadowed_copy() {
+fn the_notice_follows_the_key_and_leaves_the_json_report_equal() {
     let temp = tempfile::tempdir().unwrap();
     let project = project(
         &temp,
@@ -343,12 +343,21 @@ fn the_json_report_is_the_same_with_and_without_a_shadowed_copy() {
         &fake_package_json("0.5.0"),
     );
     let (shadowing, notice) = json_run();
+    // An explicit `"builtin"` is a decision: the binary prints no notice.
+    std::fs::write(
+        project.join("compact.toml"),
+        "[test]\nsimulator = \"builtin\"\n\n[test.env]\nWHICH = \"builtin\"\n",
+    )
+    .unwrap();
+    let (chosen, silent) = json_run();
     assert_eq!(quiet, "");
     assert!(
         notice.starts_with("compact-test: specs get the built-in "),
         "{notice}"
     );
+    assert_eq!(silent, "");
     assert_eq!(shadowing, alone);
+    assert_eq!(chosen, alone);
 }
 
 #[test]
