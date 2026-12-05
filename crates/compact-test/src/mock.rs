@@ -108,33 +108,54 @@ fn facade_source(specifier: &str, names: &[String]) -> String {
     source
 }
 
-/// The runner's own modules, which only the built-in modules and the main code import.
-const INTERNAL_PREFIX: &str = "compact-test/internal/";
+/// Prefixes of the built-in modules only other built-ins and the main code import: the
+/// runner's own and the embedded simulator's per-file sources.
+pub(crate) const INTERNAL_PREFIXES: [&str; 2] =
+    ["compact-test/internal/", "compact-simulate/internal/"];
 
 /// The engine's URL schemes for built-in modules and for main code.
 const RUNNER_SCHEMES: [&str; 2] = ["engine", "engine-main"];
 
-/// Whether `request` names a runner module, bare or by its `engine:` URL.
-fn names_runner_module(request: &Request<'_>) -> bool {
-    request.specifier.starts_with(INTERNAL_PREFIX)
+/// The scheme of the runner's boot module, which imports the spec.
+const MAIN_SCHEME: &str = "engine-main";
+
+/// Whether `request` names an internal module, bare or by its `engine:` URL. The
+/// spelling decides, never the hook's own substitution.
+fn names_internal_module(request: &Request<'_>) -> bool {
+    let internal = |path: &str| {
+        INTERNAL_PREFIXES
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
+    };
+    internal(request.specifier)
         || request
             .resolved
-            .is_some_and(|url| url.scheme() == "engine" && url.path().starts_with(INTERNAL_PREFIX))
+            .is_some_and(|url| url.scheme() == "engine" && internal(url.path()))
 }
 
-/// Substitutes a mocked specifier's facade, and records every specifier it is asked
-/// about, the substituted ones included. A spec's import of a runner module fails.
-pub(crate) struct MockHook(pub SharedMocks);
+/// The one module hook, in three steps; the first that applies decides:
+///
+/// 1. A spec's import of an internal module fails.
+/// 2. A mocked specifier gets its facade. Every specifier asked about is recorded,
+///    whatever the referrer, so a later `vi.mock` of it is refused.
+/// 3. A file under a redirect directory is served by the built-in at its prefix plus
+///    its path there, or fails when there is none: nothing there loads from disk. The
+///    spec itself, imported by the boot module, is never redirected.
+pub(crate) struct MockHook {
+    pub mocks: SharedMocks,
+    /// Canonical directories and their built-in prefixes.
+    pub redirects: Vec<(PathBuf, String)>,
+}
 
 impl ModuleHook for MockHook {
     fn substitute(&self, request: &Request<'_>) -> Option<Substitution> {
-        if names_runner_module(request) && !RUNNER_SCHEMES.contains(&request.referrer.scheme()) {
+        if names_internal_module(request) && !RUNNER_SCHEMES.contains(&request.referrer.scheme()) {
             // An unregistered built-in name fails the import, naming the specifier.
             let refused = format!("{} (runner modules only)", request.specifier);
             return Some(Substitution::Builtin(refused));
         }
         // A busy table cannot tell whether the specifier is mocked: fail the import.
-        let Ok(mut table) = self.0.try_borrow_mut() else {
+        let Ok(mut table) = self.mocks.try_borrow_mut() else {
             let refused = format!("{} (mock table busy)", request.specifier);
             return Some(Substitution::Builtin(refused));
         };
@@ -142,9 +163,30 @@ impl ModuleHook for MockHook {
             .seen
             .entry(request.specifier.to_owned())
             .or_insert_with(|| request.referrer.clone());
-        let facade = table.facades.get(request.specifier)?;
-        Url::from_file_path(facade).ok().map(Substitution::Url)
+        if let Some(facade) = table.facades.get(request.specifier) {
+            return Url::from_file_path(facade).ok().map(Substitution::Url);
+        }
+        if request.referrer.scheme() == MAIN_SCHEME {
+            return None;
+        }
+        redirected(&self.redirects, request.resolved?).map(Substitution::Builtin)
     }
+}
+
+/// The built-in serving `resolved` when it is a file under a redirect directory.
+fn redirected(redirects: &[(PathBuf, String)], resolved: &Url) -> Option<String> {
+    if resolved.scheme() != "file" {
+        return None;
+    }
+    let path = resolved.to_file_path().ok()?;
+    redirects.iter().find_map(|(dir, prefix)| {
+        let relative = path.strip_prefix(dir).ok()?;
+        let parts: Vec<_> = relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect();
+        Some(format!("{prefix}{}", parts.join("/")))
+    })
 }
 
 #[op2]
@@ -205,7 +247,10 @@ mod tests {
     fn a_table_that_cannot_be_borrowed_fails_the_import() {
         let temp = tempfile::tempdir().unwrap();
         let mocks: SharedMocks = Rc::new(RefCell::new(table(temp.path())));
-        let hook = MockHook(Rc::clone(&mocks));
+        let hook = MockHook {
+            mocks: Rc::clone(&mocks),
+            redirects: Vec::new(),
+        };
         let referrer = Url::parse("file:///root/a.test.ts").unwrap();
         let request = Request {
             specifier: "fake-pkg",
@@ -220,6 +265,67 @@ mod tests {
             matches!(&substitution, Some(Substitution::Builtin(name)) if name.starts_with("fake-pkg")),
             "{substitution:?}"
         );
+    }
+
+    fn request<'a>(specifier: &'a str, referrer: &'a Url, resolved: &'a Url) -> Request<'a> {
+        Request {
+            specifier,
+            referrer,
+            resolved: Some(resolved),
+            kind: compact_engine::ImportKind::Static,
+        }
+    }
+
+    #[test]
+    fn a_file_under_a_redirect_dir_names_its_builtin_and_the_spec_does_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let hook = MockHook {
+            mocks: Rc::new(RefCell::new(table(temp.path()))),
+            redirects: vec![(PathBuf::from("/root/src"), "sim/".to_owned())],
+        };
+        let spec = Url::parse("file:///root/test/a.test.ts").unwrap();
+        let nested = Url::parse("file:///root/src/live/x.ts").unwrap();
+        let outside = Url::parse("file:///root/srcx/y.ts").unwrap();
+        let boot = Url::parse("engine-main:compact-test").unwrap();
+        let builtin = |name: &str| Some(Substitution::Builtin(name.to_owned()));
+        assert_eq!(
+            hook.substitute(&request("../src/live/x.js", &spec, &nested)),
+            builtin("sim/live/x.ts")
+        );
+        assert_eq!(
+            hook.substitute(&request("../srcx/y.ts", &spec, &outside)),
+            None
+        );
+        assert_eq!(
+            hook.substitute(&request("./src/live/x.ts", &boot, &nested)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_spec_import_of_a_simulator_internal_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let hook = MockHook {
+            mocks: Rc::new(RefCell::new(table(temp.path()))),
+            redirects: Vec::new(),
+        };
+        let spec = Url::parse("file:///root/a.test.ts").unwrap();
+        let internal = Url::parse("engine:compact-simulate/internal/index.ts").unwrap();
+        let entry = Url::parse("engine:@openzeppelin/compact-simulator").unwrap();
+        for specifier in [
+            "compact-simulate/internal/index.ts",
+            "engine:compact-simulate/internal/index.ts",
+        ] {
+            assert!(
+                matches!(
+                    hook.substitute(&request(specifier, &spec, &internal)),
+                    Some(Substitution::Builtin(name)) if name.ends_with("(runner modules only)")
+                ),
+                "{specifier}"
+            );
+        }
+        let from_entry = request("compact-simulate/internal/index.ts", &entry, &internal);
+        assert_eq!(hook.substitute(&from_entry), None);
     }
 
     #[test]

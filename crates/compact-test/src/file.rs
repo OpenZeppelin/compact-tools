@@ -45,6 +45,8 @@ pub(crate) struct Context {
     pub hook_timeout: u32,
     pub name_pattern: Option<String>,
     pub builtins: Vec<(String, Cow<'static, str>)>,
+    /// Canonical directories whose files built-ins serve, with their prefixes.
+    pub redirects: Vec<(PathBuf, String)>,
     /// How long loading the spec may take.
     pub collect_deadline: Duration,
     /// Where each file's mock facades go.
@@ -192,7 +194,10 @@ fn drive(builder: RuntimeBuilder, context: &Context, spec: &SpecFile, state: &Sh
         root_url,
     )));
     let built = builder
-        .module_hook(MockHook(Rc::clone(&mocks)))
+        .module_hook(MockHook {
+            mocks: Rc::clone(&mocks),
+            redirects: context.redirects.clone(),
+        })
         .extension(ops::extension())
         .build();
     let mut runtime = match built {
