@@ -64,6 +64,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `lazy` | `mock` | `lazy.test.ts` | |
 | `called` | `mock` | `called.test.ts` | |
 | `spy` | `mock` | `spy.test.ts` | |
+| `spy-namespace` | `mock` | `spy-namespace.test.ts` | |
 | `timer`, `last`, `top-level`, `load-throw`, `missing-import`, `empty`, `bigint-title`, `unawaited-rejects`, `late-rejection`, `no-tests-describe` | `errors` | `<case>.test.ts` | |
 
 ## Messages not compared
@@ -95,4 +96,5 @@ Asserted as compact-test's behaviour in the Rust tests, with vitest's verdict ke
 | `tracked-hooks` | unawaited failing assertion in `afterEach` | test fails "not awaited", plus an unhandled rejection | test fails with the assertion's error |
 | `tracked-hooks` | unawaited failing assertion in `beforeAll` | tests pass, plus an unhandled rejection | the suite fails, its tests are skipped |
 | `filter-none` | a name pattern that selects no test | rc 0 | rc 1 |
+| `spy-namespace` | `vi.spyOn` on an ES module namespace export | spies on it | V8's `TypeError: Cannot redefine property` |
 | `only-ci-pattern` | a `.only` failed under CI, the pattern selecting no other test | rc 0 | rc 1 |
