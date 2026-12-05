@@ -37,3 +37,11 @@ it('refuses an async factory', () => {
 it('refuses a non-object result', () => {
   loose('pkg-c', () => 5);
 });
+
+it('refuses an engine URL of the package', () => {
+  loose('engine:@openzeppelin/compact-simulator', () => ({}));
+});
+
+it('refuses an engine-main URL', () => {
+  loose('engine-main:compact-test', () => ({}));
+});
