@@ -137,8 +137,8 @@ impl Listener for () {}
 
 /// Reads the `[test]` table, discovers the spec files and runs each in its own runtime.
 /// Unless `[test] simulator = "installed"`, every runtime gets the embedded
-/// `@openzeppelin/compact-simulator` as built-in modules, ahead of
-/// [`RunOptions::builtins`], so an installed copy is never loaded.
+/// `@openzeppelin/compact-simulator` as built-in modules, so an installed copy is never
+/// loaded. An entry of [`RunOptions::builtins`] with the same name replaces one of them.
 ///
 /// # Errors
 /// [`Error`] when the run cannot start: a relative or unreadable start directory, a
