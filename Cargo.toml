@@ -4,7 +4,6 @@ members = ["crates/*"]
 # Planned crates: a README only until their phase adds the manifest.
 exclude = [
     "crates/compact-deploy",
-    "crates/compact-simulate",
     "crates/compact-wallet",
 ]
 
