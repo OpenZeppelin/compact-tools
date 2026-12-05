@@ -236,3 +236,25 @@ fn the_binary_exits_zero_when_every_file_passes_and_one_otherwise() {
         .assert()
         .code(1);
 }
+
+#[test]
+fn a_frame_in_a_library_builtin_stays_in_the_stack() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("builtin-frames", temp.path());
+    options.builtins = vec![(
+        "lib-under-test".to_owned(),
+        "export function boom() {\n  throw new Error('boom');\n}\n".into(),
+    )];
+    let report = support::run_with(&options);
+    let stack = report.files[0].tests[0].failures[0]
+        .stack
+        .as_deref()
+        .unwrap();
+    assert_eq!(
+        stack.lines().collect::<Vec<_>>(),
+        [
+            "at boom (engine:lib-under-test:2:9)",
+            "at thrower.test.ts:5:3"
+        ]
+    );
+}

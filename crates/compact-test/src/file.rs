@@ -507,19 +507,40 @@ fn timed_out(running: Running) -> Failure {
     )
 }
 
-/// The frames of a V8 stack, one per line: the header dropped, runner and engine frames
-/// removed, and `file:` URLs under the root shortened to root-relative paths.
+/// Module URL prefixes of the runner's own frames: its built-ins, the engine's scripts and
+/// the boot module. A frame in any other built-in, the simulator's included, is kept.
+const RUNNER_FRAMES: [&str; 4] = [
+    "engine:vitest:",
+    "engine:compact-test/internal/",
+    "ext:",
+    "engine-main:",
+];
+
+/// Where a V8 stack line points: inside its trailing parentheses, else after `at `.
+fn frame_location(line: &str) -> &str {
+    let frame = line.strip_prefix("at ").unwrap_or(line);
+    let frame = frame.strip_prefix("async ").unwrap_or(frame);
+    frame
+        .strip_suffix(')')
+        .and_then(|rest| rest.rsplit_once(" ("))
+        .map_or(frame, |(_, location)| location)
+}
+
+/// The frames of a V8 stack, one per line: the header dropped, the runner's own frames
+/// removed by module URL, and `file:` URLs under the root shortened to root-relative
+/// paths.
 pub(crate) fn clean_stack(stack: &str, root_url: &str) -> Option<String> {
     let frames: Vec<String> = stack
         .lines()
-        .filter(|line| line.trim_start().starts_with("at "))
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("at "))
         .filter(|line| {
-            !["engine:", "ext:", "engine-main:"]
+            let location = frame_location(line);
+            !RUNNER_FRAMES
                 .iter()
-                .any(|scheme| line.contains(scheme))
+                .any(|prefix| location.starts_with(prefix))
         })
         .map(|line| {
-            let line = line.trim_start();
             if root_url.is_empty() {
                 line.to_owned()
             } else {
@@ -688,5 +709,26 @@ mod tests {
             Some("at test/a.test.ts:4:5")
         );
         assert_eq!(clean_stack("Error: x", "file:///root/"), None);
+    }
+
+    #[test]
+    fn simulator_frames_stay_in_stacks() {
+        let stack = "Error: x\n    \
+            at Proxy.call (engine:compact-simulate/internal/factory/composeParts.ts:159:15)\n    \
+            at engine:vitest-x:3:1\n    \
+            at async run (engine:vitest:12:3)\n    \
+            at engine:compact-test/internal/runner:4:2\n    \
+            at new Promise (<anonymous>)\n    \
+            at engine-main:compact-test:1:1\n    \
+            at file:///root/stack.test.ts:5:3";
+        assert_eq!(
+            clean_stack(stack, "file:///root/").as_deref(),
+            Some(
+                "at Proxy.call (engine:compact-simulate/internal/factory/composeParts.ts:159:15)\n\
+                 at engine:vitest-x:3:1\n\
+                 at new Promise (<anonymous>)\n\
+                 at stack.test.ts:5:3"
+            )
+        );
     }
 }
