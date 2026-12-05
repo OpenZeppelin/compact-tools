@@ -291,7 +291,7 @@ The titles render as vitest 5.1.1 rendered them in the recorded fixtures.
 | `toBe` | `Object.is` |
 | `toEqual` | Deep equality, below |
 | `toStrictEqual` | Deep equality, strict |
-| `toThrow`, `toThrowError` | No argument: any throw. A string: a substring of the message. A `RegExp`: tests the message. A class: `instanceof`. An `Error`: deep equality with the thrown value, as `toEqual`. `expect.any(...)`: matched against the thrown value. A thrown string is its own message. A string or a `RegExp` fails on a thrown value with no `message` (`42`, `{}`) and passes on a falsy one (`null`, `undefined`, `0`), with or without `.not`, as in vitest |
+| `toThrow`, `toThrowError` | No argument: any throw. A string: a substring of the message. A `RegExp`: tests the message. A class: `instanceof`. An `Error`: deep equality with the thrown value, as `toEqual`. `expect.any(...)`: matched against the thrown value. A thrown string is its own message. A string or a `RegExp` fails on a thrown value with no `message` (`42`, `{}`) and passes on a falsy one (`null`, `undefined`, `0`), with or without `.not`, as in vitest. A string against a `message` with no `indexOf` (`5`, `null`, `{}`) throws chai's `TypeError`, with or without `.not`, as in vitest |
 | `toBeInstanceOf` | `instanceof` |
 | `toHaveLength` | `size` of a `Map` or `Set`, else `length` |
 | `toMatch` | A string actual; a `RegExp` (from `lastIndex` 0) or a substring |
@@ -584,8 +584,9 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | Value display | 6 levels, then `[Object]`/`[Array]`; no truncation; `BigInt64Array[ 1 ]` | Objects 4 levels, long values truncated; `BigInt64Array{ '0': 1n }` (recorded) |
 | A missing import | The engine's message, with the absolute path | `Cannot find module './x.ts' imported from ...` (recorded) |
 | `VITEST`, `NODE_ENV` | Not set | Set |
+| `toStrictEqual` of `process.env` and a plain copy (`{ ...process.env }`) | Passes: `process.env` is a plain object | Fails: Node's `process.env` is an instance of an anonymous class. `toEqual` passes in both |
 | Timers pending when the last hook ends | Work already due runs and its errors fail the file. Work that this work schedules, and a timer whose delay has still to pass, may or may not run before the file ends | The same kind of cut, at its own place (not recorded) |
-| An unawaited `.resolves` or `.rejects` made by work that runs after the last hook | Fails the file if it fails; one that passes fails as not awaited; one that never settles waits the hook timeout and fails | One that fails left by a test fails the run; left by `afterAll`, it has been seen both ways. One that passes or never settles passes |
+| An unawaited `.resolves` or `.rejects` made by work that runs after the last hook | Made by work already due when the last hook ends: fails the file if it fails; one that passes fails as not awaited; one that never settles waits the hook timeout and fails. Made by work that this work schedules (an awaited assertion, then a 0 ms timer, then the unawaited one): may or may not be seen | One that fails left by a test fails the run; left by `afterAll`, it has been seen both ways. One that passes or never settles passes |
 | `toMatchObject` with a symbol key whose values differ | Fails | Passes |
 | `toStrictEqual` of two `ArrayBuffer`s with equal bytes and a different own key | Fails | Passes |
 | `toEqual` of two object literals, each with its own `Symbol.iterator` method | Fails: the two methods differ | Passes |
@@ -606,7 +607,8 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
     `Array.prototype`, `String.prototype`, `Promise.prototype.then`,
     `Function.prototype.call` and `apply`. After `RegExp.prototype.test = () => true`,
     a failing `toMatch` passes; after `String.prototype.includes = () => true`, a
-    failing `toThrow('other')`, `toContain('x')` or `toMatch('x')` passes.
+    failing `toContain('x')` or `toMatch('x')` passes; after
+    `String.prototype.indexOf = () => 0`, a failing `toThrow('other')` passes.
   - The runner's internals sit on `globalThis[Symbol.for('compact-test.internal')]`,
     readable by specs. It is not a security boundary.
   - A spec or its source importing `compact-test/internal/*`, or its
@@ -614,7 +616,8 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
     '<specifier> (runner modules only)'`.
 - Work already due when a file's last hook ends runs, and its errors fail the file.
   Work that this work schedules, and a timer whose delay has still to pass, may or may
-  not run before the file ends: what does not run reports nothing.
+  not run before the file ends: what does not run reports nothing. An unawaited
+  assertion such work makes may or may not be seen.
 - `process.on('uncaughtException')` and `process.on('unhandledRejection')` listeners
   never run; the runner reports the error instead.
 - `--json -` with stdout closed (`>&-`) loses the report and keeps the run's exit code.
