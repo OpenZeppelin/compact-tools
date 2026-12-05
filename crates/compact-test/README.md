@@ -4,7 +4,7 @@ A test runner for TypeScript spec files written against vitest's API. Each spec 
 runs in its own [`compact-engine`](../compact-engine) runtime, with no Node process.
 Spec files, simulators and witnesses stay in TypeScript, unchanged.
 
-- It covers what contract unit specs use: `describe`, `it`, hooks, `expect` with 21
+- It covers what contract unit specs use: `describe`, `it`, hooks, `expect` with 22
   matchers, and a small `vi` subset. Everything else throws, naming itself.
 - It replaces nothing yet. The packages of this repository keep their vitest configs,
   scripts and dependencies.
@@ -308,8 +308,8 @@ The titles render as vitest 5.1.1 rendered them in the recorded fixtures.
 | `toBeTypeOf` | `typeof` |
 | `toBeDefined`, `toBeUndefined`, `toBeNull` | Strict checks |
 | `toBeGreaterThan`, `toBeGreaterThanOrEqual`, `toBeLessThan`, `toBeLessThanOrEqual` | `number` or `bigint` on both sides |
-| `toHaveBeenCalled()` | At least one call of a `vi.fn()` |
-| `toHaveBeenCalledWith(...args)` | Some call of a `vi.fn()` had the same argument count and deeply equal arguments |
+| `toHaveBeenCalled()` | At least one call of a `vi.fn()` or a spy |
+| `toHaveBeenCalledWith(...args)` | Some call of a `vi.fn()` or a spy had the same argument count and deeply equal arguments |
 | `toHaveBeenCalledTimes(n)` | Exactly `n` calls |
 
 Deep equality (`toEqual`, `toStrictEqual`, `toHaveBeenCalledWith`, the leaves of
@@ -368,7 +368,7 @@ Matcher arguments:
 | Member | Rule |
 |---|---|
 | `vi.fn(impl?)` | A mock function. `mock.calls`, `mock.results`, `mockImplementation`, `mockResolvedValue`, `mockResolvedValueOnce`. A call takes the next `*Once` value, then the implementation, else returns `undefined` |
-| `vi.spyOn(object, key)` | Replaces the function at `key` with a mock that calls it with the same `this`, as an own property with the found property's flags. A key holding a mock returns that mock. `mockRestore()` puts back the exact descriptor (deletes the own property an inherited function got) and empties the calls. vitest's errors for a missing key, a non-function and a non-object; a frozen property throws V8's `TypeError` |
+| `vi.spyOn(object, key)` | Replaces the function at `key` with a mock that calls it with the same `this`, as an own property with the found property's flags. A key holding a mock returns that mock. `mockRestore()` puts back the exact descriptor (deletes the own property an inherited function got) and empties the calls. vitest's errors for a missing key (except `fetch` on `globalThis`, see [differences](#differences-from-vitest)), a non-function and a non-object; a frozen property throws V8's `TypeError` |
 | `vi.hoisted(f)` | Returns `f()`. Nothing is hoisted |
 | `vi.clearAllMocks()` | Empties the calls and results of every mock of the file; implementations and queues stay |
 | `vi.restoreAllMocks()` | Restores every spy of the file as `mockRestore` does, but keeps their calls and implementations. `vi.fn` mocks are untouched |
@@ -459,8 +459,8 @@ still resolve from the project.
   `@midnight-ntwrk/compact-runtime`. Point tsconfig `paths` for
   `@openzeppelin/compact-simulator` at `./types/compact-simulator/index.ts`, and run it
   again after upgrading `compact-test`. It replaces only files it wrote. A tsconfig that
-  emits also emits the 24 simulator files, and a `rootDir` that leaves the directory out
-  fails with `TS6059`.
+  emits also emits the simulator files, and a `rootDir` that leaves the directory out
+  fails with `TS6059`. Details in [`compact-simulate`](../compact-simulate/README.md#types).
 
 ## Reporting
 
@@ -625,6 +625,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | `vi.spyOn(globalThis, 'fetch')` | The engine has no `fetch`: a spy with no original, whose calls return `undefined`. A restore deletes it again | Spies on Node's `fetch` |
 | `vi.spyOn(object, key, 'get' \| 'set')` | Throws `compact-test: vi.spyOn with access type '<type>' is not supported` | Spies on the accessor |
 | `vi.spyOn` of a getter that returns a function | The getter is replaced by a data property until restored | Keeps the getter and spies on what it returns (not a recorded fixture) |
+| `vi.spyOn` of an ES module namespace export (`import * as ns`) | Throws `TypeError: Cannot redefine property: <name>` | Spies on it (recorded) |
 | APIs not covered (`expect.objectContaining`, `it.concurrent`, `it.fails`, `.for`, `.extend`, tagged template `each`, `mockReturnValue`, ...) | Throw `compact-test: <name> is not supported` | Supported |
 | `.only` inside `describe.skip` | `skipped`: there is no `pending` status | `pending` (recorded) |
 | An unawaited failing `.rejects` in `afterEach` | The test fails with the assertion's error | The test fails "not awaited", plus an unhandled rejection (recorded) |
@@ -676,17 +677,18 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 
 ## Used by
 
-Nothing in this repository runs on it yet. [`compact-simulate`](../compact-simulate) is
-built into this binary as `@openzeppelin/compact-simulator` (see
-[the built-in simulator](#the-built-in-simulator)).
+[`compact-simulate`](../compact-simulate) is built into this binary as
+`@openzeppelin/compact-simulator` (see [the built-in simulator](#the-built-in-simulator)).
+Its tests run the simulator package's specs through this crate's library. No package of
+this repository runs its own tests on it yet.
 
 ## Open
 
-- The 4 compact-contracts privacy specs whose shared helpers import the live-harness
-  network stack (`testkit-js`, pino, axios, `@apollo/client`, ws) at module top level.
-  That stack needs `worker_threads`, `diagnostics_channel` and streams, which are inert
-  in the engine. Not checked on this binary. Options: a lazy import in
-  compact-contracts, a larger Node layer in the engine, or staying on vitest.
+- The 5 compact-contracts privacy specs (at `a33034cc`) fail to load:
+  `node:diagnostics_channel.tracingChannel is not available`. Their shared helpers
+  import the live-harness network stack at module top level, and the engine's
+  `diagnostics_channel` is inert. Options: a lazy import in compact-contracts, a larger
+  Node layer in the engine, or staying on vitest.
 - `tsconfig`: the engine keeps define semantics for class fields, which matches vitest
   only for a `target` of ES2022 or later. No setting is read.
 - Four TypeScript shapes vitest loads and the engine refuses: `export =`,
@@ -705,7 +707,8 @@ cargo test -p compact-test
 - From the repo root. The suite runs spec fixtures through the library and the binary,
   with every host input pinned: env, `CI`, jobs, colour and temp directory.
 - `a_compiled_contract_spec_runs_without_yarn` drives the engine's compiled Counter
-  fixture, so it needs the `pin-0.21` install. CI runs it.
+  fixture, and `tests/simulator.rs` links its temp projects' `node_modules` to the same
+  install, so both need `pin-0.21`. CI runs them.
 - [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md) holds vitest 5.1.1's
   verdicts for the matcher, lifecycle, error and mock fixtures, with the command that
   recorded them.
@@ -725,3 +728,6 @@ compiled by `compact-compiler`, `MIDNIGHT_BACKEND=dry compact-test`:
 - gives the same test statuses as vitest for 15 broken copies: flipped matchers, hook
   throws, an unhandled rejection, a throwing timer, an unawaited `.rejects`, an empty
   `describe` and a missing artifact.
+
+The same specs on the built-in simulator, and the compact-contracts unit specs, are
+[`compact-simulate`'s exit test](../compact-simulate/README.md#exit-test).
