@@ -306,7 +306,7 @@ fn vi_mock_refuses_unsupported_inputs() {
     options.filters = vec![s("refusals")];
     let report = support::run_with(&options);
     let refusals = &report.files[0];
-    assert_eq!(refusals.tests.len(), 9);
+    assert_eq!(refusals.tests.len(), 11);
     let messages = first_messages(refusals);
     for (test, message) in refusals.tests.iter().zip(&messages) {
         assert_eq!(test.status, TestStatus::Failed, "{test:?}");
@@ -316,20 +316,44 @@ fn vi_mock_refuses_unsupported_inputs() {
             test.title
         );
     }
-    let builtins: Vec<_> = messages[3..6].iter().map(Option::as_deref).collect();
     let refused = |name| {
-        format!(
+        Some(format!(
             "TypeError: compact-test: vi.mock supports bare package specifiers only; got '{name}'"
-        )
+        ))
     };
     assert_eq!(
-        builtins,
+        messages[3..6],
+        [refused("node:fs"), refused("fs"), refused("fs/promises")]
+    );
+    assert_eq!(
+        messages[9..],
         [
-            Some(refused("node:fs").as_str()),
-            Some(refused("fs").as_str()),
-            Some(refused("fs/promises").as_str()),
+            refused("engine:@openzeppelin/compact-simulator"),
+            refused("engine-main:compact-test"),
         ]
     );
+}
+
+#[test]
+fn the_mock_op_refuses_what_vi_mock_refuses() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("mock-boundary", temp.path());
+    options.filters = vec![s("internal-mock")];
+    let report = support::run_with(&options);
+    let calls = &report.files[0];
+    assert_eq!(calls.status(), FileStatus::Failed);
+    let (real, refusals) = calls.tests.split_last().unwrap();
+    assert_eq!(refusals.len(), 14);
+    for (test, message) in refusals.iter().zip(first_messages(calls)) {
+        assert_eq!(test.status, TestStatus::Failed, "{test:?}");
+        assert!(
+            message
+                .unwrap_or_default()
+                .contains("vi.mock supports bare package specifiers only"),
+            "{test:?}"
+        );
+    }
+    assert_eq!(real.status, TestStatus::Passed, "{real:?}");
 }
 
 #[test]

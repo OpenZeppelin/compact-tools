@@ -232,13 +232,17 @@ const INTERNAL_PREFIXES = [
   'compact-simulate/internal/',
 ];
 
+/** URL prefixes `vi.mock` refuses: files, Node builtins and the engine's modules. */
+const URL_PREFIXES = ['file:', 'node:', 'engine:', 'engine-main:'];
+
 /**
  * A package specifier: not relative, absolute, a URL, a Node builtin or an internal
- * module.
+ * module. `register` in Rust refuses the same, whoever calls; this check gives the
+ * `TypeError`.
  */
 function isBare(specifier) {
   if (typeof specifier !== 'string' || specifier === '') return false;
-  for (const prefix of ['.', '/', 'file:', 'node:', ...INTERNAL_PREFIXES]) {
+  for (const prefix of ['.', '/', ...URL_PREFIXES, ...INTERNAL_PREFIXES]) {
     if (specifier.startsWith(prefix)) return false;
   }
   return !NODE_BUILTINS.includes(specifier);

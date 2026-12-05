@@ -59,8 +59,13 @@ impl MockTable {
     }
 
     /// Writes the facade for `specifier` exporting `names`, replacing an earlier one that
-    /// was never imported.
+    /// was never imported. Only a bare package specifier is taken, whoever calls.
     fn register(&mut self, specifier: &str, names: &[String]) -> Result<(), String> {
+        if !is_mockable(specifier) {
+            return Err(format!(
+                "compact-test: vi.mock supports bare package specifiers only; got '{specifier}'"
+            ));
+        }
         if let Some(referrer) = self.seen.get(specifier) {
             let importer = referrer
                 .as_str()
@@ -113,6 +118,18 @@ fn facade_source(specifier: &str, names: &[String]) -> String {
 /// runner's own and the embedded simulator's per-file sources.
 pub(crate) const INTERNAL_PREFIXES: [&str; 2] =
     ["compact-test/internal/", compact_simulate::INTERNAL_PREFIX];
+
+/// Whether `vi.mock` takes `specifier`: a bare package specifier, never relative,
+/// absolute, a URL, a Node builtin or an internal module.
+fn is_mockable(specifier: &str) -> bool {
+    !specifier.is_empty()
+        && !specifier.starts_with(['.', '/'])
+        && Url::parse(specifier).is_err()
+        && !compact_engine::is_node_builtin(specifier)
+        && !INTERNAL_PREFIXES
+            .iter()
+            .any(|prefix| specifier.starts_with(prefix))
+}
 
 /// The engine's URL schemes for built-in modules and for main code.
 const RUNNER_SCHEMES: [&str; 2] = ["engine", "engine-main"];
@@ -289,6 +306,38 @@ mod tests {
     }
 
     #[test]
+    fn register_takes_bare_package_specifiers_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut mocks = table(temp.path());
+        for specifier in [
+            "",
+            "./backend/DryBackend.js",
+            "../x.ts",
+            "/x.ts",
+            "file:///x.ts",
+            "node:fs",
+            "fs",
+            "fs/promises",
+            "engine:@openzeppelin/compact-simulator",
+            "engine-main:compact-test",
+            "compact-test/internal/runner",
+            "compact-simulate/internal/index.ts",
+        ] {
+            let error = mocks.register(specifier, &[]).unwrap_err();
+            assert_eq!(
+                error,
+                format!(
+                    "compact-test: vi.mock supports bare package specifiers only; got '{specifier}'"
+                )
+            );
+        }
+        assert!(mocks.facades.is_empty());
+        for specifier in ["fake-pkg", "@scope/pkg", "pkg/sub/path.js", "fs-extra"] {
+            mocks.register(specifier, &[]).unwrap();
+        }
+    }
+
+    #[test]
     fn mocking_a_seen_specifier_names_the_first_importer() {
         let temp = tempfile::tempdir().unwrap();
         let mut mocks = table(temp.path());
@@ -393,11 +442,12 @@ mod tests {
     fn the_refusal_comes_before_a_mock_and_a_mock_before_a_redirect() {
         let temp = tempfile::tempdir().unwrap();
         let mut mocks = table(temp.path());
-        // Registered directly: `vi.mock` itself refuses internal specifiers.
-        mocks
-            .register("compact-simulate/internal/index.ts", &[])
-            .unwrap();
         mocks.register("fake-pkg", &[]).unwrap();
+        // Inserted directly: `register` itself refuses internal specifiers.
+        let facade_path = mocks.facades["fake-pkg"].clone();
+        mocks
+            .facades
+            .insert("compact-simulate/internal/index.ts".to_owned(), facade_path);
         let facade = Url::from_file_path(&mocks.facades["fake-pkg"]).unwrap();
         let hook = MockHook {
             mocks: Rc::new(RefCell::new(mocks)),
