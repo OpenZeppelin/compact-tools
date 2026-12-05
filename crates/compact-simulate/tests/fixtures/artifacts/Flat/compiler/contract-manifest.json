@@ -1,0 +1,81 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.0",
+  "compiler-commit": "b5d9e4dfc532fe47011c4f6296e254f4853eb469",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 3480,
+      "hash": "a6cb133ce0e1cb822fbbf0afbe623a18712a8f1497832f3f60f7e2dd9995525e"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 4532,
+      "hash": "08e5270dc4ccf5f38f136e02f050e135799f8a1563a3e75a6cb25fe51297a2b4"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 54269,
+      "hash": "b004421d1b69ee26144c374b7dd64edb0e1807bd9ba7cd0c4ec17e6041686fea"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 2509,
+      "hash": "12b5d630e317bd05e1dadb388eaf14abc4fb2206f597eabcf010183ed74794c0"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "bump.zkir": {
+      "type": "file",
+      "size": 362,
+      "hash": "6b894828e34f757fec5df0e5872a5fbede9c7cb8fa2fbbb20c7e827717914670"
+    },
+    "described.zkir": {
+      "type": "file",
+      "size": 428,
+      "hash": "8b972e648fbbe3945df3891a95ae0808ec91c9e6eb8fc78eca9b1c184b193371"
+    },
+    "getPublicState.zkir": {
+      "type": "file",
+      "size": 536,
+      "hash": "2e7c3b8fd2f471efbcb3adfa20763d3f3d0ed5b5f29a39cc91dafbbb146f96b5"
+    },
+    "labelled.zkir": {
+      "type": "file",
+      "size": 428,
+      "hash": "2267c94fae50d7ef54b425c37a507430cfd16a6f62fb6c4e7daeabc40c941336"
+    },
+    "mintToCaller.zkir": {
+      "type": "file",
+      "size": 3869,
+      "hash": "12c0ec100c0599e6aa5023f4b6694dd2e49cf4003885ded4300e8345bcc26f29"
+    },
+    "recordCaller.zkir": {
+      "type": "file",
+      "size": 718,
+      "hash": "39c11615aa86152123947617f5a3811831f9a09cb2e1e8e0ee81f470c06e2049"
+    },
+    "setFromWitness.zkir": {
+      "type": "file",
+      "size": 492,
+      "hash": "d6ac9325244df6b1f2b319afd42572e0207eae796f52a50de904c8930fbe0ed2"
+    },
+    "signers.zkir": {
+      "type": "file",
+      "size": 362,
+      "hash": "6b894828e34f757fec5df0e5872a5fbede9c7cb8fa2fbbb20c7e827717914670"
+    },
+    "then.zkir": {
+      "type": "file",
+      "size": 362,
+      "hash": "6b894828e34f757fec5df0e5872a5fbede9c7cb8fa2fbbb20c7e827717914670"
+    }
+  }
+}

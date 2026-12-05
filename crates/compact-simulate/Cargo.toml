@@ -17,5 +17,9 @@ compact-engine.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+# The drift guard runs the package's specs through the runner that embeds this crate.
+compact-test = { path = "../compact-test" }
+hex.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tempfile.workspace = true

@@ -36,10 +36,10 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install the engine fixtures
+      - name: Install the engine and simulator fixtures
         run: |
-          for pin in pin-0.21 pin-0.19 pin-0.16; do
-            npm ci --ignore-scripts --no-audit --no-fund --prefix "crates/compact-engine/tests/fixtures/$pin"
+          for fixture in crates/compact-engine/tests/fixtures/pin-0.21 crates/compact-engine/tests/fixtures/pin-0.19 crates/compact-engine/tests/fixtures/pin-0.16 crates/compact-simulate/tests/fixtures/package-specs; do
+            npm ci --ignore-scripts --no-audit --no-fund --prefix "$fixture"
           done
 
       - name: Read the V8 version from Cargo.lock

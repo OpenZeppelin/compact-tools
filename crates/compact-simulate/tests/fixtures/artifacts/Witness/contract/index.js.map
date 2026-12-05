@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../../../../../../",
+  "sources": ["packages/simulator/test/fixtures/sample-contracts/Witness.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAGA;;;;;;;;;;;;;;;;;;;MAaA,AAAA,QAGC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAED,AAAA,QAGC;;;;;cAHuB,KAAU;;;;;;;;;;;;;;;;;;yCAAV,KAAU;;;;;;;2EAAV,KAAU;;;;OAGjC;MAED,AAAA,OAGC;;;;;cAHsB,MAAe;cAAE,MAAe;;;;;;;;;;;;;;;;;;;;;;;;;yCAAhC,MAAe,+BAAE,MAAe;;;;;;;;;+CAAhC,MAAe;+CAAE,MAAe;;;;OAGtD;;;;;;;;;;;;GACA;EA3BD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAKA;;;;;;;;;yEAAmC;IACnC;;;;;;;;;yEAA+B;IAC/B;;;;;;;;;yEAAkC;;;;;;;GAoBjC;EAlBD,AAAA,kBAAqC;;0DAArC,eAAqC;;;;;;;;;;;;;;GAAA;EACrC,AAAA,yBAAmD,4BAApB,MAAW;;0DAA1C,sBAAmD;iFAApB,MAAW;;;;;;;;;;;;;;GAAS;EACnD,AAAA,yBAA4E,4BAA7C,MAAe,EAAE,MAAe;;0DAA/D,sBAA4E;iFAA7C,MAAe;iFAAE,MAAe;;;;;;;;;;;;;;GAAa;EAE5E,AAAA,iBAGC;UAFO,KAAuB;IAC7B;;;;;;;2HAAqB,KAAG;;yEAAf;;GACV;EAED,AAAA,iBAGC,4BAHuB,KAAU;UAC1B,KAAiC;;iDAAJ,KAAG;IACtC;;;;;;;2HAAqB,KAAG;;yEAAf;;GACV;EAED,AAAA,gBAGC,4BAHsB,MAAe,EAAE,MAAe;UAC/C,KAAwC;;iDAAX,MAAI;iDAAE,MAAI;IAC7C;;;;;;;2HAAoB,KAAG;;yEAAf;;GACT;;;;;;;;;;;;;;;;IArBD;qCAAA;;;;;;;;;;;0GAAmC;KAAA;IACnC;qCAAA;;;;;;;;;;;0GAA+B;KAAA;IAC/B;qCAAA;;;;;;;;;;;0GAAkC;KAAA;;;;;;;;;;;;;;;;;;;;;;"
+}
