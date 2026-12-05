@@ -27,6 +27,16 @@ fn build_error(root: Option<&str>) -> EngineError {
 }
 
 #[test]
+fn is_node_builtin_follows_node_s_prefix_rules() {
+    for specifier in ["fs", "node:fs", "fs/promises", "node:test"] {
+        assert!(compact_engine::is_node_builtin(specifier), "{specifier}");
+    }
+    for specifier in ["test", "node:nope", "fs-extra", "@scope/fs", ""] {
+        assert!(!compact_engine::is_node_builtin(specifier), "{specifier}");
+    }
+}
+
+#[test]
 fn a_relative_project_root_is_refused() {
     assert!(matches!(
         build_error(Some("crates/compact-engine")),
