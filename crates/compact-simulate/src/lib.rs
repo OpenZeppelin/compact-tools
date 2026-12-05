@@ -103,15 +103,24 @@ pub enum Error {
         #[source]
         source: Box<compact_engine::EngineError>,
     },
-    /// A types file or directory cannot be written, read or removed, or the target holds
-    /// a file `compact-test` did not write.
+    /// A types file or directory cannot be written, read or removed.
     #[error("cannot write {}", path.display())]
     Write {
         /// The path that failed.
         path: PathBuf,
-        /// What the OS said, or why the path is refused.
+        /// What the OS said.
         #[source]
         source: std::io::Error,
+    },
+    /// The types target holds something the write must not touch. Nothing was written.
+    #[error("cannot write types into {}: {} {reason}", dir.display(), path.display())]
+    Refused {
+        /// The target directory.
+        dir: PathBuf,
+        /// The offending path at or under it.
+        path: PathBuf,
+        /// What is wrong with it, such as `is a symlink`.
+        reason: &'static str,
     },
 }
 
