@@ -509,15 +509,16 @@ fn timed_out(running: Running) -> Failure {
 
 /// Module URL prefixes of the runner's own frames: its built-ins, the engine's scripts and
 /// the boot module. A frame in any other built-in, the simulator's included, is kept.
-const RUNNER_FRAMES: [&str; 4] = [
+const RUNNER_FRAMES: [&str; 5] = [
     "engine:vitest:",
     "engine:compact-test/internal/",
+    "compact-engine:",
     "ext:",
     "engine-main:",
 ];
 
 /// Where a V8 stack line points: inside its trailing parentheses, else after `at `.
-fn frame_location(line: &str) -> &str {
+pub(crate) fn frame_location(line: &str) -> &str {
     let frame = line.strip_prefix("at ").unwrap_or(line);
     let frame = frame.strip_prefix("async ").unwrap_or(frame);
     frame
@@ -718,6 +719,7 @@ mod tests {
             at engine:vitest-x:3:1\n    \
             at async run (engine:vitest:12:3)\n    \
             at engine:compact-test/internal/runner:4:2\n    \
+            at Buffer.from (compact-engine:js/03_buffer.js:384:14)\n    \
             at new Promise (<anonymous>)\n    \
             at engine-main:compact-test:1:1\n    \
             at file:///root/stack.test.ts:5:3";

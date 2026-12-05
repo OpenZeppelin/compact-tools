@@ -258,3 +258,16 @@ fn a_frame_in_a_library_builtin_stays_in_the_stack() {
         ]
     );
 }
+
+#[test]
+fn the_engine_script_frames_of_a_node_error_are_dropped() {
+    let report = support::run("engine-frames");
+    let stack = report.files[0].tests[0].failures[0]
+        .stack
+        .as_deref()
+        .unwrap();
+    assert_eq!(
+        stack.lines().collect::<Vec<_>>(),
+        ["at decode (helper.test.ts:4:17)", "at helper.test.ts:8:3"]
+    );
+}
