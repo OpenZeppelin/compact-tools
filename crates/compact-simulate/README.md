@@ -1,64 +1,254 @@
 # compact-simulate
 
-Planned: nothing is implemented yet. Built in phase 4 (Dry simulator), with its live
-backend in phase 7 (Live backend), of the Rust tooling migration.
+[`@openzeppelin/compact-simulator`](../../packages/simulator) embedded in
+[`compact-test`](../compact-test): a spec that imports the package runs with no simulator
+package installed. Spec files, simulators and witnesses stay unchanged. Not published.
 
-The Compact simulator as a module built into [`compact-test`](../compact-test). It keeps
-the `@openzeppelin/compact-simulator` API that specs import today, so spec files,
-simulators and witnesses stay unchanged. It replaces
-[`packages/simulator`](../../packages/simulator): the dry half in phase 4, the rest in
-phase 7.
+- The API is the TypeScript package's: see its [README](../../packages/simulator/README.md)
+  and [exports](../../packages/simulator/src/index.ts). This crate adds no API for specs.
+- The embedded code is the package's TypeScript, not a port: one source tree, two ways
+  to load it. The TypeScript package stays, and both must behave the same.
+- The specs still need `@midnight-ntwrk/compact-runtime` installed, at the version their
+  contracts were compiled for. The package pins 0.21.0.
 
-## Provides
+## Use
 
-| Part | Phase | Target |
+A spec imports the package as it does under vitest:
+
+```ts
+import { createSimulator } from '@openzeppelin/compact-simulator';
+```
+
+From the project directory, with no `@openzeppelin/compact-simulator` in `node_modules`:
+
+```sh
+compact-test
+```
+
+- The module's exports are the package's: 19 names, the live ones included.
+- With no `@midnight-ntwrk/compact-runtime` at or above the root, every file that
+  imports the simulator fails at load: `TypeError: Cannot find package
+  '@midnight-ntwrk/compact-runtime' from <root>`.
+
+## How the sources are embedded
+
+| Built-in module | Source |
+|---|---|
+| `@openzeppelin/compact-simulator` | `export * from 'compact-simulate/internal/index.ts'` |
+| `compact-simulate/internal/<path>` | `packages/simulator/src/<path>`, types erased in place |
+
+- Every file under `packages/simulator/src` except `*.type-test.ts`: 24 sources, read
+  at build time. A unit test fails when the list and the directory differ.
+- Each source is its own built-in module. Its relative imports name the built-in at the
+  joined path (`.js` names the `.ts` one), so the package name and every relative
+  spelling of a file give one module instance.
+- The types are stripped once per process, before any spec runs. Erasure keeps every
+  line and column, so a stack frame names the `.ts` position:
+  `engine:compact-simulate/internal/factory/composeParts.ts:159:15` is line 159 of
+  `packages/simulator/src/factory/composeParts.ts`.
+- A source that needs more than erasure (an enum, a namespace with values, a parameter
+  property) fails the run before any spec, exit 2: `compact-test: cannot serve the
+  built-in @openzeppelin/compact-simulator: cannot strip <path>: ...`.
+- Specs cannot import `compact-simulate/internal/*`, by name or `engine:` URL, nor
+  `vi.mock` it. See [`compact-test`](../compact-test/README.md#limits).
+
+## Version
+
+- `VERSION` is the `version` of `packages/simulator/package.json`, `0.6.0`. A test
+  pins the two together.
+- The sources are this checkout's `packages/simulator/src`. They can be ahead of the npm
+  release that carries the same version number.
+
+## An installed package
+
+`compact-test` serves the built-in first. The `[test] simulator` key of `compact.toml`
+decides:
+
+| `[test] simulator` | An installed copy in a `node_modules` at or above the root | Specs get |
 |---|---|---|
-| Built-in module | 4 | `createSimulator`, `defineSimulator` and the dry backend |
-| Types file | 4 | Hand-written TypeScript declarations for the module |
-| `createLiveContext` | 7 | The live backend, built in |
+| absent | yes | the built-in, and one stderr line per run naming the installed copy and its version |
+| absent | no | the built-in |
+| `"builtin"` | either | the built-in, with no notice |
+| `"installed"` | yes | the installed copy |
+| `"installed"` | no | `Cannot find package '@openzeppelin/compact-simulator'` |
 
-- The API is the TypeScript package's. See its [README](../../packages/simulator/README.md)
-  and [exports](../../packages/simulator/src/index.ts).
-- Which of the package's other exports the module carries is not designed yet.
-- The module is JavaScript glue embedded in the binary. It runs on
-  [`compact-engine`](../compact-engine) over the project's installed
-  `@midnight-ntwrk/compact-runtime`, which matches the project's compiler pin.
+The notice, with an installed 0.5.0:
+
+```text
+compact-test: specs get the built-in @openzeppelin/compact-simulator 0.6.0; the installed 0.5.0 at /path/to/project/node_modules/@openzeppelin/compact-simulator is not loaded (set [test] simulator = "installed" to load it)
+```
+
+- It goes to stderr, once per run. stdout, the JSON report and the exit code are the
+  same with and without it.
+- It also prints when the two versions are equal (see [version](#version)). An
+  unreadable `package.json` shows `unknown`.
+- Set the key, to either value, to silence it. `--write-types` never prints it.
+- A workspace whose `node_modules` links the package itself counts as installed. In
+  this repository, after `yarn`, the root `node_modules` links `packages/simulator`, so
+  runs under it print the notice.
+- `"installed"` registers no simulator module: the package resolves from `node_modules`
+  as any package does, and the built-in is never a fallback.
+- Any other string exits 2: `[test] simulator must be "builtin" or "installed", not
+  "<value>"`.
+
+## Types
+
+`tsc` needs declarations for `@openzeppelin/compact-simulator` when the package is not
+installed. Write them into the project:
+
+```sh
+compact-test --write-types types/compact-simulator
+```
+
+Then point `paths` at them in `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "paths": {
+      "@openzeppelin/compact-simulator": ["./types/compact-simulator/index.ts"]
+    }
+  }
+}
+```
+
+- The set: `index.ts`, checked, and the 24 sources under `src/`, unchecked. `index.ts`
+  starts with `// Written by compact-test. Do not edit.`, each source with
+  `// @ts-nocheck` and then that line.
+- `index.ts` imports a type from `@midnight-ntwrk/compact-runtime`. With no runtime
+  installed, `tsc` fails on it with `TS2307`; runtime types never turn into `any`.
+- Checked with `moduleResolution` `nodenext` and `bundler`.
+- Costs: a tsconfig that emits also emits the simulator files, and a `rootDir` that
+  leaves the directory out fails with `TS6059`.
+- The command reads no `compact.toml`, runs no spec, and exits 0. The path is relative
+  to the current directory.
+- The directory must be absent, empty, or hold only files carrying the header. Those are
+  replaced and the ones no longer in the set removed, so a second run writes the same
+  bytes. Any other file, or a symlink, stops the write before anything changes: exit 2,
+  naming the path.
+- Run it again after upgrading `compact-test`.
+
+## Live exports
+
+- `createLiveContext`, `registerLiveBackend` and the other live exports are carried as
+  the package has them, so the export list is the package's.
+- `MIDNIGHT_BACKEND=live` selects the live backend as in the package: `create` needs a
+  registered backend or a `{ live }` option, else it throws.
+- A dry import loads no midnight-js package. `createLiveContext` imports
+  `@midnight-ntwrk/midnight-js-contracts` when called; that path is not checked on the
+  engine.
+- Planned: a live backend on the Rust chain stack ([`compact-wallet`](../compact-wallet),
+  [`compact-deploy`](../compact-deploy)). Nothing here submits a transaction.
+
+## Limits and differences
+
+- The default reporter prints one stack frame. For an error the simulator throws, that
+  frame is the built-in's (`engine:compact-simulate/internal/...`), a position in
+  `packages/simulator/src`, not a file of the project. The spec's own frame is in the
+  JSON report's `failureMessages`. vitest prints every frame.
+- The simulator's imports of `@midnight-ntwrk/compact-runtime` resolve from the test
+  root. A spec whose own import of the runtime finds another copy, in a `node_modules`
+  nested under the root, gets a second runtime instance beside the simulator's.
+- A spec that imports the simulator's sources by file path, as the package's own specs
+  do, loads them from disk, not from the built-in.
+- The runner's [differences from vitest](../compact-test/README.md#differences-from-vitest)
+  apply.
+
+## Rust API
+
+For a host other than `compact-test`: register `builtins()` with the engine, the entry
+included.
+
+| Item | What |
+|---|---|
+| `SPECIFIER` | `@openzeppelin/compact-simulator` |
+| `INTERNAL_PREFIX` | `compact-simulate/internal/`, the prefix of the per-file modules |
+| `VERSION` | The embedded package's version |
+| `sources()` | The embedded `.ts` files: path under `src` and text |
+| `builtins()` | The entry, then one stripped module per source. `Error::Strip` names the first source that fails |
+| `write_types(dir)` | The types set. `Error::Write` names the path that failed or was refused |
+
+```rust,no_run
+use compact_engine::{EngineError, RuntimeBuilder};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // A project with @midnight-ntwrk/compact-runtime installed.
+    let project = std::env::current_dir()?;
+    let builtins = compact_simulate::builtins()?;
+    compact_engine::run(move |builder: RuntimeBuilder| {
+        let mut builder = builder.project_root(project);
+        for builtin in builtins {
+            builder = builder.builtin_module(builtin.specifier.clone(), builtin.source.as_str());
+        }
+        let mut runtime = builder.build()?;
+        runtime.run_main_code(
+            "main",
+            "import { createSimulator } from '@openzeppelin/compact-simulator';
+             console.log(typeof createSimulator);",
+        )?;
+        Ok::<_, EngineError>(())
+    })??;
+    Ok(())
+}
+```
+
+The doc test compiles this block; it needs a runtime install to run.
 
 ## Depends on
 
 | Crate | For |
 |---|---|
-| [`compact-engine`](../compact-engine) | Running the compiled contract and the runtime |
-| [`compact-test`](../compact-test) | The binary that hosts the module |
-| The phase 6 chain stack: [`compact-wallet`](../compact-wallet), [`compact-deploy`](../compact-deploy) | The live backend's wallet, sync, proving and submit, phase 7 |
+| [`compact-engine`](../compact-engine) | `strip_types` |
 
-## Known constraints
+## Used by
 
-- Measured on a prototype runner: the TypeScript simulator 0.5.0, loaded from
-  `node_modules`, runs 92 of the 97 compact-contracts unit spec files with the same
-  per-test results as vitest. The 4 that fail to load are open in the
-  [`compact-test`](../compact-test/README.md#open) README.
-- Between phases 4 and 7 the TypeScript simulator and this module both exist. They must
-  behave the same.
-- The embedded sources are `packages/simulator/src` of this checkout, so they can be
-  ahead of the npm release that shares their version (`VERSION`, from its
-  `package.json`).
-- The live harness stays on Node and vitest until phase 7.
-- The live backend submits transactions. On the deploy prototype a circuit call on a
-  compactc 0.36.0 artifact is proved, then rejected; see
-  [`compact-deploy`](../compact-deploy). That rejection blocks phase 7.
-- No Rust indexer client exists. Deploys need none.
+[`compact-test`](../compact-test): it serves `builtins()` to every spec file and writes
+the types with `--write-types`.
 
-## Open
+## Tests
 
-- The live backend's wallet and private-state store: depends on the scope of
-  [`compact-wallet`](../compact-wallet).
-- An indexer client, only if the live backend needs indexer queries.
-- The root cause of the rejected 0.36.0 circuit call.
+```sh
+npm ci --ignore-scripts --no-audit --no-fund --prefix crates/compact-simulate/tests/fixtures/package-specs
+cargo test -p compact-simulate
+```
+
+- From the repo root. CI runs the same install before `cargo test --workspace`.
+- The guard, `tests/package_specs.rs`, copies the package's `test/` and `src/` into a
+  temp tree with the committed artifacts, links `node_modules` to the fixture install,
+  and runs every spec through `compact-test` with `src` served by the built-ins. Every
+  test must pass: a new skip in the package's specs fails it too. Unix only.
+- Without the fixture install the guard fails, naming the `npm ci` command. It never
+  skips.
+- It also checks: a source copy where every file throws still passes (nothing loads
+  from disk); a built-in whose body throws fails the run; a one-line change to
+  `core/ContractSimulator.ts` fails the 2 tests vitest fails; every built-in links;
+  the entry exports what `src/index.ts` exports.
+- The fixture installs `@midnight-ntwrk/compact-runtime` at the package's pin, and no
+  midnight-js package. A test holds each.
+
+The committed artifacts in `tests/fixtures/artifacts` are the package's sample contracts
+compiled with compactc 0.36.0. `tests/fixtures/sample-contracts.sha256` holds each
+sample contract's SHA-256. When a sample contract changes,
+`committed_artifacts_match_the_sample_contracts` fails; it compares the hashes only.
+Regenerate both from the repo root:
+
+```sh
+cargo run -p compact-build --bin compact-compiler -- +0.36.0 --src packages/simulator/test/fixtures/sample-contracts --out crates/compact-simulate/tests/fixtures/artifacts --skip-zk
+(cd packages/simulator/test/fixtures/sample-contracts && sha256sum *.compact) > crates/compact-simulate/tests/fixtures/sample-contracts.sha256
+```
 
 ## Exit test
 
-- Phase 4: the simulator package's own tests pass on the built-in module. Then the 97
-  compact-contracts unit spec files pass unchanged. The 4 that import the live-harness
-  stack depend on how [`compact-test`](../compact-test) handles them.
-- Phase 7: the compact-contracts live suite passes.
+Local measurements, not run in CI:
+
+- The package's 20 spec files, 225 tests, unedited, run under `compact-test` with `src`
+  served by the built-in. Per file and per test, names and statuses equal vitest
+  5.1.1's on the TypeScript sources.
+- With every `src` file throwing on load, the run still passes. A built-in whose body
+  throws fails it.
+- Three one-line behaviour changes, applied to the built-in only, fail the same tests
+  they fail under vitest on the changed `src`: 8, 2 and 6.
+- compact-contracts at `a33034cc`, its 103 unit spec files, unedited, with the npm
+  0.5.0 simulator installed and shadowed: 98 files match vitest 5.0.1 per test. The 5
+  privacy specs fail to load: `node:diagnostics_channel.tracingChannel is not
+  available`. With `simulator = "installed"`, the same 98 match.

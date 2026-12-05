@@ -115,6 +115,11 @@ pub enum Error {
     },
 }
 
+/// Compiles the README's `no_run` example.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExample;
+
 #[cfg(test)]
 mod tests {
     use super::*;
