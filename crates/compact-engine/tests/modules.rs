@@ -375,8 +375,81 @@ fn a_builtin_module_is_served_by_its_exact_specifier() {
     assert_eq!(value, json!(7));
 }
 
+/// Built-ins under one namespace that import each other by relative paths.
+fn with_namespace<T: Send + 'static>(
+    f: impl FnOnce(&mut Runtime) -> Result<T, EngineError> + Send + 'static,
+) -> Result<T, EngineError> {
+    support::with_fixture(
+        "api",
+        |builder| {
+            builder
+                .builtin_module(
+                    "ns/lib/a.ts",
+                    "import { box } from '../util/b.js';
+                     import { box as same } from '../util/b.ts';
+                     import { c } from './c.ts';
+                     export const late = () => import('../util/b.js').then((m) => m.box);
+                     export { box, same, c };",
+                )
+                .builtin_module("ns/util/b.ts", "export const box = {};")
+                .builtin_module("ns/lib/c.ts", "export const c = 'c';")
+        },
+        f,
+    )
+}
+
 #[test]
-fn a_relative_import_from_a_builtin_module_fails() {
+fn a_relative_import_from_a_builtin_joins_its_path_once_per_module() {
+    let value = with_namespace(|runtime| {
+        runtime.run_main_code(
+            "main",
+            "import { box, same, c, late } from 'ns/lib/a.ts';
+             import { box as bare } from 'ns/util/b.ts';
+             globalThis.value = [box === same, box === bare, (await late()) === box, c];",
+        )?;
+        support::eval_json(runtime, "globalThis.value")
+    })
+    .unwrap();
+    assert_eq!(value, json!([true, true, true, "c"]));
+}
+
+#[test]
+fn a_js_builtin_wins_over_the_ts_one_and_no_extension_is_guessed() {
+    let errors = support::with_fixture(
+        "api",
+        |builder| {
+            builder
+                .builtin_module(
+                    "ns/load.ts",
+                    "export const load = (s) => import(s).then((m) => m.which);",
+                )
+                .builtin_module("ns/x.js", "export const which = 'js';")
+                .builtin_module("ns/x.ts", "export const which = 'ts';")
+                .builtin_module("ns/y.ts", "export const which = 'ts';")
+        },
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import { load } from 'ns/load.ts';
+                 const settle = (s) => load(s).then((v) => v, (e) => e.message);
+                 globalThis.value = [
+                   await settle('./x.js'), await settle('./x.ts'), await settle('./y.js'),
+                   await settle('./y'), await settle('./y.mjs'),
+                 ];",
+            )?;
+            support::eval_json(runtime, "globalThis.value")
+        },
+    )
+    .unwrap();
+    let errors = errors.as_array().unwrap();
+    assert_eq!(errors[..3], [json!("js"), json!("ts"), json!("ts")]);
+    for error in &errors[3..] {
+        assert!(error.as_str().unwrap().contains("is registered"), "{error}");
+    }
+}
+
+#[test]
+fn a_relative_import_from_a_flat_builtin_name_fails() {
     let error = script_error(
         support::with_fixture(
             "api",
@@ -389,6 +462,118 @@ fn a_relative_import_from_a_builtin_module_fails() {
     assert_eq!(
         error.code.as_deref(),
         Some("ERR_UNSUPPORTED_RESOLVE_REQUEST")
+    );
+    assert!(
+        error.message.contains("has no directory"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn a_relative_import_from_a_builtin_never_reads_the_disk() {
+    // `exports.mjs` exists in the project root; no built-in has that name.
+    let error = script_error(
+        support::with_fixture(
+            "api",
+            |builder| builder.builtin_module("ns/a.ts", "import './exports.mjs';"),
+            |runtime| runtime.run_main_code("main", "import 'ns/a.ts';").map(drop),
+        )
+        .unwrap_err(),
+    );
+    assert_eq!(
+        error.code.as_deref(),
+        Some("ERR_UNSUPPORTED_RESOLVE_REQUEST")
+    );
+    assert!(
+        error
+            .message
+            .contains("no built-in module \"ns/exports.mjs\" is registered"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn a_relative_import_cannot_climb_out_of_its_builtin_namespace() {
+    let errors = support::with_fixture(
+        "api",
+        |builder| {
+            builder
+                .builtin_module("ns/lib/a.ts", "export const load = (s) => import(s);")
+                .builtin_module("ns/b.ts", "export {};")
+                .builtin_module("vitest", "export {};")
+        },
+        |runtime| {
+            runtime.run_main_code(
+                "main",
+                "import { load } from 'ns/lib/a.ts';
+                 const settle = (s) => load(s).then(() => 'loaded', (e) => e.message);
+                 globalThis.value = [
+                   await settle('../b.ts'), await settle('../../vitest'),
+                   await settle('../../ns/b.ts'), await settle('/ns/b.ts'),
+                   await settle('../b.ts?v=1'), await settle('../b.ts#x'),
+                   await settle('../b%2Ets'),
+                 ];",
+            )?;
+            support::eval_json(runtime, "globalThis.value")
+        },
+    )
+    .unwrap();
+    let errors = errors.as_array().unwrap();
+    assert_eq!(errors[0], json!("loaded"));
+    for (error, reason) in errors[1..].iter().zip([
+        "climbs out",
+        "climbs out",
+        "has no directory",
+        "cannot hold",
+        "cannot hold",
+        "cannot hold",
+    ]) {
+        assert!(error.as_str().unwrap().contains(reason), "{error}");
+    }
+}
+
+/// A request's specifier and the URL the engine resolved it to.
+type Resolution = (String, Option<String>);
+
+/// Records each request's resolution.
+struct Urls(Rc<RefCell<Vec<Resolution>>>);
+
+impl ModuleHook for Urls {
+    fn substitute(&self, request: &Request<'_>) -> Option<Substitution> {
+        self.0.borrow_mut().push((
+            request.specifier.to_owned(),
+            request.resolved.map(Url::to_string),
+        ));
+        None
+    }
+}
+
+#[test]
+fn the_hook_sees_a_joined_builtin_url() {
+    let seen = compact_engine::run(|builder: RuntimeBuilder| {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let result = builder
+            .project_root(support::fixture("api"))
+            .builtin_module("ns/lib/a.ts", "import '../b.js';")
+            .builtin_module("ns/b.ts", "export {};")
+            .module_hook(Urls(Rc::clone(&seen)))
+            .build()
+            .and_then(|mut runtime| runtime.run_main_code("main", "import 'ns/lib/a.ts';"));
+        result.map(|_| seen.take())
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        seen,
+        [
+            (
+                "ns/lib/a.ts".to_owned(),
+                Some("engine:ns/lib/a.ts".to_owned())
+            ),
+            ("../b.js".to_owned(), Some("engine:ns/b.ts".to_owned())),
+        ]
     );
 }
 

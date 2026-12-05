@@ -155,13 +155,7 @@ impl Loader {
                 .and_then(|path| path.parent().map(Path::to_path_buf))
                 .ok_or_else(|| not_found(specifier))?,
             BUILTIN_SCHEME if is_relative(specifier) => {
-                return Err(CodedError::new(
-                    "TypeError",
-                    "ERR_UNSUPPORTED_RESOLVE_REQUEST",
-                    format!(
-                        "Failed to resolve module specifier \"{specifier}\" from \"{referrer}\": a built-in module has no directory"
-                    ),
-                ));
+                return self.relative_builtin(specifier, referrer);
             }
             // `engine-main:` code resolves relative specifiers against the project root;
             // built-ins and facades resolve bare ones from it.
@@ -172,6 +166,27 @@ impl Loader {
             ImportKind::Require => Mode::Require,
         };
         resolved_url(self.resolver.resolve(specifier, &base_dir, mode)?)
+    }
+
+    /// A relative import from a built-in names the registered built-in at the joined
+    /// path, never a file. A `.js` path names the `.ts` built-in when no `.js` one exists.
+    fn relative_builtin(&self, specifier: &str, referrer: &Url) -> Result<Url, CodedError> {
+        let unsupported = |reason: &str| {
+            CodedError::new(
+                "TypeError",
+                "ERR_UNSUPPORTED_RESOLVE_REQUEST",
+                format!(
+                    "Failed to resolve module specifier \"{specifier}\" from \"{referrer}\": {reason}"
+                ),
+            )
+        };
+        let joined = join_builtin(referrer.path(), specifier).map_err(unsupported)?;
+        let ts = joined.strip_suffix(".js").map(|stem| format!("{stem}.ts"));
+        std::iter::once(joined.as_str())
+            .chain(ts.as_deref())
+            .filter_map(builtin_url)
+            .find(|url| self.builtins.contains_key(url))
+            .ok_or_else(|| unsupported(&format!("no built-in module \"{joined}\" is registered")))
     }
 
     /// A module's URL, or a script's name. A script named by an absolute path is that
@@ -478,6 +493,40 @@ fn real_file_url(url: &Url) -> Result<Url, CodedError> {
         .ok_or_else(|| not_found(url.as_str()))
 }
 
+/// `specifier` joined to the directory of the built-in name `base`. The join keeps the
+/// first segment of `base`, so a built-in reaches only names in its own namespace; a
+/// name with no `/` has no directory.
+///
+/// # Errors
+/// Why the specifier names no built-in.
+fn join_builtin(base: &str, specifier: &str) -> Result<String, &'static str> {
+    const NO_DIRECTORY: &str = "a built-in module has no directory";
+    if !(specifier.starts_with("./") || specifier.starts_with("../")) {
+        return Err(NO_DIRECTORY);
+    }
+    if specifier.contains(['?', '#', '%']) {
+        return Err("a relative import from a built-in module cannot hold '?', '#' or '%'");
+    }
+    let mut parts: Vec<&str> = base.split('/').collect();
+    parts.pop();
+    if parts.is_empty() {
+        return Err(NO_DIRECTORY);
+    }
+    for segment in specifier.split('/') {
+        match segment {
+            "." | "" => {}
+            ".." => {
+                parts.pop();
+                if parts.is_empty() {
+                    return Err("it climbs out of the built-in module's namespace");
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    Ok(parts.join("/"))
+}
+
 fn is_relative(specifier: &str) -> bool {
     specifier == "."
         || specifier == ".."
@@ -559,6 +608,51 @@ mod tests {
     #[test]
     fn invalid_utf8_decodes_to_replacement_characters() {
         assert_eq!(lossy_utf8(b"a\xffb".to_vec()), "a\u{fffd}b");
+    }
+
+    #[test]
+    fn a_builtin_join_removes_dot_segments_inside_its_namespace() {
+        assert_eq!(
+            join_builtin("ns/lib/a.ts", "../util/b.js"),
+            Ok("ns/util/b.js".to_owned())
+        );
+        assert_eq!(
+            join_builtin("ns/a.ts", "./b/./c/../d.ts"),
+            Ok("ns/b/d.ts".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_builtin_join_that_pops_the_first_segment_is_refused() {
+        for (base, specifier) in [
+            ("ns/a.ts", "../b.ts"),
+            ("ns/lib/a.ts", "../../vitest"),
+            ("ns/lib/a.ts", "../../ns/b.ts"),
+            ("ns/lib/a.ts", "../../../compact-test/internal/runner"),
+            ("ns/lib/a.ts", "./x/../../../b.ts"),
+        ] {
+            assert!(
+                join_builtin(base, specifier)
+                    .unwrap_err()
+                    .contains("climbs out"),
+                "{base} {specifier}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_builtin_join_refuses_queries_absolute_paths_and_a_flat_referrer() {
+        for (base, specifier) in [
+            ("ns/a.ts", "./b.ts?v=1"),
+            ("ns/a.ts", "./b.ts#x"),
+            ("ns/a.ts", "./b%2Ets"),
+            ("ns/a.ts", "/ns/b.ts"),
+            ("ns/a.ts", ".."),
+            ("ns/a.ts", "."),
+            ("virtual", "./b.ts"),
+        ] {
+            assert!(join_builtin(base, specifier).is_err(), "{base} {specifier}");
+        }
     }
 
     #[test]
