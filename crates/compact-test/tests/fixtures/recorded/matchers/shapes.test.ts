@@ -361,6 +361,29 @@ describe('toThrow a thrown value by kind of argument', () => {
   });
 });
 
+const oddMessages: [string, unknown][] = [
+  ['5', 5],
+  ['null', null],
+  ['{}', {}],
+];
+
+describe('toThrow a thrown object whose message is not a string', () => {
+  for (const [label, message] of oddMessages) {
+    it(`${label} against 'm'`, () => {
+      expect(throwing({ message })).toThrow('m');
+    });
+    it(`not with ${label} against 'm'`, () => {
+      expect(throwing({ message })).not.toThrow('m');
+    });
+    it(`${label} against /m/`, () => {
+      expect(throwing({ message })).toThrow(/m/);
+    });
+    it(`not with ${label} against /m/`, () => {
+      expect(throwing({ message })).not.toThrow(/m/);
+    });
+  }
+});
+
 describe('toThrow a thrown non-error', () => {
   it('a number against its text', () => {
     expect(throwing(42)).toThrow('42');
