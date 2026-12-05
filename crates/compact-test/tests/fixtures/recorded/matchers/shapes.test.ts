@@ -391,6 +391,12 @@ describe('toThrow a thrown non-error', () => {
   it('a number against a regexp', () => {
     expect(throwing(42)).toThrow(/42/);
   });
+  it('a number against any text', () => {
+    expect(throwing(42)).toThrow(/./);
+  });
+  it('a plain object against any text', () => {
+    expect(throwing({})).toThrow(/./);
+  });
   it('a plain object against its text', () => {
     expect(throwing({})).toThrow('object');
   });
