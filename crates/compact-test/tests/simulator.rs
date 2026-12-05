@@ -219,6 +219,42 @@ fn the_shadow_notice_names_an_installed_copy_of_the_same_version() {
 }
 
 #[test]
+fn the_shadow_notice_names_a_copy_installed_below_the_root() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = project(&temp, "project", None, "builtin", &[]);
+    let fake = install_fake(
+        &project.join("pkg/node_modules"),
+        &fake_package_json("0.5.0"),
+    );
+    std::fs::write(project.join("pkg/which.test.ts"), WHICH_SPEC).unwrap();
+    let (report, notices) = run(&project, 1);
+    assert_eq!(report.files.len(), 1);
+    assert_passed(&report);
+    assert_eq!(notices, [(fake, "0.5.0".to_owned())]);
+}
+
+#[test]
+fn no_shadow_notice_when_no_module_imports_the_package() {
+    let temp = tempfile::tempdir().unwrap();
+    install_fake(
+        &temp.path().join("node_modules"),
+        &fake_package_json("0.5.0"),
+    );
+    let spec =
+        "import { expect, it } from 'vitest';\n\nit('runs', () => {\n  expect(1).toBe(1);\n});\n";
+    let project = project(
+        &temp,
+        "project",
+        None,
+        "builtin",
+        &[("plain.test.ts", spec)],
+    );
+    let (report, notices) = run(&project, 1);
+    assert_passed(&report);
+    assert!(notices.is_empty(), "{notices:?}");
+}
+
+#[test]
 fn a_spec_imports_the_package_by_name_and_gets_one_module() {
     let temp = tempfile::tempdir().unwrap();
     // A package that imports the simulator by name, found walking up from the project.

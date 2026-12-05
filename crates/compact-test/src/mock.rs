@@ -18,8 +18,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
 
 use compact_engine::{ModuleHook, Request, Substitution, Url};
 use deno_core::{OpState, op2};
@@ -133,6 +134,10 @@ fn names_internal_module(request: &Request<'_>) -> bool {
             .is_some_and(|url| url.scheme() == "engine" && internal(url.path()))
 }
 
+/// The first installed `@openzeppelin/compact-simulator` that the built-in shadowed in a
+/// run: its directory and version. Shared by every file's hook.
+pub(crate) type Shadowed = Arc<OnceLock<(PathBuf, String)>>;
+
 /// The one module hook, in three steps; the first that applies decides:
 ///
 /// 1. A spec's import of an internal module fails.
@@ -145,6 +150,42 @@ pub(crate) struct MockHook {
     pub mocks: SharedMocks,
     /// Canonical directories and their built-in prefixes.
     pub redirects: Vec<(PathBuf, String)>,
+    /// Set when a project module gets the built-in simulator while a copy is installed
+    /// where Node would find it; `None` when `[test] simulator` is set.
+    pub shadowed: Option<Shadowed>,
+}
+
+/// Records the installed simulator that `request` would have loaded, when it is a project
+/// module's request for the package name and the built-in serves it.
+fn note_shadowed(shadowed: &Shadowed, request: &Request<'_>) {
+    let serves_builtin = request.specifier == compact_simulate::SPECIFIER
+        && request
+            .resolved
+            .is_some_and(|url| url.scheme() == "engine" && url.path() == request.specifier);
+    if shadowed.get().is_some() || !serves_builtin || request.referrer.scheme() != "file" {
+        return;
+    }
+    let Ok(importer) = request.referrer.to_file_path() else {
+        return;
+    };
+    if let Some(found) = importer.parent().and_then(installed_simulator) {
+        let _ = shadowed.set(found);
+    }
+}
+
+/// The nearest installed `@openzeppelin/compact-simulator` at or above `dir`, as Node
+/// would find it, with its version (`unknown` when its `package.json` cannot be read).
+fn installed_simulator(dir: &Path) -> Option<(PathBuf, String)> {
+    let dir = dir
+        .ancestors()
+        .map(|dir| dir.join("node_modules").join(compact_simulate::SPECIFIER))
+        .find(|dir| dir.is_dir())?;
+    let version = std::fs::read_to_string(dir.join("package.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|package| package.get("version")?.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "unknown".to_owned());
+    Some((dir, version))
 }
 
 impl ModuleHook for MockHook {
@@ -165,6 +206,9 @@ impl ModuleHook for MockHook {
             .or_insert_with(|| request.referrer.clone());
         if let Some(facade) = table.facades.get(request.specifier) {
             return Url::from_file_path(facade).ok().map(Substitution::Url);
+        }
+        if let Some(shadowed) = &self.shadowed {
+            note_shadowed(shadowed, request);
         }
         if request.referrer.scheme() == MAIN_SCHEME {
             return None;
@@ -250,6 +294,7 @@ mod tests {
         let hook = MockHook {
             mocks: Rc::clone(&mocks),
             redirects: Vec::new(),
+            shadowed: None,
         };
         let referrer = Url::parse("file:///root/a.test.ts").unwrap();
         let request = Request {
@@ -282,6 +327,7 @@ mod tests {
         let hook = MockHook {
             mocks: Rc::new(RefCell::new(table(temp.path()))),
             redirects: vec![(PathBuf::from("/root/src"), "sim/".to_owned())],
+            shadowed: None,
         };
         let spec = Url::parse("file:///root/test/a.test.ts").unwrap();
         let nested = Url::parse("file:///root/src/live/x.ts").unwrap();
@@ -308,6 +354,7 @@ mod tests {
         let hook = MockHook {
             mocks: Rc::new(RefCell::new(table(temp.path()))),
             redirects: Vec::new(),
+            shadowed: None,
         };
         let spec = Url::parse("file:///root/a.test.ts").unwrap();
         let internal = Url::parse("engine:compact-simulate/internal/index.ts").unwrap();
@@ -341,6 +388,7 @@ mod tests {
         let hook = MockHook {
             mocks: Rc::new(RefCell::new(mocks)),
             redirects: vec![(PathBuf::from("/root/src"), "sim/".to_owned())],
+            shadowed: None,
         };
         let spec = Url::parse("file:///root/a.test.ts").unwrap();
         let under = Url::parse("file:///root/src/index.ts").unwrap();
