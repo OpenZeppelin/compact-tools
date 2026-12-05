@@ -44,8 +44,8 @@ compact-test
   spelling of a file give one module instance.
 - The types are stripped once per process, before any spec runs. Erasure keeps every
   line and column, so a stack frame names the `.ts` position:
-  `engine:compact-simulate/internal/factory/composeParts.ts:159:15` is line 159 of
-  `packages/simulator/src/factory/composeParts.ts`.
+  `engine:compact-simulate/internal/<path>:<line>:<col>` is that line and column of
+  `packages/simulator/src/<path>`.
 - A source that needs more than erasure (an enum, a namespace with values, a parameter
   property) fails the run before any spec, exit 2: `compact-test: cannot serve the
   built-in @openzeppelin/compact-simulator: cannot strip <path>: ...`.
@@ -239,13 +239,13 @@ cargo run -p compact-build --bin compact-compiler -- +0.36.0 --src packages/simu
 
 ## Exit test
 
-Local measurements, not run in CI:
+CI runs the guard: the package's specs all pass on the built-in, the two throwing
+controls hold, and one behaviour change fails the tests vitest fails. Measured locally,
+with the titles that carry random values (`SampleZOwnable`, `ZOwnablePK`) normalised:
 
 - The package's 20 spec files, 225 tests, unedited, run under `compact-test` with `src`
   served by the built-in. Per file and per test, names and statuses equal vitest
   5.1.1's on the TypeScript sources.
-- With every `src` file throwing on load, the run still passes. A built-in whose body
-  throws fails it.
 - Three one-line behaviour changes, applied to the built-in only, fail the same tests
   they fail under vitest on the changed `src`: 8, 2 and 6.
 - compact-contracts at `a33034cc`, its 103 unit spec files, unedited, with the npm
