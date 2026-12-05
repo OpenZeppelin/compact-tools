@@ -173,8 +173,13 @@ fn note_shadowed(shadowed: &Shadowed, request: &Request<'_>) {
     }
 }
 
+/// The most characters of an installed version that the notice shows.
+const SHOWN_VERSION_CHARS: usize = 32;
+
 /// The nearest installed `@openzeppelin/compact-simulator` at or above `dir`, as Node
 /// would find it, with its version (`unknown` when its `package.json` cannot be read).
+/// The version comes from `node_modules`, so control characters are dropped and it is
+/// cut to 32 characters before it reaches a terminal.
 fn installed_simulator(dir: &Path) -> Option<(PathBuf, String)> {
     let dir = dir
         .ancestors()
@@ -183,7 +188,16 @@ fn installed_simulator(dir: &Path) -> Option<(PathBuf, String)> {
     let version = std::fs::read_to_string(dir.join("package.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|package| package.get("version")?.as_str().map(str::to_owned))
+        .and_then(|package| {
+            let version = package.get("version")?.as_str()?;
+            Some(
+                version
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(SHOWN_VERSION_CHARS)
+                    .collect(),
+            )
+        })
         .unwrap_or_else(|| "unknown".to_owned());
     Some((dir, version))
 }

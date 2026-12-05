@@ -234,6 +234,43 @@ fn the_shadow_notice_names_a_copy_installed_below_the_root() {
 }
 
 #[test]
+fn the_shadow_notice_strips_control_characters_and_cuts_the_version() {
+    let temp = tempfile::tempdir().unwrap();
+    let version = "1.0\n\u{1b}[31mcompact-test: FAKE LINE and more";
+    let package_json = serde_json::json!({
+        "name": "@openzeppelin/compact-simulator",
+        "version": version,
+        "type": "module",
+        "exports": { ".": "./index.js" },
+    });
+    let fake = install_fake(&temp.path().join("node_modules"), &package_json.to_string());
+    let project = project(
+        &temp,
+        "project",
+        None,
+        "builtin",
+        &[("which.test.ts", WHICH_SPEC)],
+    );
+    let shown = "1.0[31mcompact-test: FAKE LINE a";
+    let (_, notices) = run(&project, 1);
+    assert_eq!(notices, [(fake.clone(), shown.to_owned())]);
+    let output = support::binary(&project)
+        .args(["--json", "-"])
+        .env("TMPDIR", temp.path())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!(
+            "compact-test: specs get the built-in @openzeppelin/compact-simulator {}; the installed {shown} at {} is not loaded (set [test] simulator = \"installed\" to load it)\n",
+            compact_simulate::VERSION,
+            fake.display()
+        )
+    );
+}
+
+#[test]
 fn no_shadow_notice_when_no_module_imports_the_package() {
     let temp = tempfile::tempdir().unwrap();
     install_fake(
