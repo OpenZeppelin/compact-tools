@@ -123,9 +123,10 @@ pub trait Listener {
     /// a link to a file that `include`, `exclude` and the filters would keep, or a link to
     /// a directory that `exclude` keeps and the filters reach (all of them with no filter).
     fn skipped_symlink(&mut self, _relative: &str) {}
-    /// Specs get the built-in `@openzeppelin/compact-simulator` while a copy is installed
-    /// in a `node_modules` at or above the test root, and `compact.toml` has no
-    /// `[test] simulator` key. Called once per run, after [`started`](Self::started),
+    /// A project module imported `@openzeppelin/compact-simulator` and got the built-in
+    /// while Node, walking up from that module, would find an installed copy, and
+    /// `compact.toml` has no `[test] simulator` key. Called at most once per run, before
+    /// [`file_done`](Self::file_done) of the first file that finished after the import,
     /// with the installed package's directory and version (`unknown` when its
     /// `package.json` cannot be read), equal versions included: the built-in sources can
     /// be ahead of the release that shares their version.
@@ -180,11 +181,7 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
     for link in &discovered.skipped_symlinks {
         listener.skipped_symlink(link);
     }
-    if config.simulator == config::Simulator::Default
-        && let Some((installed, version)) = installed_simulator(&config.root)
-    {
-        listener.simulator_shadowed(&installed, &version);
-    }
+    let shadowed = (config.simulator == config::Simulator::Default).then(mock::Shadowed::default);
     let files = discovered.files;
     // `[test.env]` goes on top: the engine keeps the last value given for a name.
     let mut env = options.env.clone();
@@ -207,13 +204,21 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
         redirects,
         collect_deadline: options.collect_deadline,
         temp_dir: options.temp_dir.clone(),
+        shadowed: shadowed.clone(),
     });
     let mut reports = Vec::with_capacity(files.len());
+    let mut notified = false;
     schedule::schedule(
         files,
         options.jobs,
         |spec| file::run_file(&context, spec),
         |report| {
+            if !notified
+                && let Some((installed, version)) = shadowed.as_deref().and_then(|slot| slot.get())
+            {
+                listener.simulator_shadowed(installed, version);
+                notified = true;
+            }
             listener.file_done(&report);
             reports.push(report);
         },
@@ -225,22 +230,6 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
         duration: clock.elapsed(),
         name_pattern: options.test_name_pattern.is_some(),
     })
-}
-
-/// The nearest installed `@openzeppelin/compact-simulator` at or above `root`, with its
-/// version. Each ancestor's `node_modules` counts: a workspace hoists packages to its
-/// root, above the test root.
-fn installed_simulator(root: &Path) -> Option<(PathBuf, String)> {
-    let dir = root
-        .ancestors()
-        .map(|dir| dir.join("node_modules").join(compact_simulate::SPECIFIER))
-        .find(|dir| dir.is_dir())?;
-    let version = std::fs::read_to_string(dir.join("package.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|package| package.get("version")?.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "unknown".to_owned());
-    Some((dir, version))
 }
 
 /// The real path of a redirect directory. A missing one fails the run: silently off, it

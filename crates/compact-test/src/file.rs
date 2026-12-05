@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 use compact_engine::{Arg, Console, EngineError, Runtime, RuntimeBuilder, Url};
 
 use crate::discover::SpecFile;
-use crate::mock::{MockHook, MockTable, SharedMocks};
+use crate::mock::{MockHook, MockTable, Shadowed, SharedMocks};
 use crate::ops::{
     self, ErrorPayload, FileState, Outcome, Plan, Shared, Sink, SuiteErrorKind, Watch, Watcher,
 };
@@ -51,6 +51,8 @@ pub(crate) struct Context {
     pub collect_deadline: Duration,
     /// Where each file's mock facades go.
     pub temp_dir: PathBuf,
+    /// Filled by the hooks when the built-in simulator shadows an installed copy.
+    pub shadowed: Option<Shadowed>,
 }
 
 /// Runs one spec file on a new JS thread and reports it, watching its deadline from the
@@ -197,6 +199,7 @@ fn drive(builder: RuntimeBuilder, context: &Context, spec: &SpecFile, state: &Sh
         .module_hook(MockHook {
             mocks: Rc::clone(&mocks),
             redirects: context.redirects.clone(),
+            shadowed: context.shadowed.clone(),
         })
         .extension(ops::extension())
         .build();
