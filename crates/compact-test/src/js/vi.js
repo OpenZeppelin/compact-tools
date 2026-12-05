@@ -128,12 +128,12 @@ function makeMock(impl, label, shown) {
   return spy;
 }
 
-/** Calls `next` with `self`, or, under `new`, constructs with it for `target`. */
-function invoke(spy, next, self, args, target) {
+/** Calls `next` on `receiver`, or, under `new`, constructs with it for `target`. */
+function invoke(spy, next, receiver, args, target) {
   if (target === undefined) {
-    return next === undefined ? undefined : next.apply(self, args);
+    return next === undefined ? undefined : next.apply(receiver, args);
   }
-  if (next === undefined) return self;
+  if (next === undefined) return receiver;
   reparent(spy, next);
   return construct(next, args, target);
 }
