@@ -14,6 +14,18 @@ fn a_lazily_imported_mock_behaves_as_vitest_recorded() {
     .check();
 }
 
+#[test]
+fn to_have_been_called_behaves_as_vitest_recorded() {
+    support::recorded::Case {
+        group: "mock",
+        name: "called",
+        filter: "called.test.ts",
+        configure: support::recorded::pinned,
+        differences: &[],
+    }
+    .check();
+}
+
 use compact_test::{FileErrorKind, TestStatus};
 
 use support::{file, first_messages, statuses};

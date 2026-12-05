@@ -301,6 +301,7 @@ The titles render as vitest 5.1.1 rendered them in the recorded fixtures.
 | `toBeTypeOf` | `typeof` |
 | `toBeDefined`, `toBeUndefined`, `toBeNull` | Strict checks |
 | `toBeGreaterThan`, `toBeGreaterThanOrEqual`, `toBeLessThan`, `toBeLessThanOrEqual` | `number` or `bigint` on both sides |
+| `toHaveBeenCalled()` | At least one call of a `vi.fn()` |
 | `toHaveBeenCalledWith(...args)` | Some call of a `vi.fn()` had the same argument count and deeply equal arguments |
 | `toHaveBeenCalledTimes(n)` | Exactly `n` calls |
 

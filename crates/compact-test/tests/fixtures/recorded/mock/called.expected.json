@@ -1,0 +1,33 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "called.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "toHaveBeenCalled > passes once a mock was called",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toHaveBeenCalled > fails on a mock never called",
+          "status": "failed",
+          "message": "AssertionError: expected \"vi.fn()\" to be called at least once"
+        },
+        {
+          "name": "toHaveBeenCalled > fails under not on a mock called twice",
+          "status": "failed",
+          "message": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times"
+        },
+        {
+          "name": "toHaveBeenCalled > fails on a plain function",
+          "status": "failed",
+          "message": "TypeError: [Function] is not a spy or a call to a spy!"
+        }
+      ]
+    }
+  ]
+}

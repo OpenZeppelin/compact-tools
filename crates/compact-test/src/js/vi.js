@@ -185,6 +185,18 @@ function spyState(actual) {
 }
 
 addMatchers({
+  toHaveBeenCalled(actual) {
+    const count = spyState(actual).calls.length;
+    return {
+      pass: count > 0,
+      message: (not) => {
+        if (not) {
+          return `expected "vi.fn()" to not be called at all, but actually been called ${count} times`;
+        }
+        return 'expected "vi.fn()" to be called at least once';
+      },
+    };
+  },
   toHaveBeenCalledWith(actual, ...args) {
     const calls = spyState(actual).calls;
     const matches = (call) =>
