@@ -159,6 +159,7 @@ fn main() -> Result<(), EngineError> {
 | Load another module | `import(specifier)`, resolved from the project root |
 | Call an export | `call(&module, export, &[Arg])`: `Arg::Json`, `Arg::Bytes` or `Arg::Value` |
 | Run a classic script | `execute_script(name, source)` returns its completion value |
+| Serve TypeScript as a built-in module | `strip_types(name, source)`, on any thread, then `builtin_module` |
 | Run pending timers | `run_event_loop()` |
 | Read a value back | `value_json`, `value_string`, `value_bytes`, `deserialize::<T>` |
 | Read console output | `Console::Capture`, then `take_output()` |
@@ -314,6 +315,9 @@ TypeScript:
 - Decorators, and any other syntax swc cannot parse, are a load error with code
   `ERR_INVALID_TYPESCRIPT_SYNTAX` and the `file:line:col` of each diagnostic.
 - `require` of a `.ts` file throws `ERR_REQUIRE_ESM`.
+- `strip_types(name, source)` is the first pass alone, for built-in module sources: the
+  output keeps every byte offset, and a source that needs the transform, nests past the
+  guard or does not parse is `EngineError::TypeScript`.
 
 CommonJS:
 

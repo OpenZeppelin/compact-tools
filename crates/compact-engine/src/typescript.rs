@@ -40,42 +40,63 @@ pub(crate) struct Output {
 /// file swc cannot parse or transform; `ERR_ENGINE_NESTING_TOO_DEEP` for a file nested past
 /// the guard.
 pub(crate) fn transpile(url: &Url, source: String) -> Result<Output, CodedError> {
-    if nesting::exceeds(&source, nesting::LIMIT) {
-        return Err(CodedError::new(
-            "RangeError",
-            "ERR_ENGINE_NESTING_TOO_DEEP",
-            format!(
-                "{url} nests brackets deeper than {}: compact-engine does not load it",
-                nesting::LIMIT
-            ),
-        ));
-    }
+    check_nesting(url.as_str(), &source)?;
     // `operate` consumes the source and never hands it back, so the fallback needs a copy.
-    let output = match run(url, source.clone(), Mode::StripOnly) {
-        Err(Failure::Unsupported) => run(url, source, Mode::Transform),
+    let output = match run(url.as_str(), source.clone(), Mode::StripOnly) {
+        Err(Failure::Unsupported(_)) => run(url.as_str(), source, Mode::Transform),
         stripped => stripped,
     };
     output.map_err(|failure| match failure {
         Failure::Invalid(text) => invalid(url, &text),
-        Failure::Unsupported => invalid(url, "unsupported syntax"),
+        Failure::Unsupported(_) => invalid(url, "unsupported syntax"),
     })
 }
 
+/// Strip-only with no Transform fallback: the output has the input's every line and
+/// column. `name` stands for the file in messages.
+///
+/// # Errors
+/// The message: the nesting guard's, swc's diagnostics, or why the file needs code.
+pub(crate) fn strip_only(name: &str, source: &str) -> Result<String, String> {
+    check_nesting(name, source).map_err(|error| error.to_string())?;
+    match run(name, source.to_owned(), Mode::StripOnly) {
+        Ok(output) => Ok(output.code),
+        Err(Failure::Invalid(text)) => Err(text),
+        Err(Failure::Unsupported(text)) => Err(format!(
+            "it needs more than type erasure (an enum, a namespace with values, a parameter property or `import x =`):\n{text}"
+        )),
+    }
+}
+
+fn check_nesting(name: &str, source: &str) -> Result<(), CodedError> {
+    if nesting::exceeds(source, nesting::LIMIT) {
+        return Err(CodedError::new(
+            "RangeError",
+            "ERR_ENGINE_NESTING_TOO_DEEP",
+            format!(
+                "{name} nests brackets deeper than {}: compact-engine does not load it",
+                nesting::LIMIT
+            ),
+        ));
+    }
+    Ok(())
+}
+
 enum Failure {
-    /// Syntax strip-only cannot erase: the Transform pass handles it.
-    Unsupported,
+    /// Syntax strip-only cannot erase, with its diagnostics: the Transform pass handles it.
+    Unsupported(String),
     /// The captured diagnostics.
     Invalid(String),
 }
 
-fn run(url: &Url, source: String, mode: Mode) -> Result<Output, Failure> {
+fn run(filename: &str, source: String, mode: Mode) -> Result<Output, Failure> {
     let source_map: Lrc<SourceMap> = Lrc::default();
     let diagnostics = Diagnostics::default();
     let handler = Handler::with_emitter(true, false, Box::new(diagnostics.clone()));
     let transform = matches!(mode, Mode::Transform);
     let options = Options {
         module: Some(true),
-        filename: Some(url.to_string()),
+        filename: Some(filename.to_owned()),
         parser: TsSyntax {
             tsx: false,
             decorators: false,
@@ -108,16 +129,14 @@ fn run(url: &Url, source: String, mode: Mode) -> Result<Output, Failure> {
             code,
             source_map: map.map(String::into_bytes),
         }),
-        Err(error) if matches!(error.code, ErrorCode::UnsupportedSyntax) && !transform => {
-            Err(Failure::Unsupported)
-        }
         Err(error) => {
             let text = diagnostics.describe(&source_map);
-            Err(Failure::Invalid(if text.is_empty() {
-                error.message
+            let text = if text.is_empty() { error.message } else { text };
+            if matches!(error.code, ErrorCode::UnsupportedSyntax) && !transform {
+                Err(Failure::Unsupported(text))
             } else {
-                text
-            }))
+                Err(Failure::Invalid(text))
+            }
         }
     }
 }
