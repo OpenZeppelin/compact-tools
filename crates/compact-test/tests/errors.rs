@@ -142,6 +142,23 @@ fn an_unawaited_assertion_made_by_due_work_fails_its_file() {
 }
 
 #[test]
+fn an_unawaited_assertion_left_unsettled_by_due_work_names_itself() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut options = support::options("late-never", temp.path());
+    options.hook_timeout = Some(50);
+    let report = support::run_with(&options);
+    let never = &report.files[0];
+    assert_eq!(never.tests[0].status, TestStatus::Passed);
+    let message = "Error: compact-test: an unawaited assertion made outside any test \
+                   or hook did not settle in 50ms";
+    assert_eq!(
+        unhandled(never),
+        [(UnhandledKind::Rejection, message.to_owned(), None)]
+    );
+    assert_eq!(never.status(), FileStatus::Failed);
+}
+
+#[test]
 fn a_timer_whose_delay_has_not_passed_when_the_file_ends_is_dropped() {
     let temp = tempfile::tempdir().unwrap();
     let mut options = support::options("pending", temp.path());

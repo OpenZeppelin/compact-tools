@@ -428,7 +428,11 @@ function timeoutError(timeout, hook) {
 function race(value, timeout, hook) {
   return new PromiseCtor((resolve) => {
     const timer = setTimer(() => {
-      resolve({ ok: false, error: timeoutError(timeout, hook) });
+      resolve({
+        ok: false,
+        error: timeoutError(timeout, hook),
+        timedOut: true,
+      });
     }, timeout);
     const settle = (outcome) => {
       clearTimer(timer);
@@ -464,7 +468,7 @@ async function invoke(fn, args, testId, timeout, hook) {
   await nextTurn();
   const elapsed = internal.leave();
   if (outcome.ok && elapsed > timeout) {
-    outcome = { ok: false, error: timeoutError(timeout, hook) };
+    outcome = { ok: false, error: timeoutError(timeout, hook), timedOut: true };
   }
   outcome.elapsed = elapsed;
   return outcome;
@@ -692,8 +696,19 @@ export async function run() {
   await nextTurn();
   await zeroTimer();
   await nextTurn();
-  const failures = [];
-  await drain(state.loose, -1, state.options.hookTimeout, failures);
-  for (const failure of failures) internal.unhandled(failure, 'rejection');
+  if (state.loose.length > 0) {
+    const timeout = state.options.hookTimeout;
+    const args = [state.loose];
+    const outcome = await invoke(settleTracked, args, -1, timeout, false);
+    if (!outcome.ok) {
+      const error = outcome.timedOut ? looseTimeout(timeout) : outcome.error;
+      internal.unhandled(error, 'rejection');
+    }
+  }
   state.step = 'done';
+}
+
+function looseTimeout(timeout) {
+  const message = `compact-test: an unawaited assertion made outside any test or hook did not settle in ${timeout}ms`;
+  return new ErrorCtor(message);
 }
