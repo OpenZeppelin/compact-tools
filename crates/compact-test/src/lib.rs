@@ -8,8 +8,9 @@
 //! `config` reads the `[test]` table and `discover` lists the spec files. `schedule` runs
 //! them on worker threads; `file` runs one file on its own JS thread and assembles its
 //! report from what the `ops` received, and `mock` serves `vi.mock` facades through the
-//! engine's module hook. `result` holds the report types and `report` renders them. The
-//! test API itself is JavaScript under `src/js/`.
+//! engine's module hook, which also keeps specs out of the runner's and the simulator's
+//! internal modules. `result` holds the report types and `report` renders them. The test
+//! API itself is JavaScript under `src/js/`.
 
 #![forbid(unsafe_code)]
 #![warn(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
@@ -122,18 +123,28 @@ pub trait Listener {
     /// a link to a file that `include`, `exclude` and the filters would keep, or a link to
     /// a directory that `exclude` keeps and the filters reach (all of them with no filter).
     fn skipped_symlink(&mut self, _relative: &str) {}
+    /// Specs get the built-in `@openzeppelin/compact-simulator` while a copy is installed
+    /// in a `node_modules` at or above the test root, and `compact.toml` has no
+    /// `[test] simulator` key. Called once per run, after [`started`](Self::started),
+    /// with the installed package's directory and version (`unknown` when its
+    /// `package.json` cannot be read), equal versions included: the built-in sources can
+    /// be ahead of the release that shares their version.
+    fn simulator_shadowed(&mut self, _installed: &Path, _version: &str) {}
 }
 
 /// A listener that ignores every event.
 impl Listener for () {}
 
 /// Reads the `[test]` table, discovers the spec files and runs each in its own runtime.
+/// Unless `[test] simulator = "installed"`, every runtime gets the embedded
+/// `@openzeppelin/compact-simulator` as built-in modules, ahead of
+/// [`RunOptions::builtins`], so an installed copy is never loaded.
 ///
 /// # Errors
 /// [`Error`] when the run cannot start: a relative or unreadable start directory, a
-/// relative temp directory, a missing redirect directory, an invalid `compact.toml`, or
-/// an invalid glob. Nothing has run then. A failing spec is a result in the report,
-/// never an error.
+/// relative temp directory, a missing redirect directory, an invalid `compact.toml`, an
+/// invalid glob, or a built-in simulator source that cannot be stripped. Nothing has run
+/// then. A failing spec is a result in the report, never an error.
 pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunReport, Error> {
     let start = SystemTime::now();
     let clock = Instant::now();
@@ -155,9 +166,24 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
         &config.exclude,
         &options.filters,
     )?;
+    // The simulator's built-ins go first, so a library user's entry of the same name wins.
+    let mut builtins = Vec::new();
+    if config.simulator != config::Simulator::Installed {
+        let simulator = compact_simulate::builtins().map_err(Error::Simulator)?;
+        builtins.extend(simulator.iter().map(|builtin| {
+            let source: &'static str = &builtin.source;
+            (builtin.specifier.clone(), Cow::Borrowed(source))
+        }));
+    }
+    builtins.extend(options.builtins.iter().cloned());
     listener.started(&config.root);
     for link in &discovered.skipped_symlinks {
         listener.skipped_symlink(link);
+    }
+    if config.simulator == config::Simulator::Default
+        && let Some((installed, version)) = installed_simulator(&config.root)
+    {
+        listener.simulator_shadowed(&installed, &version);
     }
     let files = discovered.files;
     // `[test.env]` goes on top: the engine keeps the last value given for a name.
@@ -177,7 +203,7 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
             .or(config.hook_timeout)
             .unwrap_or(DEFAULT_HOOK_TIMEOUT_MS),
         name_pattern: options.test_name_pattern.clone(),
-        builtins: options.builtins.clone(),
+        builtins,
         redirects,
         collect_deadline: options.collect_deadline,
         temp_dir: options.temp_dir.clone(),
@@ -199,6 +225,22 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
         duration: clock.elapsed(),
         name_pattern: options.test_name_pattern.is_some(),
     })
+}
+
+/// The nearest installed `@openzeppelin/compact-simulator` at or above `root`, with its
+/// version. Each ancestor's `node_modules` counts: a workspace hoists packages to its
+/// root, above the test root.
+fn installed_simulator(root: &Path) -> Option<(PathBuf, String)> {
+    let dir = root
+        .ancestors()
+        .map(|dir| dir.join("node_modules").join(compact_simulate::SPECIFIER))
+        .find(|dir| dir.is_dir())?;
+    let version = std::fs::read_to_string(dir.join("package.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|package| package.get("version")?.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "unknown".to_owned());
+    Some((dir, version))
 }
 
 /// The real path of a redirect directory. A missing one fails the run: silently off, it

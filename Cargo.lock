@@ -842,6 +842,7 @@ dependencies = [
  "assert_cmd",
  "clap",
  "compact-engine",
+ "compact-simulate",
  "deno_core",
  "deno_error",
  "globset",

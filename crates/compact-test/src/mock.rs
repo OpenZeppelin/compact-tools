@@ -111,7 +111,7 @@ fn facade_source(specifier: &str, names: &[String]) -> String {
 /// Prefixes of the built-in modules only other built-ins and the main code import: the
 /// runner's own and the embedded simulator's per-file sources.
 pub(crate) const INTERNAL_PREFIXES: [&str; 2] =
-    ["compact-test/internal/", "compact-simulate/internal/"];
+    ["compact-test/internal/", compact_simulate::INTERNAL_PREFIX];
 
 /// The engine's URL schemes for built-in modules and for main code.
 const RUNNER_SCHEMES: [&str; 2] = ["engine", "engine-main"];

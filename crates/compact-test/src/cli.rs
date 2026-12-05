@@ -55,6 +55,11 @@ pub struct Cli {
     /// When to colour the output.
     #[arg(long, value_enum, default_value_t = ColorWhen::Auto, value_name = "WHEN")]
     pub color: ColorWhen,
+
+    /// Write the built-in simulator's types into this directory and exit, reading no
+    /// config and running no spec.
+    #[arg(long, value_name = "DIR")]
+    pub write_types: Option<PathBuf>,
 }
 
 /// The `--color` values.

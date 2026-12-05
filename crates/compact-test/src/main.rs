@@ -29,8 +29,13 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli) -> Result<u8> {
+    let cwd = std::env::current_dir().context("cannot read the current directory")?;
+    if let Some(dir) = &cli.write_types {
+        compact_simulate::write_types(&cwd.join(dir))?;
+        return Ok(0);
+    }
     let host = Host {
-        cwd: std::env::current_dir().context("cannot read the current directory")?,
+        cwd,
         // A variable whose name or value is not UTF-8 cannot reach JS, so it is skipped.
         env: std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
@@ -58,8 +63,8 @@ fn run(cli: &Cli) -> Result<u8> {
     Ok(report.exit_code(cli.pass_with_no_tests))
 }
 
-/// Passes every event on to the report's listener and prints each skipped symlink on
-/// stderr, so a JSON report on stdout stays clean.
+/// Passes every event on to the report's listener and prints each skipped symlink and
+/// the simulator notice on stderr, so a JSON report on stdout stays clean.
 struct Stderr<'a>(&'a mut dyn Listener);
 
 impl Listener for Stderr<'_> {
@@ -74,6 +79,16 @@ impl Listener for Stderr<'_> {
     fn skipped_symlink(&mut self, relative: &str) {
         eprintln!("compact-test: skipped symlink {relative} (symlinks are not followed)");
         self.0.skipped_symlink(relative);
+    }
+
+    fn simulator_shadowed(&mut self, installed: &Path, version: &str) {
+        eprintln!(
+            "compact-test: specs get the built-in {} {}; the installed {version} at {} is not loaded (set [test] simulator = \"installed\" to load it)",
+            compact_simulate::SPECIFIER,
+            compact_simulate::VERSION,
+            installed.display()
+        );
+        self.0.simulator_shadowed(installed, version);
     }
 }
 

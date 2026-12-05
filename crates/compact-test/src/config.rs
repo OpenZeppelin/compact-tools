@@ -27,6 +27,18 @@ pub(crate) struct TestConfig {
     pub hook_timeout: Option<u32>,
     /// Set on top of the given environment.
     pub env: Vec<(String, String)>,
+    pub simulator: Simulator,
+}
+
+/// Which `@openzeppelin/compact-simulator` specs get: `[test] simulator`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Simulator {
+    /// No key: the built-in, with a notice when an installed copy is shadowed.
+    Default,
+    /// `"builtin"`: the built-in, a decision, so no notice.
+    Builtin,
+    /// `"installed"`: no simulator built-in; the package resolves from `node_modules`.
+    Installed,
 }
 
 impl TestConfig {
@@ -38,6 +50,7 @@ impl TestConfig {
             test_timeout: None,
             hook_timeout: None,
             env: Vec::new(),
+            simulator: Simulator::Default,
         }
     }
 }
@@ -55,6 +68,7 @@ struct Table {
     test_timeout: Option<i64>,
     hook_timeout: Option<i64>,
     env: Option<BTreeMap<String, String>>,
+    simulator: Option<String>,
 }
 
 /// Walks up from `start` to the first `compact.toml`. With a `[test]` table its directory
@@ -126,6 +140,16 @@ fn validate(path: &Path, root: &Path, table: Table) -> Result<TestConfig, Error>
         }
         config.env.push((key, value));
     }
+    config.simulator = match table.simulator.as_deref() {
+        None => Simulator::Default,
+        Some("builtin") => Simulator::Builtin,
+        Some("installed") => Simulator::Installed,
+        Some(other) => {
+            return Err(invalid(format!(
+                "[test] simulator must be \"builtin\" or \"installed\", not {other:?}"
+            )));
+        }
+    };
     Ok(config)
 }
 
@@ -273,11 +297,37 @@ mod tests {
                 "[test.env]\nA = { b = \"c\" }\n",
                 "cannot parse config <dir>/compact.toml",
             ),
+            (
+                "[test]\nsimulator = \"Builtin\"\n",
+                "config <dir>/compact.toml: [test] simulator must be \"builtin\" or \"installed\", not \"Builtin\"",
+            ),
+            (
+                "[test]\nsimulator = true\n",
+                "cannot parse config <dir>/compact.toml",
+            ),
         ];
         for (text, expected) in cases {
             let message = error(text);
             assert!(message.starts_with(expected), "{text:?}: {message}");
         }
+    }
+
+    #[test]
+    fn the_simulator_key_tells_absent_from_an_explicit_builtin() {
+        let simulator = |text: &str| {
+            let dir = dir_with(&[("compact.toml", text)]);
+            discover(dir.path()).unwrap().simulator
+        };
+        assert_eq!(simulator(""), Simulator::Default);
+        assert_eq!(simulator("[test]\n"), Simulator::Default);
+        assert_eq!(
+            simulator("[test]\nsimulator = \"builtin\"\n"),
+            Simulator::Builtin
+        );
+        assert_eq!(
+            simulator("[test]\nsimulator = \"installed\"\n"),
+            Simulator::Installed
+        );
     }
 
     #[test]

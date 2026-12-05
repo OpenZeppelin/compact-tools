@@ -25,6 +25,8 @@ anstyle.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 compact-engine.workspace = true
+# The built-in @openzeppelin/compact-simulator and its types set.
+compact-simulate.workspace = true
 # The ops: `#[op2]` and `extension!` expand to `::deno_core` paths.
 deno_core.workspace = true
 # The op error type deno_core 0.413.0 is built on.

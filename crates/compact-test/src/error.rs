@@ -61,6 +61,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The built-in simulator cannot be served: a source needs more than type erasure.
+    #[error("cannot serve the built-in @openzeppelin/compact-simulator")]
+    Simulator(#[source] compact_simulate::Error),
     /// A glob does not compile.
     #[error("invalid glob \"{glob}\"")]
     Glob {

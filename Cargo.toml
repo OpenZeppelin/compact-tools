@@ -63,6 +63,7 @@ compact-mock = { version = "0.1.0", path = "crates/compact-mock", default-featur
 compact-lint = { version = "0.2.0", path = "crates/compact-lint", default-features = false }
 compact-toolchain = { version = "0.1.0", path = "crates/compact-toolchain" }
 compact-engine = { version = "0.1.0", path = "crates/compact-engine" }
+compact-simulate = { version = "0.1.0", path = "crates/compact-simulate" }
 tree-sitter-language = "0.1"
 tempfile = "3.27"
 walkdir = "2.5"
