@@ -79,6 +79,14 @@ pub enum EngineError {
     /// code on its JS thread.
     #[error("the engine was driven from inside another tokio runtime")]
     NestedRuntime,
+    /// [`strip_types`](crate::strip_types) could not erase the types of a source.
+    #[error("cannot strip the types of {name}: {message}")]
+    TypeScript {
+        /// The name the source was given under.
+        name: String,
+        /// The nesting guard's message, swc's diagnostics, or the syntax that needs code.
+        message: String,
+    },
     /// `deno_core` failures with no JS error behind them.
     #[error("V8 engine failure")]
     Core(#[source] CoreError),

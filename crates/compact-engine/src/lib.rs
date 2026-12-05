@@ -154,6 +154,24 @@ pub use runtime::{
     Arg, InterruptHandle, JsValue, ModuleHandle, Output, Runtime, TraceEntry, TraceKind,
 };
 
+/// The JavaScript of the TypeScript module `source`, types erased in place: every byte
+/// offset and line of the output is the input's. There is no fallback to the transform
+/// the loader uses for files, so a source that strips here loads with the same
+/// positions as a built-in module. `name` stands for the source in messages. swc runs
+/// on the calling thread: a source nested near the engine's guard needs a JS thread's
+/// stack.
+///
+/// # Errors
+/// [`EngineError::TypeScript`] when `source` does not parse, nests past the engine's
+/// guard, or needs code (an enum, a namespace with values, a parameter property,
+/// `import x =`). Decorators do not parse.
+pub fn strip_types(name: &str, source: &str) -> Result<String, EngineError> {
+    typescript::strip_only(name, source).map_err(|message| EngineError::TypeScript {
+        name: name.to_owned(),
+        message,
+    })
+}
+
 /// Compiles and runs the README's first Rust example; compiles the `no_run` one.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

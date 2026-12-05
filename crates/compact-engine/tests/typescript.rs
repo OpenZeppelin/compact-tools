@@ -121,3 +121,83 @@ fn a_js_specifier_loads_the_ts_file_when_no_js_exists() {
     .unwrap();
     assert_eq!(green, serde_json::json!(1));
 }
+
+/// Byte offsets of every `\n`.
+fn newlines(text: &str) -> Vec<usize> {
+    text.match_indices('\n').map(|(at, _)| at).collect()
+}
+
+#[test]
+fn stripping_keeps_every_line_and_column() {
+    for name in ["throws.ts", "values.ts", "shapes.ts"] {
+        let source = std::fs::read_to_string(support::fixture("typescript").join(name)).unwrap();
+        let code = compact_engine::strip_types(name, &source).unwrap();
+        assert_eq!(code.len(), source.len(), "{name}");
+        assert_eq!(newlines(&code), newlines(&source), "{name}");
+    }
+}
+
+#[test]
+fn a_stripped_builtin_throws_at_its_ts_position() {
+    let source = std::fs::read_to_string(support::fixture("typescript").join("throws.ts")).unwrap();
+    let code = compact_engine::strip_types("ns/throws.ts", &source).unwrap();
+    let error = script_error(
+        support::with_fixture(
+            "typescript",
+            move |builder| builder.builtin_module("ns/throws.ts", code),
+            |runtime| {
+                let main =
+                    runtime.run_main_code("main", "export { failNow } from 'ns/throws.ts';")?;
+                runtime.call(&main, "failNow", &[]).map(drop)
+            },
+        )
+        .unwrap_err(),
+    );
+    assert_eq!(top(&error), (Some("engine:ns/throws.ts"), Some(2), Some(9)));
+}
+
+fn strip_error(source: &str) -> (String, String) {
+    match compact_engine::strip_types("ns/a.ts", source).unwrap_err() {
+        EngineError::TypeScript { name, message } => (name, message),
+        other => panic!("not a TypeScript error: {other:?}"),
+    }
+}
+
+#[test]
+fn strip_types_refuses_an_enum_naming_the_file() {
+    for source in [
+        "export enum E { A = 1 }\n",
+        "export namespace N { export const x = 1; }\n",
+        "export class C { constructor(private x: number) {} }\n",
+        "import fs = require('fs');\n",
+    ] {
+        let (name, message) = strip_error(source);
+        assert_eq!(name, "ns/a.ts");
+        assert!(
+            message.contains("needs more than type erasure"),
+            "{source}: {message}"
+        );
+    }
+}
+
+#[test]
+fn strip_types_refuses_a_decorator_and_a_syntax_error_with_their_positions() {
+    for (source, at) in [
+        ("@dec\nclass A {}\n", "ns/a.ts:1:"),
+        ("const a = 1;\nconst = 2;\n", "ns/a.ts:2:"),
+    ] {
+        let (_, message) = strip_error(source);
+        assert!(message.contains(at), "{source}: {message}");
+    }
+}
+
+#[test]
+fn strip_types_refuses_deep_nesting() {
+    let source = format!(
+        "export const x = {}1{};\n",
+        "(".repeat(3_000),
+        ")".repeat(3_000)
+    );
+    let (_, message) = strip_error(&source);
+    assert!(message.contains("nests brackets deeper than"), "{message}");
+}
