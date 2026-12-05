@@ -160,6 +160,7 @@ fn main() -> Result<(), EngineError> {
 | Call an export | `call(&module, export, &[Arg])`: `Arg::Json`, `Arg::Bytes` or `Arg::Value` |
 | Run a classic script | `execute_script(name, source)` returns its completion value |
 | Serve TypeScript as a built-in module | `strip_types(name, source)`, on any thread, then `builtin_module` |
+| Tell a Node builtin from a package name | `is_node_builtin(specifier)`: `fs`, `node:fs` and `node:test` are; `test` is not |
 | Run pending timers | `run_event_loop()` |
 | Read a value back | `value_json`, `value_string`, `value_bytes`, `deserialize::<T>` |
 | Read console output | `Console::Capture`, then `take_output()` |

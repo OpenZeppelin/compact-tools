@@ -172,6 +172,13 @@ pub fn strip_types(name: &str, source: &str) -> Result<String, EngineError> {
     })
 }
 
+/// Whether `specifier`, as written in an import, names a Node builtin the engine knows:
+/// `fs`, `node:fs`, `fs/promises`, and the prefix-only ones such as `node:test`.
+#[must_use]
+pub fn is_node_builtin(specifier: &str) -> bool {
+    builtins::is_builtin(specifier)
+}
+
 /// Compiles and runs the README's first Rust example; compiles the `no_run` one.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
