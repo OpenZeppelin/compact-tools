@@ -1,0 +1,6 @@
+{
+  "type": "module",
+  "imports": {
+    "#sim": "./src/index.ts"
+  }
+}

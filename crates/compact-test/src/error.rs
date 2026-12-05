@@ -51,6 +51,16 @@ pub enum Error {
         /// What is wrong.
         reason: String,
     },
+    /// A [`RunOptions::redirects`](crate::RunOptions) directory is missing or not a
+    /// directory.
+    #[error("cannot redirect from {}", path.display())]
+    Redirect {
+        /// The directory as given.
+        path: PathBuf,
+        /// What the OS said.
+        #[source]
+        source: std::io::Error,
+    },
     /// A glob does not compile.
     #[error("invalid glob \"{glob}\"")]
     Glob {

@@ -71,6 +71,12 @@ pub struct RunOptions {
     pub hook_timeout: Option<u32>,
     /// More built-in modules for every file's runtime: specifier and source.
     pub builtins: Vec<(String, Cow<'static, str>)>,
+    /// A module that resolves to a file under a directory is served by the built-in
+    /// named by the prefix plus the file's `/`-separated path under it, or fails when
+    /// there is none: nothing under the directory loads from disk except the specs. Each
+    /// directory must exist; it is canonicalised once per run.
+    #[doc(hidden)]
+    pub redirects: Vec<(PathBuf, String)>,
     /// How long loading a spec may take before its file is stopped.
     #[doc(hidden)]
     pub collect_deadline: Duration,
@@ -98,6 +104,7 @@ impl RunOptions {
             test_timeout: None,
             hook_timeout: None,
             builtins: Vec::new(),
+            redirects: Vec::new(),
             collect_deadline: Duration::from_mins(1),
         }
     }
@@ -124,8 +131,9 @@ impl Listener for () {}
 ///
 /// # Errors
 /// [`Error`] when the run cannot start: a relative or unreadable start directory, a
-/// relative temp directory, an invalid `compact.toml`, or an invalid glob. Nothing has
-/// run then. A failing spec is a result in the report, never an error.
+/// relative temp directory, a missing redirect directory, an invalid `compact.toml`, or
+/// an invalid glob. Nothing has run then. A failing spec is a result in the report,
+/// never an error.
 pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunReport, Error> {
     let start = SystemTime::now();
     let clock = Instant::now();
@@ -135,6 +143,11 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
             path: options.temp_dir.clone(),
         });
     }
+    let redirects = options
+        .redirects
+        .iter()
+        .map(|(dir, prefix)| Ok((redirect_dir(dir)?, prefix.clone())))
+        .collect::<Result<Vec<_>, Error>>()?;
     let config = config::discover(&canonical_dir(&options.start)?)?;
     let discovered = discover::discover(
         &config.root,
@@ -165,6 +178,7 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
             .unwrap_or(DEFAULT_HOOK_TIMEOUT_MS),
         name_pattern: options.test_name_pattern.clone(),
         builtins: options.builtins.clone(),
+        redirects,
         collect_deadline: options.collect_deadline,
         temp_dir: options.temp_dir.clone(),
     });
@@ -185,6 +199,23 @@ pub fn run(options: &RunOptions, listener: &mut dyn Listener) -> Result<RunRepor
         duration: clock.elapsed(),
         name_pattern: options.test_name_pattern.is_some(),
     })
+}
+
+/// The real path of a redirect directory. A missing one fails the run: silently off, it
+/// would let the sources load from disk.
+fn redirect_dir(dir: &Path) -> Result<PathBuf, Error> {
+    let redirect = |source| Error::Redirect {
+        path: dir.to_owned(),
+        source,
+    };
+    let real = std::fs::canonicalize(dir).map_err(redirect)?;
+    if real.is_dir() {
+        Ok(real)
+    } else {
+        Err(redirect(std::io::Error::from(
+            std::io::ErrorKind::NotADirectory,
+        )))
+    }
 }
 
 /// The real path of `dir`, which must be absolute: resolving a relative one reads the

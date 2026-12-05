@@ -378,8 +378,9 @@ Matcher arguments:
 `vi.mock` limits:
 
 - Bare package specifiers only: one starting with `.`, `/`, `file:` or `node:` throws, and
-  so does a Node builtin without its prefix, such as `fs` or `fs/promises`. So does a call
-  with no factory, an async factory, or a factory that returns no object.
+  so does a Node builtin without its prefix, such as `fs` or `fs/promises`, and a
+  `compact-test/internal/*` or `compact-simulate/internal/*` name. So does a call with no
+  factory, an async factory, or a factory that returns no object.
 - Only the exact specifier is replaced: `real-pkg/index.js` still imports the real file
   after `vi.mock('real-pkg', ...)`.
 - Not hoisted. The factory runs at the call, once. A specifier any module imported
@@ -621,9 +622,9 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
     `String.prototype.indexOf = () => 0`, a failing `toThrow('other')` passes.
   - The runner's internals sit on `globalThis[Symbol.for('compact-test.internal')]`,
     readable by specs. It is not a security boundary.
-  - A spec or its source importing `compact-test/internal/*`, or its
-    `engine:compact-test/internal/*` URL, fails: `Cannot find built-in module
-    '<specifier> (runner modules only)'`.
+  - A spec or its source importing `compact-test/internal/*` or
+    `compact-simulate/internal/*`, or its `engine:` URL, fails: `Cannot find built-in
+    module '<specifier> (runner modules only)'`.
 - Work already due when a file's last hook ends runs, and its errors fail the file.
   Work that this work schedules, and a timer whose delay has still to pass, may or may
   not run before the file ends: what does not run reports nothing. An unawaited

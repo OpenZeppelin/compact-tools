@@ -226,10 +226,19 @@ const NODE_BUILTIN_LINES = [
 ];
 const NODE_BUILTINS = NODE_BUILTIN_LINES.join(' ').split(' ');
 
-/** A package specifier: not relative, absolute, a URL or a Node builtin. */
+/** Built-ins only the runner imports: a mock of one would reach the package's entry. */
+const INTERNAL_PREFIXES = [
+  'compact-test/internal/',
+  'compact-simulate/internal/',
+];
+
+/**
+ * A package specifier: not relative, absolute, a URL, a Node builtin or an internal
+ * module.
+ */
 function isBare(specifier) {
   if (typeof specifier !== 'string' || specifier === '') return false;
-  for (const prefix of ['.', '/', 'file:', 'node:']) {
+  for (const prefix of ['.', '/', 'file:', 'node:', ...INTERNAL_PREFIXES]) {
     if (specifier.startsWith(prefix)) return false;
   }
   return !NODE_BUILTINS.includes(specifier);
