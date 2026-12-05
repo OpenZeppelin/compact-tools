@@ -94,10 +94,22 @@ impl Tree {
     /// built-ins, as the package's specs import it by path. `builtins` override those of
     /// the same name.
     pub fn run(&self, redirect: bool, builtins: Vec<(String, Cow<'static, str>)>) -> RunReport {
+        self.run_only(&[], redirect, builtins)
+    }
+
+    /// As [`run`](Self::run), for the spec files whose path contains one of `filters`
+    /// (all of them when empty).
+    pub fn run_only(
+        &self,
+        filters: &[&str],
+        redirect: bool,
+        builtins: Vec<(String, Cow<'static, str>)>,
+    ) -> RunReport {
         let temp = tempfile::tempdir().unwrap();
         let mut options = RunOptions::new(self.root(), self.root(), temp.path());
         options.jobs = NonZeroUsize::new(4).unwrap();
         options.builtins = builtins;
+        options.filters = filters.iter().map(|filter| (*filter).to_owned()).collect();
         if redirect {
             options.redirects = vec![(
                 self.root().join("src"),
@@ -105,6 +117,13 @@ impl Tree {
             )];
         }
         compact_test::run(&options, &mut ()).unwrap()
+    }
+
+    /// Writes `text` at `relative` under the tree, creating its directory.
+    pub fn write(&self, relative: &str, text: &str) {
+        let path = self.root().join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     }
 }
 

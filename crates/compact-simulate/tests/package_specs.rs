@@ -138,6 +138,92 @@ fn a_mutated_builtin_fails_what_vitest_fails() {
     assert_eq!(failed, expected);
 }
 
+/// The built-in for `path` with one text replacement, which must match exactly once.
+fn mutated(path: &str, original: &str, replacement: &str) -> (String, Cow<'static, str>) {
+    let source = compact_simulate::sources()
+        .iter()
+        .find(|source| source.path == path)
+        .unwrap();
+    assert_eq!(source.text.matches(original).count(), 1, "{path}");
+    let text = source.text.replacen(original, replacement, 1);
+    let specifier = format!("{}{path}", compact_simulate::INTERNAL_PREFIX);
+    let stripped = compact_engine::strip_types(&specifier, &text).unwrap();
+    (specifier, Cow::Owned(stripped))
+}
+
+/// With `isLiveBackend` returning true, vitest 5.1.1 skips the 21 tests of the
+/// `FlatCircuits.test.ts` describe `flat circuit methods` and fails none, so only the all-passed rule sees the change.
+#[test]
+fn a_skip_only_mutant_fails_the_all_passed_rule() {
+    let builtin = mutated(
+        "live/registry.ts",
+        "  return process.env.MIDNIGHT_BACKEND === 'live';\n",
+        "  return true;\n",
+    );
+    let report = Tree::new(Src::Package).run(true, vec![builtin]);
+    let not_passed = support::not_passed(&report);
+    assert_eq!(not_passed.len(), 21, "{not_passed:#?}");
+    for line in &not_passed {
+        assert!(
+            line.starts_with("test/integration/FlatCircuits.test.ts > flat circuit methods > ")
+                && line.contains(": Skipped"),
+            "{line}"
+        );
+    }
+}
+
+/// A probe at `factory/` makes the dynamic import `createSimulator.ts` makes of
+/// `../live/LiveBackend.js`.
+const PROBE: &str = "export const loadLive = () => import('../live/LiveBackend.js');\n";
+
+const IDENTITY_SPEC: &str = "import * as entry from '@openzeppelin/compact-simulator';
+import { expect, it } from 'vitest';
+import * as dryJs from '../../src/backend/DryBackend.js';
+import * as createJs from '../../src/factory/createSimulator.js';
+import * as createTs from '../../src/factory/createSimulator.ts';
+import { loadLive } from '../../src/factory/probe.js';
+import * as indexJs from '../../src/index.js';
+import * as indexTs from '../../src/index.ts';
+import * as liveJs from '../../src/live/LiveBackend.js';
+import * as liveTs from '../../src/live/LiveBackend.ts';
+import { DryBackend as fromHelper } from './helper.ts';
+
+it('every spelling of a source is one module', async () => {
+  expect(indexTs).toBe(indexJs);
+  expect(createTs).toBe(createJs);
+  expect(liveTs).toBe(liveJs);
+  expect(entry).not.toBe(indexJs);
+  expect(Object.keys(entry)).toStrictEqual(Object.keys(indexJs));
+  for (const key of Object.keys(indexJs)) {
+    expect(entry[key]).toBe(indexJs[key]);
+  }
+  expect(dryJs.DryBackend).toBe(entry.DryBackend);
+  expect(fromHelper).toBe(entry.DryBackend);
+  expect(await loadLive()).toBe(liveJs);
+});
+";
+
+/// Each source is one module however it is spelled: `.js` or `.ts` from a spec or a
+/// helper, the package name, or a built-in's own relative import.
+#[test]
+fn every_spelling_of_a_source_gets_one_module() {
+    let tree = Tree::new(Src::Package);
+    tree.write("src/factory/probe.ts", PROBE);
+    tree.write("test/identity/identity.test.ts", IDENTITY_SPEC);
+    tree.write(
+        "test/identity/helper.ts",
+        "export { DryBackend } from '../../src/index.js';\n",
+    );
+    let probe = (
+        format!("{}factory/probe.ts", compact_simulate::INTERNAL_PREFIX),
+        Cow::Borrowed(PROBE),
+    );
+    let report = tree.run_only(&["test/identity/"], true, vec![probe]);
+    assert_eq!(report.files.len(), 1);
+    assert_eq!(support::test_count(&report), 1);
+    assert_eq!(support::not_passed(&report), Vec::<String>::new());
+}
+
 /// Imports every built-in in an engine runtime over the fixture install, the sources no
 /// spec imports included.
 #[test]
