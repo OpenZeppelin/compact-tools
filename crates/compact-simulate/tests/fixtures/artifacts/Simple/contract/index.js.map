@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../../../../../../",
+  "sources": ["packages/simulator/test/fixtures/sample-contracts/Simple.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAGA;;;;;;;;;;MAOA,AAAA,MAEC;;;;;cAFqB,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;yEAAR,GAAQ;;;;OAE7B;MAED,AAAA,MAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;;;;;;;;;;GACA;EAdD;;;;;;;;;;;;;;;;;;;;;;;;;;;IAKA;;;;;;;;;yEAA0B;;;;;;;GASzB;EAPD,AAAA,eAEC,4BAFqB,GAAQ;IAC5B;;;;;;;2HAAgB,GAAC;;yEAAb;;GACL;EAED,AAAA,eAEC;mCADQ;;;;;;;;;;;wGAAI;GACZ;;;;;;;;;;;;;;;;IARD;qCAAA;;;;;;;;;;;0GAA0B;KAAA;;;;;;;;;;;;;;;;;"
+}

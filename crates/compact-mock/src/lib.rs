@@ -6,7 +6,8 @@
 //! names a type uses across files. [`plan`] expands each module into mocks and decides
 //! their circuits, imports, exports and constructor, and [`render`] emits the text.
 //! [`own`] owns the artifacts directories through a stamp file, [`output`] writes, and
-//! [`build`] compiles. [`coverage`] serves the linter. [`error`] holds every message.
+//! [`build`] compiles. [`run`] is the binary's `generate` and `build`, callable in
+//! process. [`coverage`] serves the linter. [`error`] holds every message.
 
 #![forbid(unsafe_code)]
 
@@ -19,6 +20,7 @@ pub mod own;
 pub mod params;
 pub mod plan;
 pub mod render;
+pub mod run;
 pub mod scope;
 pub mod select;
 pub mod source;

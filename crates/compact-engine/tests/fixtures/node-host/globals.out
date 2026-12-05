@@ -1,0 +1,121 @@
+{"row":"global.isGlobalThis","value":true}
+{"row":"global.removed","value":["undefined","undefined","undefined"]}
+{"row":"engine.types","value":["object","function","function","object","function","bigint"]}
+{"row":"engine.bigint","value":"866031n"}
+{"row":"engine.symbolDispose","value":["symbol","symbol"]}
+{"row":"engine.using","value":["inside","disposed"]}
+{"row":"engine.captureStackTrace","value":["function",10]}
+{"row":"engine.intl","value":["1,234,567.891","1/1/1970, 12:00:00 AM",2,-1]}
+{"row":"textEncoder.encoding","value":"utf-8"}
+{"row":"textEncoder.encode","value":[104,195,169,226,130,172,240,159,152,128]}
+{"row":"textEncoder.encodeInto","value":[{"read":2,"written":4},[97,226,130,172,0]]}
+{"row":"textDecoder.decode","value":"hé€😀"}
+{"row":"textDecoder.properties","value":["utf-8",true,false]}
+{"row":"textDecoder.stripsBom","value":1}
+{"row":"textDecoder.ignoreBOM","value":2}
+{"row":"textDecoder.lossy","value":"a�b"}
+{"row":"textDecoder.fatal","value":["TypeError","ERR_ENCODING_INVALID_ENCODED_DATA","The encoded data was not valid for encoding utf-8"]}
+{"row":"textDecoder.arrayBuffer","value":"hi"}
+{"row":"textDecoder.unknownLabel","value":["RangeError","ERR_ENCODING_NOT_SUPPORTED","The \"nope\" encoding is not supported"]}
+{"row":"textEncoder.tag","value":["[object TextEncoder]",{"value":"TextEncoder","writable":false,"enumerable":false,"configurable":true}]}
+{"row":"textDecoder.tag","value":["[object TextDecoder]",{"value":"TextDecoder","writable":false,"enumerable":false,"configurable":true}]}
+{"row":"btoa","value":["aGVsbG8=","","//4="]}
+{"row":"atob","value":["hello","hello","hello"]}
+{"row":"atob.invalid","value":["InvalidCharacterError",5,"The string to be decoded is not correctly encoded."]}
+{"row":"btoa.invalid","value":["InvalidCharacterError",5,"Invalid character"]}
+{"row":"domException","value":["QuotaExceededError","full",22,true,"Error",8]}
+{"row":"domException.tag","value":["[object DOMException]",{"value":"DOMException","writable":false,"enumerable":false,"configurable":true}]}
+{"row":"crypto.getRandomValues","value":true}
+{"row":"crypto.quota","value":["QuotaExceededError",22,"The requested length exceeds 65,536 bytes"]}
+{"row":"crypto.quotaCode","value":[true,22]}
+{"row":"crypto.notIntegers","value":"TypeMismatchError"}
+{"row":"crypto.randomUUID","value":true}
+{"row":"buffer.instanceOfUint8Array","value":true}
+{"row":"buffer.fromUtf8","value":[104,195,169,226,130,172]}
+{"row":"buffer.fromHex","value":[10,255]}
+{"row":"buffer.fromHexOdd","value":[171]}
+{"row":"buffer.fromBase64","value":[104,101,108,108,111]}
+{"row":"buffer.fromBase64Unpadded","value":[104,101,108,108]}
+{"row":"buffer.fromBase64UrlChars","value":[251,255,191]}
+{"row":"buffer.fromBase64Url","value":[251,255,191]}
+{"row":"buffer.fromLatin1","value":[255,0]}
+{"row":"buffer.fromBinary","value":[233]}
+{"row":"buffer.fromAscii","value":[97,233]}
+{"row":"buffer.fromArray","value":[1,0,255,3]}
+{"row":"buffer.fromView","value":[1,2]}
+{"row":"buffer.fromArrayBuffer","value":[[9,3],[1,9,3,4]]}
+{"row":"buffer.fromObject","value":"ERR_INVALID_ARG_TYPE"}
+{"row":"buffer.unknownEncoding","value":["TypeError","ERR_UNKNOWN_ENCODING","Unknown encoding: nope"]}
+{"row":"buffer.alloc","value":[[0,0,0],[97,98,97,98],[7,7,7]]}
+{"row":"buffer.allocUnsafe","value":5}
+{"row":"buffer.concat","value":[[1,2,3],[1,2]]}
+{"row":"buffer.isBuffer","value":[true,false]}
+{"row":"buffer.byteLength","value":[3,2,2,3]}
+{"row":"buffer.compareStatic","value":[-1,1]}
+{"row":"buffer.toString","value":{"hex":"007f80e9ff","base64":"AH+A6f8=","base64url":"AH-A6f8","latin1":"\u0000éÿ","binary":"\u0000éÿ","ascii":"\u0000\u0000i","utf8":"hé","utf8Lossy":"\u0000���","range":"el"}}
+{"row":"buffer.equals","value":[true,false]}
+{"row":"buffer.compare","value":[1,0]}
+{"row":"buffer.copy","value":[2,[0,0,1,2]]}
+{"row":"buffer.subarraySlice","value":[[1,20,3,40],true,true]}
+{"row":"buffer.write","value":[2,1,0,[104,105,255,0,0,0]]}
+{"row":"buffer.fill","value":[[0,97,98,97,98],[255,255,255],[97,98,97,98]]}
+{"row":"buffer.fillChecks","value":[["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1"],["RangeError","ERR_OUT_OF_RANGE","The value of \"end\" is out of range. It must be >= 0 && <= 4. Received 100"],["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be an integer. Received NaN"],["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be an integer. Received 1.7"],["RangeError","ERR_OUT_OF_RANGE","The value of \"end\" is out of range. It must be >= 0 && <= 4. Received 9"],["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be >= 0 && <= 9007199254740991. Received 9_007_199_254_740_992"],[1,1,1,1],["TypeError","ERR_UNKNOWN_ENCODING","Unknown encoding: nope"],[0,0,0,0],["TypeError","ERR_INVALID_ARG_TYPE","The \"offset\" argument must be of type number. Received type bigint (1n)"]]}
+{"row":"buffer.constructorChecks","value":[["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received an instance of Object"],["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received null"],["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received undefined"],["RangeError","ERR_OUT_OF_RANGE","The value of \"size\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1"],[0,0],["TypeError","ERR_INVALID_ARG_TYPE","The \"string\" argument must be of type string. Received type number (2)"],["TypeError","ERR_INVALID_ARG_TYPE","The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received type boolean (true)"],["RangeError","ERR_BUFFER_OUT_OF_BOUNDS","\"offset\" is outside of buffer bounds"],["RangeError","ERR_BUFFER_OUT_OF_BOUNDS","\"length\" is outside of buffer bounds"],[0,0]]}
+{"row":"buffer.concatChecks","value":[["TypeError","ERR_INVALID_ARG_TYPE","The \"length\" argument must be of type number. Received type string ('x')"],["RangeError","ERR_OUT_OF_RANGE","The value of \"length\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1"],["RangeError","ERR_OUT_OF_RANGE","The value of \"length\" is out of range. It must be an integer. Received 1.5"],["TypeError","ERR_INVALID_ARG_TYPE","The \"length\" argument must be of type number. Received null"],[97,0,0],[]]}
+{"row":"buffer.toJSON","value":"{\"type\":\"Buffer\",\"data\":[1,2]}"}
+{"row":"buffer.readUInt","value":[2,513,258,67305985,84281096,"578437695752307201n","72623859790382856n"]}
+{"row":"buffer.readOutOfRange","value":["RangeError","ERR_OUT_OF_RANGE","The value of \"offset\" is out of range. It must be >= 0 and <= 4. Received 6"]}
+{"row":"buffer.writeUInt","value":[1,3,5,[255,2,1,3,4,0,0,0]]}
+{"row":"buffer.writeUInt32","value":[4,8,[4,3,2,1,5,6,7,8]]}
+{"row":"buffer.writeBigUInt64","value":[8,[8,7,6,5,4,3,2,1],8,[1,2,3,4,5,6,7,8]]}
+{"row":"buffer.writeOutOfRange","value":["RangeError","ERR_OUT_OF_RANGE","The value of \"value\" is out of range. It must be >= 0 and <= 255. Received 256"]}
+{"row":"url.components","value":{"href":"https://user:pw@example.com:8080/p/a%20b?q=1#h","protocol":"https:","username":"user","host":"example.com:8080","hostname":"example.com","port":"8080","pathname":"/p/a%20b","search":"?q=1","hash":"#h","origin":"https://example.com:8080"}}
+{"row":"url.passwordIsTheLiteral","value":true}
+{"row":"url.serialise","value":["https://user:pw@example.com:8080/p/a%20b?q=1#h","{\"url\":\"https://user:pw@example.com:8080/p/a%20b?q=1#h\"}"]}
+{"row":"url.defaultPort","value":["","example.com"]}
+{"row":"url.emptyQueryAndFragment","value":["",""]}
+{"row":"url.relative","value":"http://a.test/a/c?x"}
+{"row":"url.file","value":["/tmp/a%20b.txt","null",""]}
+{"row":"url.canParse","value":[true,false,true]}
+{"row":"url.invalid","value":["TypeError","ERR_INVALID_URL"]}
+{"row":"url.tag","value":["[object URL]",{"value":"URL","writable":false,"enumerable":false,"configurable":true}]}
+{"row":"structuredClone","value":[true,[1,{"b":2}],0,"3n"]}
+{"row":"structuredClone.transferChecks","value":[["DataCloneError",25,"Cannot transfer object of unsupported type."],false,["TypeError","ERR_INVALID_ARG_TYPE","Value is not an object"]]}
+{"row":"performance","value":["number",true,"number"]}
+{"row":"process.identity","value":["string","string","v24.15.0","24.15.0","node"]}
+{"row":"process.argvLength","value":2}
+{"row":"process.types","value":["string","object",1,2]}
+process.stdout.write line
+{"row":"process.stdoutWrite","value":true}
+{"row":"process.hrtime","value":[2,"bigint",2]}
+{"row":"process.memoryUsage","value":["rss","heapTotal","heapUsed","external","arrayBuffers"]}
+{"row":"process.on","value":true}
+{"row":"process.envSymbol","value":["TypeError",null,"Cannot convert a Symbol value to a string"]}
+{"row":"tasks.topLevelOrder","value":["promise","microtask","nextTick","immediate"]}
+{"row":"tasks.inTimerOrder","value":["nextTick","promise","immediate","timeout"]}
+{"row":"tasks.argumentsAndClears","value":["immediate 1 2","interval 3","nextTick arg","timeout arg"]}
+{"row":"timers.handleType","value":"object"}
+{"row":"timers.notAFunction","value":"ERR_INVALID_ARG_TYPE"}
+{"row":"timers.handleMethods","value":[["function","function","function","function","function"],["function","function","function","undefined"],"Timeout","Immediate"]}
+{"row":"timers.timeoutRef","value":[true,true,false,true,true,true]}
+{"row":"timers.immediateRef","value":[true,true,false,true,true]}
+{"row":"timers.cleared","value":[true,true,true,false,true,false]}
+{"row":"timers.this","value":[["immediate",true],["interval",true],["timeout",true,true]]}
+{"row":"timers.refresh","value":["later","refreshed"]}
+{"row":"buffer.indexOf","value":[6,3,2,4,4,7,7,-1,4,2,2,0,4,11,3,-1,-1,10]}
+{"row":"buffer.lastIndexOf","value":[7,4,4,-1,9,9,0,11,3,-1]}
+{"row":"buffer.includes","value":[true,false,false,true,true]}
+{"row":"buffer.indexOfBadValue","value":[["TypeError","ERR_INVALID_ARG_TYPE","The \"value\" argument must be one of type number or string or an instance of Buffer or Uint8Array. Received an instance of Object"],["TypeError","ERR_INVALID_ARG_TYPE","The \"value\" argument must be one of type number or string or an instance of Buffer or Uint8Array. Received null"],["TypeError","ERR_INVALID_ARG_TYPE","The \"value\" argument must be one of type number or string or an instance of Buffer or Uint8Array. Received type boolean (true)"]]}
+{"row":"buffer.toLocaleString","value":["hello world","ff",true]}
+{"row":"buffer.constructor","value":[[97,98],[97,98],[1,2],[0,0,0],true]}
+{"row":"buffer.argumentChecks","value":[["TypeError","ERR_INVALID_ARG_TYPE","The \"list[0]\" argument must be an instance of Buffer or Uint8Array. Received type string ('ab')"],["TypeError","ERR_INVALID_ARG_TYPE","The \"list\" argument must be an instance of Array. Received type string ('ab')"],["TypeError","ERR_INVALID_ARG_TYPE","The \"otherBuffer\" argument must be an instance of Buffer or Uint8Array. Received type string ('x')"],["TypeError","ERR_INVALID_ARG_TYPE","The \"target\" argument must be an instance of Buffer or Uint8Array. Received type string ('x')"],["TypeError","ERR_INVALID_ARG_TYPE","The \"buf1\" argument must be an instance of Buffer or Uint8Array. Received type string ('a')"],["TypeError","ERR_INVALID_ARG_TYPE","The \"string\" argument must be of type string or an instance of Buffer or ArrayBuffer. Received type number (5)"],["TypeError","ERR_INVALID_ARG_TYPE","The \"string\" argument must be of type string or an instance of Buffer or ArrayBuffer. Received an instance of Object"],["TypeError","ERR_INVALID_ARG_TYPE","argument must be a string"],["TypeError","ERR_INVALID_ARG_TYPE","The \"size\" argument must be of type number. Received type string ('3')"],["RangeError","ERR_OUT_OF_RANGE","The value of \"size\" is out of range. It must be >= 0 && <= 9007199254740991. Received -1"],1,["TypeError","ERR_INVALID_ARG_TYPE","The \"size\" argument must be of type number. Received type string ('3')"],["TypeError","ERR_INVALID_ARG_TYPE","The \"target\" argument must be an instance of Buffer or Uint8Array. Received type string ('x')"]]}
+{"row":"buffer.fillValues","value":[["TypeError","ERR_INVALID_ARG_VALUE","The argument 'value' is invalid. Received 'zz'"],["TypeError","ERR_INVALID_ARG_VALUE","The argument 'value' is invalid. Received 'a'"],[171,171],[1,1],[0,0],[255,255],[1,1],[1,1],[0,0],[0,0],[55,55],["TypeError",null,"Cannot convert a BigInt value to a number"],[0,0,0],["TypeError","ERR_INVALID_ARG_VALUE","The argument 'value' is invalid. Received <Buffer >"],["TypeError","ERR_INVALID_ARG_TYPE","The \"offset\" argument must be of type number. Received type string ('utf8')"]]}
+{"row":"textDecoder.streamSplits","value":[[[],["61","e9","20ac","1f600","62"],[]],[["61"],["e9","20ac","1f600","62"],[]],[["61"],["e9","20ac","1f600","62"],[]],[["61","e9"],["20ac","1f600","62"],[]],[["61","e9"],["20ac","1f600","62"],[]],[["61","e9"],["20ac","1f600","62"],[]],[["61","e9","20ac"],["1f600","62"],[]],[["61","e9","20ac"],["1f600","62"],[]],[["61","e9","20ac"],["1f600","62"],[]],[["61","e9","20ac"],["1f600","62"],[]],[["61","e9","20ac","1f600"],["62"],[]],[["61","e9","20ac","1f600","62"],[],[]]]}
+{"row":"textDecoder.streamBytes","value":[[["61"],[],["e9"],[],[],["20ac"],[],[],[],["1f600"],["62"],[]],[[],["61"],[]],[[],["feff","61"],[]],[["61","feff","62"],[]],[[],["fffd","61"],[]],[["fffd","28"],["fffd"],[]],[[],[],["fffd"]],[["fffd","fffd"],["fffd"],[]],[["fffd","fffd"],["fffd","fffd"],[]]]}
+{"row":"textDecoder.streamTwoBoms","value":[[[],["feff","61"],[]],[["feff"],[]]]}
+{"row":"textDecoder.streamFlush","value":[[],["fffd"],["63"],[],["fffd","64"]]}
+{"row":"textDecoder.streamFatal","value":[[],["TypeError","ERR_ENCODING_INVALID_ENCODED_DATA","The encoded data was not valid for encoding utf-8"],["65"],[],["20ac"],["TypeError","ERR_ENCODING_INVALID_ENCODED_DATA","The encoded data was not valid for encoding utf-8"]]}
+{"row":"structuredClone.errors","value":[["TypeError","ERR_MISSING_ARGS","The \"The value argument must be specified\" argument must be specified",false],true,["DataCloneError",25,"() => {} could not be cloned.",true],["DataCloneError",25,"function named() {} could not be cloned.",true],["DataCloneError",25,"Symbol(s) could not be cloned.",true],["DataCloneError",25,"Symbol(s) could not be cloned.",true],["DataCloneError",25,"#<WeakMap> could not be cloned.",true],["DataCloneError",25,"f() {} could not be cloned.",true]]}
+{"row":"structuredClone.transfer","value":[[0,true,[1,2,3]],[0,0,[4,5]]]}
+{"row":"structuredClone.transferErrors","value":[["DataCloneError",25,"Transfer list contains duplicate ArrayBuffer",true],2,["DataCloneError",25,"Found invalid value in transferList.",true],["DataCloneError",25,"Found invalid value in transferList.",true],["TypeError","ERR_INVALID_ARG_TYPE","Failed to execute 'structuredClone': transfer in Options can not be converted to sequence.",false],["TypeError","ERR_INVALID_ARG_TYPE","Failed to execute 'structuredClone': transfer in Options can not be converted to sequence.",false],["TypeError","ERR_INVALID_ARG_TYPE","Failed to execute 'structuredClone': Options cannot be converted to a dictionary",false],1,["DataCloneError",25,"Cannot transfer object of unsupported type.",true],["DataCloneError",25,"An ArrayBuffer is detached and could not be cloned.",true],["DataCloneError",25,"() => {} could not be cloned.",true],2]}
+{"row":"domException.constants","value":[[["INDEX_SIZE_ERR",1],["DOMSTRING_SIZE_ERR",2],["HIERARCHY_REQUEST_ERR",3],["WRONG_DOCUMENT_ERR",4],["INVALID_CHARACTER_ERR",5],["NO_DATA_ALLOWED_ERR",6],["NO_MODIFICATION_ALLOWED_ERR",7],["NOT_FOUND_ERR",8],["NOT_SUPPORTED_ERR",9],["INUSE_ATTRIBUTE_ERR",10],["INVALID_STATE_ERR",11],["SYNTAX_ERR",12],["INVALID_MODIFICATION_ERR",13],["NAMESPACE_ERR",14],["INVALID_ACCESS_ERR",15],["VALIDATION_ERR",16],["TYPE_MISMATCH_ERR",17],["SECURITY_ERR",18],["NETWORK_ERR",19],["ABORT_ERR",20],["URL_MISMATCH_ERR",21],["QUOTA_EXCEEDED_ERR",22],["TIMEOUT_ERR",23],["INVALID_NODE_TYPE_ERR",24],["DATA_CLONE_ERR",25]],20,25,{"value":20,"writable":false,"enumerable":true,"configurable":false}]}

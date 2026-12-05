@@ -19,7 +19,8 @@
       "!**/artifacts/**/*",
       "!**/coverage/**/*",
       "!**/dist/**/*",
-      "!**/reports/**/*"
+      "!**/reports/**/*",
+      "!crates/compact-engine/tests/fixtures/**/contract/**/*"
     ]
   },
   "formatter": {

@@ -1,0 +1,18 @@
+exit: 1
+--- stdout
+wrote src/lib/test/artifacts/MockAlpha.compact
+wrote src/lib/test/artifacts/MockFail.compact
+wrote src/lib/test/artifacts/MockZeta.compact
+compiled src/lib/test/artifacts/MockAlpha
+--- stderr
+ℹ [COMPILE] Compact compiler started
+ℹ [COMPILE] Building mocks (compact-mock)
+compact-mock: 3 mocks, 3 written, 0 unchanged, 0 removed.
+Error: compilation aborted
+Compiling 1 circuits:
+Error: type mismatch at src/lib/test/artifacts/MockFail.compact line 3
+compact-mock: compact compile failed for src/lib/test/artifacts/MockFail.compact (exit 3)
+✖ [COMPILE] Mock build failed (compact-mock exit 1)
+--- calls
+compact [compile] [src/lib/test/artifacts/MockAlpha.compact] [src/lib/test/artifacts/MockAlpha]
+compact [compile] [src/lib/test/artifacts/MockFail.compact] [src/lib/test/artifacts/MockFail]

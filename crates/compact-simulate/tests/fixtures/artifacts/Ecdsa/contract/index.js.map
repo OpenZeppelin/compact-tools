@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../../../../../../",
+  "sources": ["packages/simulator/test/fixtures/sample-contracts/Ecdsa.compact", "compiler/zkir-v3-library.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAGA;;;;;;;;;;MAcA,MAAA,cAMC;;OAAA;MAGD,AAAA,cAQC;;;;;cAPC,KAAc;cACd,KAA4B;cAC5B,IAAkB;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;yCAFlB,KAAc,+BACd,KAA4B,+BAC5B,IAAkB;;;;;;;;;sDAFlB,KAAc;sDACd,KAA4B;sDAC5B,IAAkB;;;;OAKnB;;;;GACA;EAhCD;;;;;;;;;;;;;;;;;;;;;;;;;;IAUA;;;;;;;;;yEAAoC;;;;;;;GAsBnC;ECRD,AAAA,kBAAuB;UACf,iBAAI;4BACG;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BACjD;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BACjD;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BACjD;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;4BAAO;;;EAmChE,AAAA,wBACiB,WACA,OACA;2CAER;;;UACD;;4EAAoC;;;UACpC,2BAAS;UAAT,MAAA;UAAA,MAAA;UACA,kBAAyB;UACzB,2CAAsB,KAAI;UAC1B,2CAAsB,KAAI;UAC1B,+CAA6C;gDAAW,MAAI;;;;8GAC1C;;;;;WAA2C;;EA/ErE,AAAA,aAAA;+DAAA;;;EAAA,AAAA,OAAA;yDAAA;;;EAAA,AAAA,mBAAA;sDAAA;;;EAAA,AAAA,SAAA,KAAA;mDAAA,KAAA;;;EAAA,AAAA,SAAA,KAAA;mDAAA,KAAA;;;EAAA,AAAA,kBAAA;4DAAA;;;EDiBA,AAAA,iBAMC,CALC,KAAc,EACd,KAA4B,EAC5B,IAAkB;0DAE+B,KAAG,GAAG,KAAG,EAAE,IAAE;GAC/D;EAGD,AAAA,uBAQC,4BAPC,KAAc,EACd,KAA4B,EAC5B,IAAkB;UAEZ,IAA6D,kDAAd,KAAG;8CAAG,KAAG;8CAAE,IAAE;IAClE;;;;;;;2HAAwB,IAAE;;yEAAd;WACL,IAAE;GACV;;;;;;;;;;;;;;;;;;;;;;;IArBD;qCAAA;;;;;;;;;;;0GAAoC;KAAA;;;;;;;;EAIpC,AAAA,cAMC;;;;UALC,KAAc;UACd,KAA4B;UAC5B,IAAkB;;;;;;;;;;;;;;;;;;;;;;4CAFlB,KAAc,EACd,KAA4B,EAC5B,IAAkB;GAGnB;;;;;;;;;;;"
+}

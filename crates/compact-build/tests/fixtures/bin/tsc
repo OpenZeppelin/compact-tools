@@ -1,0 +1,43 @@
+#!/bin/sh
+# Stand-in for `tsc --project tsconfig.build.json`, run in the build's cwd.
+#
+# Each call appends `tsc [<arg>]...` to $STUB_LOG, or logs nothing when it is unset. By
+# default it writes dist/index.js, dist/witnesses/W.js and dist/a/witnesses/X.js and
+# prints nothing.
+#
+#   STUB_TSC=warn  also prints `tsc: warning` to stderr
+#   STUB_TSC=fail  prints a type error to stdout and exits 2, writing nothing
+#   STUB_TSC=kill  dies by SIGKILL, writing nothing
+#   STUB_ENV=1     also logs `env TERM=... NO_COLOR=... COMPACT_DIRECTORY=... SKIP_ZK=...`
+
+PATH=/usr/bin:/bin
+export PATH
+
+if [ -n "$STUB_LOG" ]; then
+  {
+    printf '%s' "$(basename "$0")"
+    [ "$#" -gt 0 ] && printf ' [%s]' "$@"
+    printf '\n'
+  } >> "$STUB_LOG"
+  if [ "$STUB_ENV" = 1 ]; then
+    no_color=unset
+    [ -n "${NO_COLOR+x}" ] && no_color=set
+    printf 'env TERM=%s NO_COLOR=%s COMPACT_DIRECTORY=%s SKIP_ZK=%s\n' \
+      "${TERM-unset}" "$no_color" "${COMPACT_DIRECTORY-unset}" "${SKIP_ZK-unset}" >> "$STUB_LOG"
+  fi
+fi
+
+case "$STUB_TSC" in
+  fail)
+    echo "src/index.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'."
+    exit 2
+    ;;
+  kill) kill -9 $$ ;;
+esac
+
+mkdir -p dist/witnesses dist/a/witnesses
+for file in dist/index.js dist/witnesses/W.js dist/a/witnesses/X.js; do
+  echo 'export {};' > "$file"
+done
+[ "$STUB_TSC" = warn ] && echo "tsc: warning" >&2
+exit 0

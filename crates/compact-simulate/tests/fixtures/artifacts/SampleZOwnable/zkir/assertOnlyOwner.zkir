@@ -1,0 +1,41 @@
+{
+  "version": { "major": 3, "minor": 1 },
+  "do_communications_commitment": true,
+  "inputs": [
+  ],
+  "outputs": [
+  ],
+  "instructions": [
+    { "op": "private_input", "type": "Scalar<BLS12-381>", "output": "%nonce.0", "guard": null },
+    { "op": "constrain_bits", "val": "%nonce.0", "bits": 8 },
+    { "op": "private_input", "type": "Scalar<BLS12-381>", "output": "%nonce.1", "guard": null },
+    { "op": "constrain_bits", "val": "%nonce.1", "bits": 248 },
+    { "op": "private_input", "type": "Scalar<BLS12-381>", "output": "%t.2", "guard": null },
+    { "op": "constrain_bits", "val": "%t.2", "bits": 8 },
+    { "op": "private_input", "type": "Scalar<BLS12-381>", "output": "%t.3", "guard": null },
+    { "op": "constrain_bits", "val": "%t.3", "bits": 248 },
+    { "op": "persistent_hash", "output": "%bytes.4", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["%t.2", "%t.3", "%nonce.0", "%nonce.1"] },
+    { "op": "bytes_into_natives", "outputs": ["%id.5", "%id.6"], "bytes": "%bytes.4" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.7", "guard": null },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.8", "guard": null },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x00"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0c", "0x01", "0x20", "%t.7", "%t.8"] },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%counter.9", "guard": null },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x01"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0d", "0x01", "0x08", "%counter.9"] },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%value.10", "guard": null },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%value.11", "guard": null },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x02"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0c", "0x01", "0x20", "%value.10", "%value.11"] },
+    { "op": "div_mod_power_of_two", "outputs": ["%t.12", "%t.13"], "val": "%counter.9", "bits": 248 },
+    { "op": "persistent_hash", "output": "%bytes.14", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["%id.6", "%id.5", "%value.10", "%value.11", "%t.12", "%t.13", "0x00", "0x53616d706c655a4f776e61626c653a736869656c643a"] },
+    { "op": "bytes_into_natives", "outputs": ["%t.15", "%t.16"], "bytes": "%bytes.14" },
+    { "op": "test_eq", "output": "%t.17", "a": "%t.7", "b": "%t.16" },
+    { "op": "test_eq", "output": "%t.18", "a": "%t.8", "b": "%t.15" },
+    { "op": "cond_select", "output": "%t.19", "bit": "%t.17", "a": "%t.18", "b": "0x00" },
+    { "op": "assert", "cond": "%t.19" }
+  ]
+}
