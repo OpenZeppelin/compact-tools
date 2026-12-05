@@ -598,6 +598,16 @@
           "message": "AssertionError: expected [Function] to throw error matching /42/ but got ''"
         },
         {
+          "name": "toThrow a thrown non-error > a number against any text",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /./ but got ''"
+        },
+        {
+          "name": "toThrow a thrown non-error > a plain object against any text",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /./ but got ''"
+        },
+        {
           "name": "toThrow a thrown non-error > a plain object against its text",
           "status": "failed",
           "message": "AssertionError: expected [Function] to throw error including 'object' but got ''"
