@@ -349,6 +349,8 @@ fn the_guard_fixture_holds_no_midnight_js() {
 fn the_guard_tree_links_only_node_modules() {
     let tree = Tree::new(Src::Package);
     for dir in ["test", "src"] {
+        let top = std::fs::symlink_metadata(tree.root().join(dir)).unwrap();
+        assert!(top.is_dir(), "{dir} is not a directory of its own");
         for path in support::files(&tree.root().join(dir)) {
             let kind = std::fs::symlink_metadata(&path).unwrap().file_type();
             assert!(!kind.is_symlink(), "{}", path.display());
