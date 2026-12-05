@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::{Error, sources};
@@ -25,24 +25,42 @@ const INDEX: &str =
 /// A second run writes the same bytes.
 ///
 /// `dir` must be absent, empty, or hold only files this function wrote. Those are
-/// replaced, and the ones no longer in the set are removed. Any other file, or a
-/// symlink, at or under `dir` stops the write before anything changes.
+/// replaced, and the ones no longer in the set are removed with the directories they
+/// leave empty. Any other file, a symlink, or a directory where a file of the set goes,
+/// at or under `dir`, stops the write before anything changes.
 ///
 /// # Errors
-/// [`Error::Write`] with the path that failed or was refused.
+/// [`Error::Refused`] naming the offending path; [`Error::Write`] with the path the OS
+/// failed on.
 pub fn write_types(dir: &Path) -> Result<(), Error> {
+    // `link/` and `link/.` name the link itself.
+    let dir: PathBuf = dir.components().collect();
     let mut written = Vec::new();
-    collect_written(dir, &mut written)?;
-    let set = types_set(dir);
+    collect_written(&dir, &dir, &mut written)?;
+    let set = types_set(&dir);
+    if let Some((path, _)) = set.iter().find(|(path, _)| path.is_dir()) {
+        return Err(refused(
+            &dir,
+            path,
+            "is a directory where a types file goes",
+        ));
+    }
+    // Stale files go first: one may sit where the set needs a directory.
+    let current: BTreeSet<&PathBuf> = set.iter().map(|(path, _)| path).collect();
+    for stale in written.iter().filter(|path| !current.contains(path)) {
+        fs::remove_file(stale).map_err(|source| write_error(stale, source))?;
+        // `remove_dir` fails on a directory that is not empty, which ends the walk.
+        for parent in stale.ancestors().skip(1).take_while(|at| *at != dir) {
+            if fs::remove_dir(parent).is_err() {
+                break;
+            }
+        }
+    }
     for (path, text) in &set {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|source| write_error(parent, source))?;
         }
         fs::write(path, text).map_err(|source| write_error(path, source))?;
-    }
-    let current: BTreeSet<&PathBuf> = set.iter().map(|(path, _)| path).collect();
-    for stale in written.iter().filter(|path| !current.contains(path)) {
-        fs::remove_file(stale).map_err(|source| write_error(stale, source))?;
     }
     Ok(())
 }
@@ -60,39 +78,50 @@ fn types_set(dir: &Path) -> Vec<(PathBuf, String)> {
     set
 }
 
-/// The files at or under `path` that carry the written-by line. Anything else there is
-/// refused.
-fn collect_written(path: &Path, written: &mut Vec<PathBuf>) -> Result<(), Error> {
+/// The files at or under `path`, inside the target `dir`, that carry the written-by
+/// line. Anything else there is refused.
+fn collect_written(dir: &Path, path: &Path, written: &mut Vec<PathBuf>) -> Result<(), Error> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(write_error(path, error)),
     };
     let kind = metadata.file_type();
-    if kind.is_dir() {
+    if kind.is_symlink() {
+        Err(refused(dir, path, "is a symlink"))
+    } else if kind.is_dir() {
         for entry in fs::read_dir(path).map_err(|source| write_error(path, source))? {
             let entry = entry.map_err(|source| write_error(path, source))?;
-            collect_written(&entry.path(), written)?;
+            collect_written(dir, &entry.path(), written)?;
         }
         Ok(())
     } else if kind.is_file() && carries_mark(path)? {
         written.push(path.to_owned());
         Ok(())
     } else {
-        Err(write_error(
-            path,
-            io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "compact-test did not write it; the types directory must hold only its files",
-            ),
-        ))
+        Err(refused(dir, path, "was not written by compact-test"))
     }
 }
 
+/// Whether the file at `path` starts with a header: only the header's length is read.
 fn carries_mark(path: &Path) -> Result<bool, Error> {
-    let text = fs::read(path).map_err(|source| write_error(path, source))?;
-    Ok(text.starts_with(MARK.as_bytes())
-        || text.starts_with(format!("{NO_CHECK}{MARK}").as_bytes()))
+    let header = format!("{NO_CHECK}{MARK}");
+    let mut start = Vec::with_capacity(header.len());
+    fs::File::open(path)
+        .and_then(|file| {
+            file.take(u64::try_from(header.len()).unwrap_or(u64::MAX))
+                .read_to_end(&mut start)
+        })
+        .map_err(|source| write_error(path, source))?;
+    Ok(start.starts_with(MARK.as_bytes()) || start.starts_with(header.as_bytes()))
+}
+
+fn refused(dir: &Path, path: &Path, reason: &'static str) -> Error {
+    Error::Refused {
+        dir: dir.to_owned(),
+        path: path.to_owned(),
+        reason,
+    }
 }
 
 fn write_error(path: &Path, source: io::Error) -> Error {
@@ -127,9 +156,63 @@ mod tests {
 
     fn refused_path(dir: &Path) -> PathBuf {
         match write_types(dir).unwrap_err() {
-            Error::Write { path, .. } => path,
-            other => panic!("not a write error: {other:?}"),
+            Error::Refused { path, .. } => path,
+            other => panic!("not a refusal: {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_refusal_names_the_target_and_the_offending_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("types");
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/mine.ts"), "export {};\n").unwrap();
+        assert_eq!(
+            write_types(&dir).unwrap_err().to_string(),
+            format!(
+                "cannot write types into {}: {} was not written by compact-test",
+                dir.display(),
+                dir.join("src/mine.ts").display()
+            )
+        );
+    }
+
+    #[test]
+    fn a_marked_file_where_a_directory_goes_is_replaced() {
+        let temp = tempfile::tempdir().unwrap();
+        write_types(temp.path()).unwrap();
+        let fresh = listing(temp.path());
+        fs::remove_dir_all(temp.path().join("src/core")).unwrap();
+        fs::write(
+            temp.path().join("src/core"),
+            "// Written by compact-test. Do not edit.\n",
+        )
+        .unwrap();
+        write_types(temp.path()).unwrap();
+        assert_eq!(listing(temp.path()), fresh);
+    }
+
+    #[test]
+    fn a_directory_where_a_file_goes_is_refused_before_any_write() {
+        let temp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(temp.path().join("index.ts")).unwrap();
+        assert_eq!(refused_path(temp.path()), temp.path().join("index.ts"));
+        assert!(!temp.path().join("src").exists());
+    }
+
+    #[test]
+    fn a_directory_emptied_of_stale_files_is_removed() {
+        let temp = tempfile::tempdir().unwrap();
+        write_types(temp.path()).unwrap();
+        fs::create_dir_all(temp.path().join("src/old/deeper")).unwrap();
+        fs::write(
+            temp.path().join("src/old/deeper/gone.ts"),
+            "// @ts-nocheck\n// Written by compact-test. Do not edit.\nexport {};\n",
+        )
+        .unwrap();
+        write_types(temp.path()).unwrap();
+        assert!(!temp.path().join("src/old").exists());
+        assert!(temp.path().join("src").is_dir());
     }
 
     #[test]
@@ -229,7 +312,21 @@ mod tests {
 
         let link = temp.path().join("link");
         std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
-        assert_eq!(refused_path(&link), link);
+        for spelling in ["link", "link/", "link/."] {
+            assert_eq!(
+                refused_path(&temp.path().join(spelling)),
+                link,
+                "{spelling}"
+            );
+        }
         assert!(listing(elsewhere.path()).is_empty());
+        assert_eq!(
+            write_types(&link).unwrap_err().to_string(),
+            format!(
+                "cannot write types into {}: {} is a symlink",
+                link.display(),
+                link.display()
+            )
+        );
     }
 }
