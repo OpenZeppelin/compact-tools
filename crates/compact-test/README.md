@@ -106,7 +106,8 @@ Options:
 - `--color auto`: colour when stdout is a terminal and `NO_COLOR` is unset or empty.
 - `--write-types <DIR>`: writes the [types set](#the-built-in-simulator) relative to the
   current directory and exits 0. It reads no `compact.toml`, so an invalid one does not
-  block it, and runs no spec. A write error exits 2 naming the path.
+  block it, and runs no spec. Any other argument beside it is an argument error (exit
+  2). A refusal or a write error exits 2 naming the path.
 - A config, root or report error prints `compact-test: <reason>` to stderr; an argument
   error prints clap's message.
 - A run where nothing ran says why on stderr, with or without `--pass-with-no-tests`:
@@ -367,11 +368,11 @@ Matcher arguments:
 
 | Member | Rule |
 |---|---|
-| `vi.fn(impl?)` | A mock function. `mock.calls`, `mock.results`, `mockImplementation`, `mockResolvedValue`, `mockResolvedValueOnce`. A call takes the next `*Once` value, then the implementation, else returns `undefined` |
-| `vi.spyOn(object, key)` | Replaces the function at `key` with a mock that calls it with the same `this`, as an own property with the found property's flags. A key holding a mock returns that mock. `mockRestore()` puts back the exact descriptor (deletes the own property an inherited function got) and empties the calls. vitest's errors for a missing key (except `fetch` on `globalThis`, see [differences](#differences-from-vitest)), a non-function and a non-object; a frozen property throws V8's `TypeError` |
+| `vi.fn(impl?)` | A mock function named `Mock`, with the implementation's `length` and own properties. `mock.calls`, `mock.results`, `mockImplementation`, `mockResolvedValue`, `mockResolvedValueOnce`. A call takes the next `*Once` value, then the implementation, else returns `undefined`. Under `new` it constructs with the implementation, whose prototype sits behind the mock's |
+| `vi.spyOn(object, key)` | Replaces the function at `key` with a mock that calls it with the same `this`, or constructs with it under `new`, as an own property with the found property's flags. The mock takes the original's `name`, `length` and own properties. A key holding a mock returns that mock. `mockRestore()` puts back the exact descriptor (deletes the own property an inherited function got) and starts new call arrays. vitest's errors for a missing key (`on the function` for a function or class, `on the object` otherwise; `fetch` on `globalThis` excepted, see [differences](#differences-from-vitest)), a non-function and a non-object; a frozen property throws V8's `TypeError` |
 | `vi.hoisted(f)` | Returns `f()`. Nothing is hoisted |
-| `vi.clearAllMocks()` | Empties the calls and results of every mock of the file; implementations and queues stay |
-| `vi.restoreAllMocks()` | Restores every spy of the file as `mockRestore` does, but keeps their calls and implementations. `vi.fn` mocks are untouched |
+| `vi.clearAllMocks()` | Starts new call and result arrays for every mock of the file; implementations and queues stay. An array read before keeps what it held |
+| `vi.restoreAllMocks()` | Restores every spy of the file as `mockRestore` does, again for one `mockRestore` already restored, but keeps their calls and implementations. `vi.fn` mocks are untouched |
 | `vi.mock(specifier, factory)` | Every later import of exactly `specifier` gets the object `factory` returns |
 
 - Every mock's calls and results are cleared before each test, as under vitest's default
@@ -384,10 +385,12 @@ Matcher arguments:
 
 `vi.mock` limits:
 
-- Bare package specifiers only: one starting with `.`, `/`, `file:` or `node:` throws, and
-  so does a Node builtin without its prefix, such as `fs` or `fs/promises`, and a
-  `compact-test/internal/*` or `compact-simulate/internal/*` name. So does a call with no
-  factory, an async factory, or a factory that returns no object.
+- Bare package specifiers only: an empty one, one starting with `.` or `/`, and a URL
+  (`file:`, `node:`, `engine:`, ...) throw, and so do a Node builtin without its prefix,
+  such as `fs` or `fs/promises`, and a `compact-test/internal/*` or
+  `compact-simulate/internal/*` name. The runner's Rust side refuses the same, so no
+  call past `vi.mock` registers anything else. A call with no factory, an async factory,
+  or a factory that returns no object throws too.
 - Only the exact specifier is replaced: `real-pkg/index.js` still imports the real file
   after `vi.mock('real-pkg', ...)`.
 - Not hoisted. The factory runs at the call, once. A specifier any module imported
@@ -439,7 +442,7 @@ TypeScript sources ([`compact-simulate`](../compact-simulate)), so a spec import
 needs no simulator package installed. Its imports of `@midnight-ntwrk/compact-runtime`
 still resolve from the project.
 
-| `[test] simulator` | An installed copy in a `node_modules` at or above the root | Specs get |
+| `[test] simulator` | An installed copy Node would find from the importing module | Specs get |
 |---|---|---|
 | absent | yes | the built-in, and one stderr line per run naming the installed copy and its version |
 | absent | no | the built-in |
@@ -452,6 +455,11 @@ still resolve from the project.
   "installed" to load it)`. It changes neither the exit code nor stdout. It also prints
   when the versions are equal: the embedded sources can be ahead of the npm release that
   shares their version. An unreadable `package.json` shows `unknown`.
+- It is tied to use: it prints when the built-in first serves the package name to a
+  project module, and names the copy found walking up from that module's directory, a
+  copy installed below the root included. A run where no module imports the package name
+  prints none.
+- The version is shown with control characters dropped, cut at 32 characters.
 - `compact-simulate/internal/*`, the per-file modules behind the package name, are as
   closed to specs as `compact-test/internal/*`.
 - Types: `compact-test --write-types types/compact-simulator` writes the embedded
@@ -471,8 +479,12 @@ still resolve from the project.
 - One line per test: `✓` passed with its duration, `×` failed with the first line of
   its first error, `↓` skipped, `□` todo. A file error prints as a `×` line for the file
   or suite.
-- Then the file and suite errors, each failed test with its errors, diff and first stack
-  frame, the unhandled errors, and the counts. `Start at` is UTC.
+- Then the file and suite errors, each failed test with its errors, diff and stack
+  frames, the unhandled errors, and the counts. `Start at` is UTC.
+- An error's frames print from the top down to the first frame in a project file (a
+  path under the root, outside `node_modules`), at most 5. When that frame is further
+  down, it takes the fifth line. Frames of the runner and of the engine's own scripts
+  are dropped. The JSON report keeps every other frame.
 - `Test Files` counts a file that did not fail and ran no test (every test skipped or
   todo) as `skipped`.
 
@@ -595,6 +607,7 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 | A file whose only failure is an unhandled error | `failed` in the report and the JSON, `success: false` | `passed` in the JSON (recorded); exit 1 in both |
 | JSON file `message` for a failed `beforeAll` or an empty `describe` | The suite error | Empty |
 | JSON suite counts on a failing run | `numFailedTestSuites` counts failed files | Counts the file and every `describe` above a failed test |
+| Stack frames in the terminal report | Down to the first frame in a project file, at most 5 | Every frame, with a code excerpt at the first (seen in vitest 5.1.1, not a recorded fixture) |
 | A timeout of `0` or `Infinity` | Refused: test API, CLI and `[test]` take 1 to 2147483647 ms | No timeout |
 | `.only` with `CI` set | Every test under a `.only`, its own or a `describe.only`, fails without running: `[compact-test] Unexpected .only modifier. Remove it` | `it.only` fails with a `[Vitest]` message (recorded) |
 | `.only` with `CI` set, left out by `-t` | Still fails; exit 1 | Still fails; exit 0 whether or not `-t` selected another test (recorded with none selected) |
