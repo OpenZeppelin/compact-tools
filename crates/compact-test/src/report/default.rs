@@ -11,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anstyle::{AnsiColor, Style};
 use compact_engine::Stream;
 
+use crate::file::frame_location;
 use crate::result::{FileReport, FileStatus, RunReport, TestStatus, UnhandledKind};
 use crate::{Failure, Listener};
 
@@ -84,11 +85,7 @@ impl<W: Write> DefaultReporter<W> {
         if let Some(diff) = &failure.diff {
             let _ = writeln!(text, "\n{diff}");
         }
-        if let Some(frame) = failure
-            .stack
-            .as_deref()
-            .and_then(|stack| stack.lines().next())
-        {
+        for frame in shown_frames(failure.stack.as_deref().unwrap_or_default()) {
             let location = frame.strip_prefix("at ").unwrap_or(frame);
             let _ = writeln!(
                 text,
@@ -330,6 +327,43 @@ impl<W: Write> Listener for DefaultReporter<W> {
     }
 }
 
+/// The most frames printed for one error.
+const SHOWN_FRAMES: usize = 5;
+
+/// The frames printed for a cleaned stack: from the top down to the first project frame.
+/// When that frame is past the limit, it replaces the last frame shown, so the spec's
+/// line stays in view.
+fn shown_frames(stack: &str) -> Vec<&str> {
+    let frames: Vec<&str> = stack.lines().collect();
+    match frames.iter().position(|frame| is_project_frame(frame)) {
+        Some(index) if index < SHOWN_FRAMES => frames[..=index].to_vec(),
+        Some(index) => {
+            let mut shown = frames[..SHOWN_FRAMES - 1].to_vec();
+            shown.push(frames[index]);
+            shown
+        }
+        None => frames.into_iter().take(SHOWN_FRAMES).collect(),
+    }
+}
+
+/// Whether a frame points into a project file: a root-relative path (no URL scheme)
+/// outside `node_modules`.
+fn is_project_frame(frame: &str) -> bool {
+    let mut parts = frame_location(frame).rsplitn(3, ':');
+    let (Some(column), Some(line), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    is_number(column)
+        && is_number(line)
+        && !path.contains(':')
+        && !path.starts_with('<')
+        && !path.split('/').any(|segment| segment == "node_modules")
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// Whether a test of `file` ran: a file where every test was skipped or todo is counted
 /// as skipped, as vitest counts it.
 fn ran(file: &FileReport) -> bool {
@@ -347,4 +381,60 @@ fn clock_time(time: SystemTime) -> String {
         seconds / 60 % 60,
         seconds % 60
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library_frames(count: usize) -> Vec<String> {
+        (1..=count)
+            .map(|line| format!("at f{line} (engine:lib/a.ts:{line}:1)"))
+            .collect()
+    }
+
+    #[test]
+    fn a_project_frame_is_a_root_relative_path_outside_node_modules() {
+        for frame in ["at a.test.ts:4:5", "at helper (test/util.ts:1:2)"] {
+            assert!(is_project_frame(frame), "{frame}");
+        }
+        for frame in [
+            "at engine:lib/a.ts:1:2",
+            "at f (file:///elsewhere/a.ts:1:2)",
+            "at f (node_modules/pkg/index.js:1:2)",
+            "at f (packages/x/node_modules/pkg/index.js:1:2)",
+            "at new Promise (<anonymous>)",
+            "at f (native)",
+        ] {
+            assert!(!is_project_frame(frame), "{frame}");
+        }
+    }
+
+    #[test]
+    fn the_frames_stop_at_the_first_project_frame_and_number_at_most_five() {
+        let mut frames = library_frames(2);
+        frames.extend(["at s.test.ts:3:1".to_owned(), "at s.test.ts:9:1".to_owned()]);
+        assert_eq!(
+            shown_frames(&frames.join("\n")),
+            [frames[0].as_str(), &frames[1], "at s.test.ts:3:1"]
+        );
+
+        let frames = library_frames(7);
+        assert_eq!(shown_frames(&frames.join("\n")), frames[..5]);
+
+        let mut frames = library_frames(6);
+        frames.push("at s.test.ts:3:1".to_owned());
+        assert_eq!(
+            shown_frames(&frames.join("\n")),
+            [
+                &frames[0],
+                &frames[1],
+                &frames[2],
+                &frames[3],
+                "at s.test.ts:3:1"
+            ]
+        );
+
+        assert!(shown_frames("").is_empty());
+    }
 }
