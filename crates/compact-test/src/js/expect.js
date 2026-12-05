@@ -66,6 +66,12 @@ function messageMatches(thrown, test) {
   return test(text);
 }
 
+/** The message a `toThrow(string)` or `toThrow(regexp)` mismatch shows. */
+function shownMessage(thrown) {
+  if (typeof thrown === 'string') return thrown;
+  return (isObjectLike(thrown) && thrown.message) || '';
+}
+
 /** What a thrown value's message is, for `toThrow`: empty for a value with none. */
 function messageOf(thrown) {
   if (typeof thrown === 'string') return thrown;
@@ -127,13 +133,15 @@ function deepEqual(strict) {
 /** How `toThrow(expected)` judges a thrown value, for each kind of `expected`. */
 function throwCheck(expected, shown) {
   if (typeof expected === 'string') {
-    const includes = (text) =>
-      typeof text === 'string' && text.includes(expected);
+    // chai's own call: a message with no `indexOf` throws its `TypeError`,
+    // under `.not` too.
+    const includes = (comparisonString) =>
+      comparisonString.indexOf(expected) !== -1;
     return {
       test: (thrown) => messageMatches(thrown, includes),
       mismatch: (thrown) => {
-        const got = messageOf(thrown);
-        return `expected ${shown} to throw error including '${expected}' but got '${got}'`;
+        const got = display(shownMessage(thrown));
+        return `expected ${shown} to throw error including '${expected}' but got ${got}`;
       },
       negated: `expected ${shown} to throw error not including '${expected}'`,
     };
@@ -146,8 +154,8 @@ function throwCheck(expected, shown) {
     return {
       test: (thrown) => messageMatches(thrown, matches),
       mismatch: (thrown) => {
-        const got = messageOf(thrown);
-        return `expected ${shown} to throw error matching ${expected} but got '${got}'`;
+        const got = display(shownMessage(thrown));
+        return `expected ${shown} to throw error matching ${expected} but got ${got}`;
       },
       negated: `expected ${shown} to throw error not matching ${expected}`,
     };

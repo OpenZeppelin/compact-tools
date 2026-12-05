@@ -520,10 +520,70 @@
         {
           "name": "toThrow a thrown value by kind of argument > a numeric message against its text",
           "status": "failed",
-          "message": "*"
+          "message": "TypeError: comparisonString.indexOf is not a function"
         },
         {
           "name": "toThrow a thrown value by kind of argument > a numeric message against a regexp",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > 5 against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with 5 against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > 5 against /m/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /m/ but got 5"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with 5 against /m/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > null against 'm'",
+          "status": "failed",
+          "message": "TypeError: Cannot read properties of null (reading 'indexOf')"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with null against 'm'",
+          "status": "failed",
+          "message": "TypeError: Cannot read properties of null (reading 'indexOf')"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > null against /m/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /m/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with null against /m/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > {} against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with {} against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > {} against /m/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /m/ but got {}"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with {} against /m/",
           "status": "passed",
           "message": null
         },
