@@ -96,6 +96,22 @@ fn spy_behaviour_matches_vitest() {
 }
 
 #[test]
+fn spy_namespace_and_fetch_match_vitest() {
+    support::recorded::Case {
+        group: "mock",
+        name: "spy-namespace",
+        filter: "spy-namespace.test.ts",
+        configure: support::recorded::pinned,
+        differences: &[support::recorded::Difference::Test {
+            name: "a spy on a module namespace export",
+            status: TestStatus::Failed,
+            message: Some("TypeError: Cannot redefine property: double"),
+        }],
+    }
+    .check();
+}
+
+#[test]
 fn a_spy_on_an_absent_global_is_removed_by_restore() {
     let report = support::run("spy");
     let spy = file(&report, "spy.test.ts");
