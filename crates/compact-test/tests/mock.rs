@@ -1,4 +1,4 @@
-//! `vi.fn`, `vi.mock` and the call matchers.
+//! `vi.fn`, `vi.spyOn`, `vi.mock` and the call matchers.
 
 mod support;
 
@@ -58,7 +58,7 @@ fn a_lazily_imported_mock_of_an_uninstalled_package_works() {
         failed,
         [
             "TypeError: [Function] is not a spy or a call to a spy!",
-            "TypeError: compact-test: vi.spyOn is not supported (supported: vi.fn, vi.hoisted, vi.mock, vi.clearAllMocks)",
+            "TypeError: compact-test: vi.useFakeTimers is not supported (supported: vi.fn, vi.spyOn, vi.hoisted, vi.mock, vi.clearAllMocks, vi.restoreAllMocks)",
             "Error: compact-test: mockReturnValue is not supported",
             "TypeError: compact-test: vi.mock supports bare package specifiers only; got './src/uses-fake.ts'",
             "Error: compact-test: 'fake-pkg' was imported by src/uses-fake.ts before vi.mock('fake-pkg') ran; compact-test does not hoist vi.mock. Import the code under test with a dynamic import() after vi.mock",
@@ -80,5 +80,68 @@ fn mocking_an_imported_package_throws_naming_the_importer() {
     assert_eq!(
         refused.errors[0].failure.headline(),
         "Error: compact-test: '#fake' was imported by src/reads-fake.ts before vi.mock('#fake') ran; compact-test does not hoist vi.mock. Import the code under test with a dynamic import() after vi.mock"
+    );
+}
+
+#[test]
+fn spy_behaviour_matches_vitest() {
+    support::recorded::Case {
+        group: "mock",
+        name: "spy",
+        filter: "spy.test.ts",
+        configure: support::recorded::pinned,
+        differences: &[],
+    }
+    .check();
+}
+
+#[test]
+fn a_spy_on_an_absent_global_is_removed_by_restore() {
+    let report = support::run("spy");
+    let spy = file(&report, "spy.test.ts");
+    assert_eq!(spy.tests.len(), 6, "{:?}", spy.tests);
+    for (name, status) in statuses(spy) {
+        assert_eq!(status, TestStatus::Passed, "{name}: {:?}", spy.tests);
+    }
+}
+
+/// The names `vi.spyOn(globalThis, name)` accepts with no property there, read from the
+/// runner's own source.
+fn absent_web_globals() -> Vec<&'static str> {
+    let source = include_str!("../src/js/vi.js");
+    let list = source
+        .split_once("const ABSENT_WEB_GLOBALS = [")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(list, _)| list)
+        .expect("vi.js declares ABSENT_WEB_GLOBALS");
+    list.split('\'').skip(1).step_by(2).collect()
+}
+
+#[test]
+fn the_absent_globals_list_names_only_absent_globals() {
+    let names = absent_web_globals();
+    assert!(!names.is_empty());
+    let root = tempfile::tempdir().unwrap();
+    // An empty compact.toml stops config discovery at the temp root.
+    std::fs::write(root.path().join("compact.toml"), "").unwrap();
+    let mut checks = String::new();
+    for name in &names {
+        checks.push_str("  expect('");
+        checks.push_str(name);
+        checks.push_str("' in globalThis).toBe(false);\n");
+    }
+    std::fs::write(
+        root.path().join("absent.test.ts"),
+        format!("import {{ expect, it }} from 'vitest';\n\nit('absent', () => {{\n{checks}}});\n"),
+    )
+    .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let options = compact_test::RunOptions::new(root.path(), root.path(), temp.path());
+    let report = compact_test::run(&options, &mut ()).unwrap();
+    assert_eq!(
+        statuses(&report.files[0]),
+        [("absent".to_owned(), TestStatus::Passed)],
+        "{:?}",
+        report.files[0]
     );
 }
