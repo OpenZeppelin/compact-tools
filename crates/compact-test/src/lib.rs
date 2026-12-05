@@ -127,8 +127,8 @@ pub trait Listener {
     /// while Node, walking up from that module, would find an installed copy, and
     /// `compact.toml` has no `[test] simulator` key. Called at most once per run, before
     /// [`file_done`](Self::file_done) of the first file that finished after the import,
-    /// with the installed package's directory and version (control characters dropped,
-    /// at most 32 characters, `unknown` when its `package.json` cannot be read), equal
+    /// with the installed package's directory and version (ASCII graphic characters only,
+    /// at most 32, `unknown` when none is left or its `package.json` cannot be read), equal
     /// versions included: the built-in sources can be ahead of the release that shares
     /// their version.
     fn simulator_shadowed(&mut self, _installed: &Path, _version: &str) {}

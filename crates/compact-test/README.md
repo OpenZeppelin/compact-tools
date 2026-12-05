@@ -461,7 +461,8 @@ still resolve from the project.
   project module, and names the copy found walking up from that module's directory, a
   copy installed below the root included. A run where no module imports the package name
   prints none.
-- The version is shown with control characters dropped, cut at 32 characters.
+- The version is shown with ASCII graphic characters only (`!` to `~`), cut at 32
+  characters. A version with none left shows `unknown`.
 - `compact-simulate/internal/*`, the per-file modules behind the package name, are as
   closed to specs as `compact-test/internal/*`.
 - Types: `compact-test --write-types types/compact-simulator` writes the embedded
