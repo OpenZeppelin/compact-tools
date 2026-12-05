@@ -35,6 +35,9 @@ const INDEX: &str =
 pub fn write_types(dir: &Path) -> Result<(), Error> {
     // `link/` and `link/.` name the link itself.
     let dir: PathBuf = dir.components().collect();
+    if fs::symlink_metadata(&dir).is_ok_and(|metadata| metadata.is_file()) {
+        return Err(refused(&dir, &dir, "is a file, not a directory"));
+    }
     let mut written = Vec::new();
     collect_written(&dir, &dir, &mut written)?;
     let set = types_set(&dir);
@@ -50,7 +53,8 @@ pub fn write_types(dir: &Path) -> Result<(), Error> {
     for stale in written.iter().filter(|path| !current.contains(path)) {
         fs::remove_file(stale).map_err(|source| write_error(stale, source))?;
         // `remove_dir` fails on a directory that is not empty, which ends the walk.
-        for parent in stale.ancestors().skip(1).take_while(|at| *at != dir) {
+        let below = |at: &&Path| at.starts_with(&dir) && *at != dir;
+        for parent in stale.ancestors().skip(1).take_while(below) {
             if fs::remove_dir(parent).is_err() {
                 break;
             }
@@ -198,6 +202,19 @@ mod tests {
         fs::create_dir_all(temp.path().join("index.ts")).unwrap();
         assert_eq!(refused_path(temp.path()), temp.path().join("index.ts"));
         assert!(!temp.path().join("src").exists());
+    }
+
+    #[test]
+    fn a_marked_file_as_the_target_is_refused_and_its_parent_kept() {
+        let temp = tempfile::tempdir().unwrap();
+        let parent = temp.path().join("parent");
+        fs::create_dir(&parent).unwrap();
+        let target = parent.join("types");
+        fs::write(&target, "// Written by compact-test. Do not edit.\n").unwrap();
+        let before = fs::metadata(&parent).unwrap().modified().unwrap();
+        assert_eq!(refused_path(&target), target);
+        assert!(target.is_file());
+        assert_eq!(fs::metadata(&parent).unwrap().modified().unwrap(), before);
     }
 
     #[test]
