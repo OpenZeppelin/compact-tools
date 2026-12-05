@@ -64,7 +64,7 @@ compact-test
 `compact-test` serves the built-in first. The `[test] simulator` key of `compact.toml`
 decides:
 
-| `[test] simulator` | An installed copy in a `node_modules` at or above the root | Specs get |
+| `[test] simulator` | An installed copy Node would find from the importing module | Specs get |
 |---|---|---|
 | absent | yes | the built-in, and one stderr line per run naming the installed copy and its version |
 | absent | no | the built-in |
@@ -81,11 +81,14 @@ compact-test: specs get the built-in @openzeppelin/compact-simulator 0.6.0; the 
 - It goes to stderr, once per run. stdout, the JSON report and the exit code are the
   same with and without it.
 - It also prints when the two versions are equal (see [version](#version)). An
-  unreadable `package.json` shows `unknown`.
+  unreadable `package.json` shows `unknown`. The version is shown with control
+  characters dropped, cut at 32 characters.
 - Set the key, to either value, to silence it. `--write-types` never prints it.
-- A workspace whose `node_modules` links the package itself counts as installed. In
-  this repository, after `yarn`, the root `node_modules` links `packages/simulator`, so
-  runs under it print the notice.
+- It is tied to use: it prints when the built-in first serves the package name to a
+  project module, and names the copy found walking up from that module's directory, so
+  a copy installed below the root is found too. A run where no module imports the
+  package name prints none: this repository's `packages/simulator` specs import `src` by
+  path, so a run there prints none.
 - `"installed"` registers no simulator module: the package resolves from `node_modules`
   as any package does, and the built-in is never a fallback.
 - Any other string exits 2: `[test] simulator must be "builtin" or "installed", not
@@ -121,11 +124,14 @@ Then point `paths` at them in `tsconfig.json`:
 - Costs: a tsconfig that emits also emits the simulator files, and a `rootDir` that
   leaves the directory out fails with `TS6059`.
 - The command reads no `compact.toml`, runs no spec, and exits 0. The path is relative
-  to the current directory.
+  to the current directory. Any other argument beside it exits 2.
 - The directory must be absent, empty, or hold only files carrying the header. Those are
-  replaced and the ones no longer in the set removed, so a second run writes the same
-  bytes. Any other file, or a symlink, stops the write before anything changes: exit 2,
-  naming the path.
+  replaced and the ones no longer in the set removed, with the directories that leaves
+  empty, so a second run writes the same bytes.
+- Any other file, a symlink (the target itself too, spelled `link`, `link/` or
+  `link/.`), or a directory where a file of the set goes stops the write before
+  anything changes: exit 2 with `compact-test: cannot write types into <dir>: <path>
+  was not written by compact-test` (or `is a symlink`).
 - Run it again after upgrading `compact-test`.
 
 ## Live exports
@@ -142,10 +148,9 @@ Then point `paths` at them in `tsconfig.json`:
 
 ## Limits and differences
 
-- The default reporter prints one stack frame. For an error the simulator throws, that
-  frame is the built-in's (`engine:compact-simulate/internal/...`), a position in
-  `packages/simulator/src`, not a file of the project. The spec's own frame is in the
-  JSON report's `failureMessages`. vitest prints every frame.
+- For an error the simulator throws, the default reporter prints the built-in's frames
+  (`engine:compact-simulate/internal/...`, positions in `packages/simulator/src`) down
+  to the first frame in a project file, at most 5. vitest prints every frame.
 - The simulator's imports of `@midnight-ntwrk/compact-runtime` resolve from the test
   root. A spec whose own import of the runtime finds another copy, in a `node_modules`
   nested under the root, gets a second runtime instance beside the simulator's.
@@ -166,7 +171,7 @@ included.
 | `VERSION` | The embedded package's version |
 | `sources()` | The embedded `.ts` files: path under `src` and text |
 | `builtins()` | The entry, then one stripped module per source. `Error::Strip` names the first source that fails |
-| `write_types(dir)` | The types set. `Error::Write` names the path that failed or was refused |
+| `write_types(dir)` | The types set. `Error::Refused` names the target and the offending path, `Error::Write` the path the OS failed on |
 
 ```rust,no_run
 use compact_engine::{EngineError, RuntimeBuilder};
