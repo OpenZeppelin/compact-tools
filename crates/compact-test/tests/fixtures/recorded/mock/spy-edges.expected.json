@@ -1,0 +1,78 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "spy-edges.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "new on a mock > constructs a spied class and records the call",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "new on a mock > constructs a spied function as an instance of it",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "new on a mock > records the call of a constructor that throws",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "new on a mock > constructs through vi.fn of a class",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "the spy function > keeps the original name and length",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "the spy function > names vi.fn Mock with the implementation length",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "the spy function > keeps the own properties of the original",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "restore and clear > restoreAllMocks puts the original back after a manual write",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "restore and clear > a restore leaves a captured calls array as it was",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "restore and clear > clearAllMocks leaves a captured calls array as it was",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "a missing key > on a function names the function",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "a missing key > on a class names the function",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "a missing key > on an object names the object",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

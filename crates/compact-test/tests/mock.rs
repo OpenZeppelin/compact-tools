@@ -96,6 +96,18 @@ fn spy_behaviour_matches_vitest() {
 }
 
 #[test]
+fn spy_construction_naming_restore_and_clear_match_vitest() {
+    support::recorded::Case {
+        group: "mock",
+        name: "spy-edges",
+        filter: "spy-edges.test.ts",
+        configure: support::recorded::pinned,
+        differences: &[],
+    }
+    .check();
+}
+
+#[test]
 fn spy_namespace_and_fetch_match_vitest() {
     support::recorded::Case {
         group: "mock",

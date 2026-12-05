@@ -18,6 +18,11 @@ const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const getPrototypeOf = Object.getPrototypeOf;
 const hasOwn = Object.hasOwn;
 const objectKeys = Object.keys;
+const construct = Reflect.construct;
+const ownKeys = Reflect.ownKeys;
+const setPrototypeOf = Object.setPrototypeOf;
+const FunctionPrototype = Function.prototype;
+const ObjectPrototype = Object.prototype;
 
 const mockKey = Symbol('compact-test.mock');
 /** Every mock function of this file, for `vi.clearAllMocks`. */
@@ -68,19 +73,23 @@ function fn(impl) {
   if (impl !== undefined && typeof impl !== 'function') {
     throw new TypeErrorCtor('compact-test: vi.fn expects a function');
   }
-  const spy = makeMock(impl, 'vi.fn()');
+  const spy = makeMock(impl, 'vi.fn()', 'Mock');
   created.push(spy[mockKey]);
   return spy;
 }
 
-/** A mock function; `label` is what the call matchers' messages call it. */
-function makeMock(impl, label) {
+/**
+ * A mock function named `shown`; `label` is what the call matchers' messages call it.
+ * As in vitest, it takes the implementation's `length` and own properties, and under
+ * `new` it constructs with the implementation.
+ */
+function makeMock(impl, label, shown) {
   const state = { calls: [], results: [], once: [], impl, label };
   const spy = function (...args) {
     state.calls.push(args);
     const next = state.once.length > 0 ? state.once.shift() : state.impl;
     try {
-      const value = next === undefined ? undefined : next.apply(this, args);
+      const value = invoke(spy, next, this, args, new.target);
       state.results.push({ type: 'return', value });
       return value;
     } catch (error) {
@@ -89,7 +98,15 @@ function makeMock(impl, label) {
     }
   };
   defineProperty(spy, mockKey, { value: state });
-  spy.mock = { calls: state.calls, results: state.results };
+  defineProperty(spy, 'name', { value: shown, configurable: true });
+  defineProperty(spy, 'length', {
+    value: impl?.length ?? 0,
+    writable: true,
+    configurable: true,
+  });
+  reparent(spy, impl);
+  state.view = { calls: state.calls, results: state.results };
+  spy.mock = state.view;
   spy.mockImplementation = (next) => {
     state.impl = next;
     return spy;
@@ -107,7 +124,61 @@ function makeMock(impl, label) {
       throw new ErrorCtor(`compact-test: ${name} is not supported`);
     };
   }
+  if (impl !== undefined) copyOwnProperties(spy, impl);
   return spy;
+}
+
+/** Calls `next` with `self`, or, under `new`, constructs with it for `target`. */
+function invoke(spy, next, self, args, target) {
+  if (target === undefined) {
+    return next === undefined ? undefined : next.apply(self, args);
+  }
+  if (next === undefined) return self;
+  reparent(spy, next);
+  return construct(next, args, target);
+}
+
+/** Puts `impl.prototype` behind `spy.prototype`, so an instance is also an `impl`. */
+function reparent(spy, impl) {
+  const parent = impl?.prototype;
+  const own = spy.prototype;
+  if (!isObjectLike(parent) || !isObjectLike(own)) return;
+  if (getPrototypeOf(own) !== parent) setPrototypeOf(own, parent);
+}
+
+/** Keys vitest does not copy from the original onto its spy. */
+const UNCOPIED_KEYS = [
+  'length',
+  'name',
+  'prototype',
+  Symbol.for('nodejs.util.promisify.custom'),
+];
+
+/**
+ * Copies the own properties of `original`, and of its prototypes below
+ * `Function.prototype`, onto `spy`. A key the spy already has stays the spy's.
+ */
+function copyOwnProperties(spy, original) {
+  let at = original;
+  while (
+    isObjectLike(at) &&
+    at !== FunctionPrototype &&
+    at !== ObjectPrototype
+  ) {
+    for (const key of ownKeys(at)) {
+      if (UNCOPIED_KEYS.includes(key) || hasOwn(spy, key)) continue;
+      defineProperty(spy, key, getOwnPropertyDescriptor(at, key));
+    }
+    at = getPrototypeOf(at);
+  }
+}
+
+/** Starts new call and result arrays: an array read earlier keeps what it held. */
+function clearRecord(state) {
+  state.calls = [];
+  state.results = [];
+  state.view.calls = state.calls;
+  state.view.results = state.results;
 }
 
 /** The descriptor of `key` on `object` or on the nearest prototype holding it. */
@@ -142,7 +213,8 @@ function spyOn(object, key, accessType) {
   const found = findDescriptor(object, key);
   const listed = object === globalThis && ABSENT_WEB_GLOBALS.includes(key);
   if (found === undefined && !listed) {
-    const message = `The property "${StringCtor(key)}" is not defined on the object.`;
+    const kind = typeof object === 'function' ? 'function' : 'object';
+    const message = `The property "${StringCtor(key)}" is not defined on the ${kind}.`;
     throw new ErrorCtor(message);
   }
   const original = found === undefined ? undefined : object[key];
@@ -152,7 +224,7 @@ function spyOn(object, key, accessType) {
     const message = `vi.spyOn() can only spy on a function. Received ${typeof original}.`;
     throw new ErrorCtor(message);
   }
-  const spy = makeMock(original, StringCtor(key));
+  const spy = makeMock(original, StringCtor(key), original?.name || 'Mock');
   const entry = { object, key, own: getOwnPropertyDescriptor(object, key) };
   defineProperty(object, key, {
     value: spy,
@@ -163,8 +235,7 @@ function spyOn(object, key, accessType) {
   const state = spy[mockKey];
   spy.mockRestore = () => {
     restore(entry);
-    state.calls.length = 0;
-    state.results.length = 0;
+    clearRecord(state);
     state.once.length = 0;
     state.impl = original;
   };
@@ -173,10 +244,11 @@ function spyOn(object, key, accessType) {
   return spy;
 }
 
-/** Puts back the property a spy replaced, or deletes it when it was not own. */
+/**
+ * Puts back the property a spy replaced, or deletes it when it was not own. As in
+ * vitest, `restoreAllMocks` does it again for a spy already restored by `mockRestore`.
+ */
 function restore(entry) {
-  if (entry.restored) return;
-  entry.restored = true;
   if (entry.own === undefined) {
     deleteProperty(entry.object, entry.key);
   } else {
@@ -198,12 +270,9 @@ function hoisted(factory) {
   return factory();
 }
 
-/** Empties every mock's calls and results; implementations and queues stay. */
+/** Clears every mock's calls and results; implementations and queues stay. */
 function clearAllMocks() {
-  for (const state of created) {
-    state.calls.length = 0;
-    state.results.length = 0;
-  }
+  for (const state of created) clearRecord(state);
 }
 
 // vitest's default `clearMocks`: each test starts with no recorded calls.

@@ -65,6 +65,7 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `called` | `mock` | `called.test.ts` | |
 | `spy` | `mock` | `spy.test.ts` | |
 | `spy-namespace` | `mock` | `spy-namespace.test.ts` | |
+| `spy-edges` | `mock` | `spy-edges.test.ts` | |
 | `timer`, `last`, `top-level`, `load-throw`, `missing-import`, `empty`, `bigint-title`, `unawaited-rejects`, `late-rejection`, `no-tests-describe` | `errors` | `<case>.test.ts` | |
 
 ## Messages not compared
