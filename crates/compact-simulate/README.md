@@ -40,6 +40,9 @@ phase 7.
   [`compact-test`](../compact-test/README.md#open) README.
 - Between phases 4 and 7 the TypeScript simulator and this module both exist. They must
   behave the same.
+- The embedded sources are `packages/simulator/src` of this checkout, so they can be
+  ahead of the npm release that shares their version (`VERSION`, from its
+  `package.json`).
 - The live harness stays on Node and vitest until phase 7.
 - The live backend submits transactions. On the deploy prototype a circuit call on a
   compactc 0.36.0 artifact is proved, then rejected; see

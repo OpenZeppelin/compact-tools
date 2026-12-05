@@ -78,9 +78,18 @@ fn outcome(cwd: &std::path::Path, args: &[&str]) -> (i32, String, bool) {
         .unwrap();
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // A yarn install links the simulator package into the checkout's root `node_modules`,
+    // above every fixture, so its notice depends on the checkout; `simulator.rs` tests it.
+    let mut stderr = String::new();
+    for line in String::from_utf8_lossy(&output.stderr).lines() {
+        if !line.starts_with("compact-test: specs get the built-in ") {
+            stderr.push_str(line);
+            stderr.push('\n');
+        }
+    }
     (
         output.status.code().unwrap(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
+        stderr,
         json["success"].as_bool().unwrap(),
     )
 }

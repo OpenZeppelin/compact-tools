@@ -85,6 +85,7 @@ Options:
       --json <PATH>                Also write the JSON report to this file; `-` writes it to stdout instead of the terminal report
       --pass-with-no-tests         Exit 0 when no file matches, or no test matches `--test-name-pattern`
       --color <WHEN>               When to colour the output [default: auto] [possible values: auto, always, never]
+      --write-types <DIR>          Write the built-in simulator's types into this directory and exit, reading no config and running no spec
   -h, --help                       Print help (see more with '--help')
   -V, --version                    Print version
 ```
@@ -103,6 +104,9 @@ Options:
   holds only the JSON: no terminal report and no spec console output.
 - `--test-timeout`, `--hook-timeout`: 1 to 2147483647 ms.
 - `--color auto`: colour when stdout is a terminal and `NO_COLOR` is unset or empty.
+- `--write-types <DIR>`: writes the [types set](#the-built-in-simulator) relative to the
+  current directory and exits 0. It reads no `compact.toml`, so an invalid one does not
+  block it, and runs no spec. A write error exits 2 naming the path.
 - A config, root or report error prints `compact-test: <reason>` to stderr; an argument
   error prints clap's message.
 - A run where nothing ran says why on stderr, with or without `--pass-with-no-tests`:
@@ -127,6 +131,7 @@ include = ["**/*.{test,spec}.{ts,mts,js,mjs}"]
 exclude = ["**/node_modules/**", "**/.git/**"]
 test_timeout = 5000
 hook_timeout = 10000
+simulator = "builtin"
 
 [test.env]
 MIDNIGHT_BACKEND = "dry"
@@ -138,6 +143,7 @@ MIDNIGHT_BACKEND = "dry"
 | `exclude` | vitest's default | Replaces the default when given. A directory it matches is not entered |
 | `test_timeout` | `5000` | ms, 1 to 2147483647 |
 | `hook_timeout` | `10000` | ms, 1 to 2147483647 |
+| `simulator` | built-in, with a notice | `"builtin"` or `"installed"`. See [the built-in simulator](#the-built-in-simulator) |
 | `[test.env]` | none | String values, set on top of the host environment. A key that is empty or holds `=` or NUL is refused |
 
 Discovery:
@@ -167,6 +173,7 @@ Errors, each exit 2 before any spec runs:
 | Bad glob | `config <path>: invalid glob "<glob>"` |
 | Timeout out of range | `config <path>: [test] test_timeout must be 1 to 2147483647 ms` |
 | Bad `[test.env]` key | `config <path>: [test.env] key "<key>" is invalid` |
+| Bad `simulator` | `config <path>: [test] simulator must be "builtin" or "installed", not "<value>"` |
 
 Environment:
 
@@ -425,6 +432,36 @@ Error: compact-test: 'ledger-client' was imported by src/wallet.ts before vi.moc
 - The `node:*` subset, the TypeScript rules and the differences from Node are
   [`compact-engine`'s](../compact-engine/README.md#host-surface).
 
+### The built-in simulator
+
+`@openzeppelin/compact-simulator` is built in: the binary embeds the package's
+TypeScript sources ([`compact-simulate`](../compact-simulate)), so a spec importing it
+needs no simulator package installed. Its imports of `@midnight-ntwrk/compact-runtime`
+still resolve from the project.
+
+| `[test] simulator` | An installed copy in a `node_modules` at or above the root | Specs get |
+|---|---|---|
+| absent | yes | the built-in, and one stderr line per run naming the installed copy and its version |
+| absent | no | the built-in |
+| `"builtin"` | either | the built-in, with no notice |
+| `"installed"` | yes | the installed copy |
+| `"installed"` | no | `Cannot find package '@openzeppelin/compact-simulator'` |
+
+- The notice: `compact-test: specs get the built-in @openzeppelin/compact-simulator
+  <version>; the installed <version> at <path> is not loaded (set [test] simulator =
+  "installed" to load it)`. It changes neither the exit code nor stdout. It also prints
+  when the versions are equal: the embedded sources can be ahead of the npm release that
+  shares their version. An unreadable `package.json` shows `unknown`.
+- `compact-simulate/internal/*`, the per-file modules behind the package name, are as
+  closed to specs as `compact-test/internal/*`.
+- Types: `compact-test --write-types types/compact-simulator` writes the embedded
+  sources (unchecked, `// @ts-nocheck`) behind a checked `index.ts` that imports
+  `@midnight-ntwrk/compact-runtime`. Point tsconfig `paths` for
+  `@openzeppelin/compact-simulator` at `./types/compact-simulator/index.ts`, and run it
+  again after upgrading `compact-test`. It replaces only files it wrote. A tsconfig that
+  emits also emits the 24 simulator files, and a `rootDir` that leaves the directory out
+  fails with `TS6059`.
+
 ## Reporting
 
 ### Default output
@@ -640,8 +677,8 @@ so; see [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md).
 ## Used by
 
 Nothing in this repository runs on it yet. [`compact-simulate`](../compact-simulate) is
-planned as a module built into this binary. Until then, specs run on the TypeScript
-simulator, as the exit test below does.
+built into this binary as `@openzeppelin/compact-simulator` (see
+[the built-in simulator](#the-built-in-simulator)).
 
 ## Open
 
