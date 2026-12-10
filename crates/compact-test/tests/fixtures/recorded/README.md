@@ -61,6 +61,10 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `only` | `lifecycle` | `only/` | |
 | `only-ci` | `lifecycle` | `only/` | `CI=true` |
 | `only-ci-pattern` | `lifecycle` | `only-pattern.test.ts` | `CI=true`, `-t picked` |
+| `stray-only` | `lifecycle` | `stray-only.test.ts` | |
+| `stray-only-ci` | `lifecycle` | `stray-only.test.ts` | `CI=true` |
+| `only-chains` | `lifecycle` | `only-chains.test.ts` | |
+| `only-chains-ci` | `lifecycle` | `only-chains.test.ts` | `CI=true` |
 | `lazy` | `mock` | `lazy.test.ts` | |
 | `called` | `mock` | `called.test.ts` | |
 | `spy` | `mock` | `spy.test.ts` | |
@@ -79,6 +83,8 @@ node <repo>/node_modules/vitest/vitest.mjs run --config <config> --root . \
 | `shapes` | 34 failing rows: extra array keys, `URL`, `AggregateError`, generators, the `Set` rows, buffers, own error fields, the `classes` rows | vitest displays these values otherwise: more keys, an empty string for a buffer or a generator, a `Set` as an array, `Promise{…}`, a `Symbol.toStringTag` in place of the class name, a `TextEncoder` as `{ encoding: 'utf-8' }` |
 | `only-ci` | `file with only > focused` | compact-test names itself and has no `--allowOnly` |
 | `only-ci-pattern` | `chosen by only` | compact-test names itself and has no `--allowOnly` |
+| `stray-only` | `suite > placeholder`, `todo chain > only.todo` | compact-test has no `setFn` to name |
+| `stray-only-ci`, `only-chains-ci` | every failing `.only` test | compact-test names itself and has no `--allowOnly` |
 | `missing-import` | the file | the engine's resolution error names the absolute path |
 
 `shapes` also pins two passes that look lenient and match vitest: `toEqual` of two
@@ -99,3 +105,4 @@ Asserted as compact-test's behaviour in the Rust tests, with vitest's verdict ke
 | `filter-none` | a name pattern that selects no test | rc 0 | rc 1 |
 | `spy-namespace` | `vi.spyOn` on an ES module namespace export | spies on it | V8's `TypeError: Cannot redefine property` |
 | `only-ci-pattern` | a `.only` failed under CI, the pattern selecting no other test | rc 0 | rc 1 |
+| `only-chains-ci` | a test inside a `describe.only` under CI | `skipped`, the suite fails | `failed` |

@@ -3,7 +3,7 @@
 
 mod support;
 
-use compact_test::{RunOptions, TestStatus};
+use compact_test::{RunOptions, RunReport, TestStatus};
 
 use support::recorded::{Case, Difference, pinned};
 
@@ -197,4 +197,54 @@ fn under_ci_an_only_test_left_out_by_the_pattern_still_fails_as_vitest_recorded(
         ..lifecycle("only-ci-pattern", "only-pattern.test.ts")
     }
     .check();
+}
+
+const NOT_FOUND: &str = "Error: Test function is not found";
+const STRAY_ONLY: &str = "Error: [compact-test] Unexpected .only modifier. Remove it";
+
+fn messages(report: &RunReport) -> Vec<Option<String>> {
+    support::first_messages(&report.files[0])
+}
+
+#[test]
+fn an_only_with_no_function_fails_as_vitest_recorded() {
+    let report = lifecycle("stray-only", "stray-only.test.ts").check();
+    let failed = Some(NOT_FOUND.to_owned());
+    assert_eq!(messages(&report), [failed.clone(), None, failed]);
+}
+
+#[test]
+fn under_ci_an_only_with_no_function_fails_as_vitest_recorded() {
+    let report = Case {
+        configure: |options: &mut RunOptions| options.ci = true,
+        ..lifecycle("stray-only-ci", "stray-only.test.ts")
+    }
+    .check();
+    let failed = Some(STRAY_ONLY.to_owned());
+    assert_eq!(messages(&report), [failed.clone(), None, failed]);
+}
+
+#[test]
+fn only_wins_over_skip_todo_skip_if_and_run_if_in_one_chain() {
+    lifecycle("only-chains", "only-chains.test.ts").check();
+}
+
+#[test]
+fn under_ci_an_only_chain_fails_as_vitest_recorded() {
+    let inside = |name| Difference::Test {
+        name,
+        status: TestStatus::Failed,
+        message: Some(STRAY_ONLY),
+    };
+    let report = Case {
+        configure: |options: &mut RunOptions| options.ci = true,
+        differences: &[
+            inside("describe.skip.only > inside"),
+            inside("describe.runIf(false).only > inside"),
+        ],
+        ..lifecycle("only-chains-ci", "only-chains.test.ts")
+    }
+    .check();
+    let failed = Some(STRAY_ONLY.to_owned());
+    assert_eq!(messages(&report)[..8], vec![failed; 8]);
 }

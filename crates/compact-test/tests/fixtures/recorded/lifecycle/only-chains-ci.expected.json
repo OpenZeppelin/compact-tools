@@ -1,0 +1,58 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "only-chains.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "skip.only",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "only.skip",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "skipIf(true).only",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "runIf(false).only",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "todo.only",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "skip.only.each 1",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "describe.skip.only > inside",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "describe.runIf(false).only > inside",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "plain",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}
