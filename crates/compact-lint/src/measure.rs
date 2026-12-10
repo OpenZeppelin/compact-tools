@@ -82,7 +82,7 @@ pub enum MeasureError {
     #[error("several artifact directories are named {stem}: {}", list(paths))]
     AmbiguousArtifact { stem: String, paths: Vec<PathBuf> },
     #[error(
-        "{path} measured {recorded}, not {}; contracts with one file name share an artifact directory",
+        "{path} measured {recorded}, not {}; another contract has this file name, or the source root differs (`constraints.source_root`)",
         file.display()
     )]
     ForeignArtifact {

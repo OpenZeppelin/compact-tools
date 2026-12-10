@@ -548,6 +548,7 @@ fn an_artifact_recording_another_source_is_an_error() {
         stderr.contains("src/access/test/mocks/MockOwnable.compact"),
         "{stderr}"
     );
+    assert!(stderr.contains("constraints.source_root"), "{stderr}");
     assert_eq!(sources(root), before, "no value is applied");
 }
 
