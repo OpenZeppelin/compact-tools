@@ -444,31 +444,80 @@ fn two_artifacts_with_one_stem_are_an_error() {
 
 #[test]
 fn two_sources_with_one_file_name_are_an_error_before_any_compile() {
+    for flags in [&[][..], &["--dry-run"][..]] {
+        let directory = work("self");
+        let root = directory.path();
+        let other = root.join("src/treasury/presets");
+        std::fs::create_dir_all(&other).expect("the tree is writable");
+        std::fs::copy(
+            root.join("src/multisig/presets/Vault.compact"),
+            other.join("Vault.compact"),
+        )
+        .expect("the source is copyable");
+        let before = tree(root);
+
+        let output = fill(root, flags);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+
+        assert_eq!(
+            output.status.code(),
+            Some(EXIT_ERROR),
+            "{flags:?}: {stderr}"
+        );
+        assert!(
+            stderr.contains("src/multisig/presets/Vault.compact"),
+            "{flags:?}: {stderr}"
+        );
+        assert!(
+            stderr.contains("src/treasury/presets/Vault.compact"),
+            "{flags:?}: {stderr}"
+        );
+        assert_eq!(
+            tree(root),
+            before,
+            "{flags:?}: nothing is compiled or written"
+        );
+    }
+}
+
+#[test]
+fn a_builder_artifact_is_not_taken_for_a_deeper_file_of_the_same_path() {
     let directory = work("self");
     let root = directory.path();
-    let other = root.join("src/treasury/presets");
-    std::fs::create_dir_all(&other).expect("the tree is writable");
+    std::fs::create_dir_all(root.join("src/presets")).expect("the tree is writable");
     std::fs::copy(
         root.join("src/multisig/presets/Vault.compact"),
-        other.join("Vault.compact"),
+        root.join("src/presets/Vault.compact"),
     )
     .expect("the source is copyable");
-    let before = tree(root);
+    // compact-builder records the source relative to `src`, so this one is
+    // src/presets/Vault.compact, not src/multisig/presets/Vault.compact.
+    let artifact = root.join("artifacts/Vault");
+    std::fs::create_dir_all(&artifact).expect("the tree is writable");
+    std::fs::write(
+        artifact.join("circuit-info.json"),
+        r#"{
+  "generatedAt": "2026-01-01T00:00:00.000Z",
+  "source": "presets/Vault.compact",
+  "circuits": [
+    { "name": "deposit", "k": 7, "rows": 74 },
+    { "name": "withdraw", "k": 8, "rows": 140 }
+  ]
+}
+"#,
+    )
+    .expect("the artifact is writable");
+    let before = sources(root);
 
-    let output = fill(root, &[]);
+    let output = fill(root, &["--no-compile"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    assert_eq!(output.status.code(), Some(EXIT_ERROR));
+    assert_eq!(output.status.code(), Some(EXIT_ERROR), "{stderr}");
     assert!(
         stderr.contains("src/multisig/presets/Vault.compact"),
         "{stderr}"
     );
-    assert!(
-        stderr.contains("src/treasury/presets/Vault.compact"),
-        "{stderr}"
-    );
-    assert!(stderr.contains("Vault"), "{stderr}");
-    assert_eq!(tree(root), before, "nothing is compiled or written");
+    assert_eq!(sources(root), before, "no value is applied");
 }
 
 #[test]
@@ -503,7 +552,7 @@ fn an_artifact_recording_another_source_is_an_error() {
 }
 
 #[test]
-fn an_artifact_recording_its_source_from_a_deeper_root_still_applies() {
+fn an_artifact_recording_its_source_relative_to_src_still_applies() {
     let directory = work("no-compile");
     let root = directory.path();
     let artifact = root.join("artifacts/MockOwnable/circuit-info.json");

@@ -355,8 +355,8 @@ pub fn read_artifact(path: &Path) -> Result<Vec<Measurement>, MeasureError> {
 /// would spell it.
 ///
 /// An artifact whose recorded source names another file belongs to a contract of the same
-/// file name. One that records none, or the file relative to a deeper root, as the
-/// TypeScript builder does, is taken as `file`'s.
+/// file name. It is taken as `file`'s only when it records `file` as `recorded` spells it, or
+/// relative to [`SOURCE_ROOT`], as the TypeScript builder does.
 /// # Errors
 /// Returns an error when the file is unreadable or malformed, or records another source.
 pub fn read_artifact_for(
@@ -386,7 +386,12 @@ fn read_info(path: &Path) -> Result<CircuitInfo, MeasureError> {
     })
 }
 
-/// Whether an artifact's recorded source can be `expected`: empty, or its trailing path.
+/// The source directory compact-builder records paths relative to (its `DEFAULT_SRC_DIR`).
+pub const SOURCE_ROOT: &str = "src";
+
+/// Whether an artifact's recorded source is `expected`: the same path, or the same path
+/// relative to [`SOURCE_ROOT`]. An empty one is refused, since every writer records it:
+/// compact-builder since v0.0.6, and this linter always.
 fn names(recorded: &str, expected: &str) -> bool {
     let parts = |path: &str| -> Vec<String> {
         path.split(['/', '\\'])
@@ -395,7 +400,12 @@ fn names(recorded: &str, expected: &str) -> bool {
             .collect()
     };
     let recorded = parts(recorded);
-    recorded.is_empty() || parts(expected).ends_with(&recorded)
+    let expected = parts(expected);
+    !recorded.is_empty()
+        && (expected == recorded
+            || expected
+                .split_first()
+                .is_some_and(|(root, rest)| root == SOURCE_ROOT && rest == recorded.as_slice()))
 }
 
 /// Writes one contract's measurements, replacing whatever the file held.
@@ -803,16 +813,29 @@ mod tests {
     }
 
     #[test]
-    fn a_recorded_source_names_its_file_whole_or_by_its_trailing_path() {
+    fn a_recorded_source_names_its_file_whole_or_relative_to_the_source_root() {
         let file = "src/access/test/mocks/MockOwnable.compact";
 
         assert!(names(file, file));
         assert!(names("access/test/mocks/MockOwnable.compact", file));
         assert!(names("./access\\test\\mocks\\MockOwnable.compact", file));
         assert!(
-            names("", file),
-            "an artifact that records no source is not refused"
+            !names("", file),
+            "an artifact that records no source is refused"
         );
+        assert!(!names(".", file), "a source that is only `.` is empty too");
+        assert!(
+            !names("test/mocks/MockOwnable.compact", file),
+            "a shorter trailing path is not the source root's"
+        );
+        assert!(
+            !names(
+                "presets/Vault.compact",
+                "src/multisig/presets/Vault.compact"
+            ),
+            "the builder's path of src/presets/Vault.compact is not this file's"
+        );
+        assert!(names("presets/Vault.compact", "src/presets/Vault.compact"));
         assert!(!names("src/token/test/mocks/MockOwnable.compact", file));
         assert!(!names("mocks/OtherOwnable.compact", file));
         assert!(!names(
