@@ -85,41 +85,44 @@ struct Artifacts {
 impl Artifacts {
     fn new(constraints: &ConstraintsConfig, flag: Option<&Path>, base: &Path, cwd: &Path) -> Self {
         let directory = flag.map_or_else(|| base.join(&constraints.artifacts), Path::to_owned);
-        let source_root = constraints.source_root.as_ref().map_or_else(
-            || {
-                let tree = cwd.join(&directory);
-                tree.parent()
-                    .unwrap_or(&tree)
-                    .join(config::DEFAULT_SOURCE_DIR)
-            },
-            |root| base.join(root),
-        );
+        // `--artifacts` moves only the tree that is read and written: the builder's sources
+        // stay where the config puts them.
+        let source_root = constraints.source_root.clone().unwrap_or_else(|| {
+            constraints
+                .artifacts
+                .parent()
+                .unwrap_or(Path::new(""))
+                .join(config::DEFAULT_SOURCE_DIR)
+        });
+        let base = target::normalize(&cwd.join(base));
         Self {
             directory,
-            base: base.to_owned(),
-            source_root,
+            source_root: target::normalize(&base.join(source_root)),
+            base,
         }
+    }
+
+    /// The compiled file as an absolute path with no `.` or `..` part.
+    fn absolute(source: &Path, cwd: &Path) -> PathBuf {
+        target::normalize(&cwd.join(source))
     }
 
     /// The compiled file as its artifact records it: relative to the config's directory,
     /// with forward slashes.
     fn recorded(&self, source: &Path, cwd: &Path) -> String {
-        let absolute = cwd.join(source);
+        let absolute = Self::absolute(source, cwd);
         spelled(absolute.strip_prefix(&self.base).unwrap_or(&absolute))
     }
 
-    /// Every spelling of the compiled file a read artifact may record: [`Self::recorded`],
-    /// and the path under the source root when the file is there.
-    fn accepted(&self, source: &Path, cwd: &Path) -> Vec<String> {
-        let mut spellings = vec![self.recorded(source, cwd)];
-        spellings.extend(under(&cwd.join(source), &self.source_root));
-        spellings
+    /// The directories a recorded source may be relative to: the config's directory, then
+    /// the source root.
+    fn roots(&self) -> Vec<PathBuf> {
+        let mut roots = vec![self.base.clone()];
+        if self.source_root != self.base {
+            roots.push(self.source_root.clone());
+        }
+        roots
     }
-}
-
-/// `path` relative to `root`, or none when it lies outside.
-fn under(path: &Path, root: &Path) -> Option<String> {
-    path.strip_prefix(root).ok().map(spelled)
 }
 
 /// A relative path with forward slashes.
@@ -265,9 +268,7 @@ fn measure_sources(
         .collect();
     sources.sort();
     sources.dedup();
-    if !options.no_compile {
-        ensure_own_directories(&sources, artifacts, cwd)?;
-    }
+    ensure_own_directories(&sources, artifacts, cwd)?;
 
     let mut compiler = Compiler {
         binary: options.compact_bin.clone(),
@@ -285,7 +286,12 @@ fn measure_sources(
         });
         let (list, detail) = if options.no_compile {
             let path = measure::locate(&artifacts.directory, source)?;
-            let list = measure::read_artifact_for(&path, source, &artifacts.accepted(source, cwd))?;
+            let list = measure::read_artifact_for(
+                &path,
+                source,
+                &Artifacts::absolute(source, cwd),
+                &artifacts.roots(),
+            )?;
             (list, path.display().to_string())
         } else if options.dry_run {
             // A preview writes nothing to the project, so it compiles into a directory that
@@ -317,23 +323,27 @@ fn measure_sources(
 }
 
 /// Refuses sources that would compile into one artifact directory, which takes only a file's
-/// name, before anything is compiled: the last compile would win and a later `--no-compile`
-/// would apply its measurements to every one of them.
+/// name, before anything is compiled or read: the last compile would win and a later
+/// `--no-compile` would apply its measurements to every one of them. Names that differ only
+/// in case are one directory on the default macOS and Windows file systems.
 fn ensure_own_directories(
     sources: &[&PathBuf],
     artifacts: &Artifacts,
     cwd: &Path,
 ) -> Result<(), FillError> {
-    let mut by_directory: BTreeMap<PathBuf, BTreeMap<String, PathBuf>> = BTreeMap::new();
+    let mut by_directory: BTreeMap<String, (PathBuf, BTreeMap<PathBuf, PathBuf>)> = BTreeMap::new();
     for source in sources {
+        let path = measure::artifact_path(&artifacts.directory, source);
+        let key = path.to_string_lossy().to_lowercase();
         by_directory
-            .entry(measure::artifact_path(&artifacts.directory, source))
-            .or_default()
-            .insert(artifacts.recorded(source, cwd), (*source).clone());
+            .entry(key)
+            .or_insert_with(|| (path, BTreeMap::new()))
+            .1
+            .insert(Artifacts::absolute(source, cwd), (*source).clone());
     }
 
     match by_directory
-        .into_iter()
+        .into_values()
         .find(|(_, spelled)| spelled.len() > 1)
     {
         Some((path, spelled)) => Err(FillError::SharedArtifact {
@@ -494,7 +504,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     #[test]
-    fn the_source_root_defaults_to_src_beside_the_artifacts_tree() {
+    fn the_source_root_defaults_to_src_beside_the_configured_artifacts_tree() {
         let repo = Path::new("/repo");
         let constraints = ConstraintsConfig {
             artifacts: PathBuf::from("contracts/artifacts"),
@@ -504,44 +514,51 @@ mod tests {
         let from_config = Artifacts::new(&constraints, None, repo, repo);
         let from_flag = Artifacts::new(
             &constraints,
-            Some(Path::new("artifacts")),
+            Some(Path::new("../build/artifacts")),
             repo,
             Path::new("/repo/contracts"),
         );
+        let default = Artifacts::new(
+            &ConstraintsConfig::default(),
+            Some(Path::new("build/artifacts")),
+            repo,
+            repo,
+        );
 
         assert_eq!(from_config.source_root, Path::new("/repo/contracts/src"));
-        assert_eq!(from_flag.source_root, Path::new("/repo/contracts/src"));
+        assert_eq!(
+            from_flag.source_root,
+            Path::new("/repo/contracts/src"),
+            "`--artifacts` does not move the source root"
+        );
+        assert_eq!(default.source_root, Path::new("/repo/src"));
     }
 
     #[test]
     fn a_configured_source_root_is_relative_to_the_config_directory() {
         let repo = Path::new("/repo");
         let constraints = ConstraintsConfig {
-            source_root: Some(PathBuf::from("lib")),
+            source_root: Some(PathBuf::from("./lib/../contracts/lib")),
             ..ConstraintsConfig::default()
         };
 
         let artifacts = Artifacts::new(&constraints, None, repo, repo);
 
-        assert_eq!(artifacts.source_root, Path::new("/repo/lib"));
+        assert_eq!(artifacts.source_root, Path::new("/repo/contracts/lib"));
+        assert_eq!(artifacts.roots(), [repo, Path::new("/repo/contracts/lib")]);
     }
 
     #[test]
-    fn a_source_is_accepted_relative_to_the_config_and_to_the_source_root() {
+    fn a_source_is_recorded_from_the_config_directory_with_no_dot_parts() {
         let repo = Path::new("/repo");
         let artifacts = Artifacts::new(&ConstraintsConfig::default(), None, repo, repo);
 
         assert_eq!(
-            artifacts.accepted(Path::new("src/multisig/presets/Vault.compact"), repo),
-            [
-                "src/multisig/presets/Vault.compact",
-                "multisig/presets/Vault.compact"
-            ]
-        );
-        assert_eq!(
-            artifacts.accepted(Path::new("lib/Vault.compact"), repo),
-            ["lib/Vault.compact"],
-            "a source outside the root has no root-relative spelling"
+            artifacts.recorded(
+                Path::new("../access/test/mocks/MockOwnable.compact"),
+                Path::new("/repo/src/token")
+            ),
+            "src/access/test/mocks/MockOwnable.compact"
         );
     }
 

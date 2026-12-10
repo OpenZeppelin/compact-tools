@@ -180,7 +180,7 @@ pub const DEFAULT_SOURCES: [&str; 3] = [
 /// Where the compiler writes, and where `fill-constraints` reads a measurement from.
 pub const DEFAULT_ARTIFACTS: &str = "artifacts";
 
-/// The source directory beside the artifacts tree, which the default source root names.
+/// The source directory beside `constraints.artifacts`, which the default source root names.
 pub const DEFAULT_SOURCE_DIR: &str = "src";
 
 /// The circuit constraints annotation, and how `fill-constraints` measures it.
@@ -193,7 +193,7 @@ pub struct ConstraintsConfig {
     /// Artifacts tree, relative to this file's directory; `--artifacts` overrides it.
     pub artifacts: PathBuf,
     /// Directory an artifact may record its source relative to, from this file's directory;
-    /// none takes `src` beside the artifacts tree.
+    /// none takes `src` beside `artifacts`, whatever `--artifacts` names.
     pub source_root: Option<PathBuf>,
     /// Measurement-source templates, first existing file wins.
     pub sources: Vec<String>,

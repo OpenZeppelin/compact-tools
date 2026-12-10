@@ -295,10 +295,12 @@ it:
 - `--no-compile` reads `<artifacts>/<Stem>/circuit-info.json`, and where that is absent
   searches the tree for one `<Stem>/circuit-info.json`, which is where a hierarchical
   build puts it. Two directories of one stem is an error.
-- Sources sharing one file name would share one artifact directory, so they are refused
-  before anything compiles.
-- `--no-compile` refuses an artifact whose `source` is empty or names another file. It
-  accepts `source` relative to the `compact.toml` directory or to `constraints.source_root`.
+- Sources whose file names match, ignoring case, would share one artifact directory, so
+  they are refused before anything compiles or is read. One file under two spellings is
+  one source.
+- `--no-compile` resolves an artifact's `source` from the `compact.toml` directory and
+  from `constraints.source_root`. It refuses the artifact when `source` is empty, names
+  another file, or names two existing files.
 - In compact-contracts a full ZK `yarn compile` writes the file `--no-compile` reads, so
   the linter never recompiles what the builder already measured.
 
@@ -441,7 +443,7 @@ Defaults when no config file is found:
 | `exclude` | `[]` |
 | `constraints.tag` | `"@constraints"` |
 | `constraints.compiler` | none, so `compact` picks its default toolchain |
-| `constraints.source_root` | `src` beside the artifacts tree |
+| `constraints.source_root` | `src` beside `constraints.artifacts` |
 | `constraints.sources` | `["{dir}/test/artifacts/Mock{stem}.compact", "{dir}/test/mocks/Mock{stem}.compact", "{parent}/test/mocks/Mock{stem}.compact"]` |
 | `constraints.self` | `[]` |
 | `constraints.overrides` | `{}` |
@@ -487,7 +489,8 @@ Defaults when no config file is found:
 - `rules` takes one key per rule id, valued `"off"`, `"info"`, `"warn"` or `"error"`.
 - `constraints.compiler` is passed as `+<version>` to `compact compile`.
 - `constraints.source_root` is the builder's `--src` directory, relative to the config's
-  directory. Set it when the builder's sources are not in `src` beside the artifacts tree.
+  directory. Set it when the builder's sources are not in `src` beside
+  `constraints.artifacts`. `--artifacts` does not move it.
 - `constraints.sources` templates are tried in order; the first existing file wins. Left
   at the default with a `[mock]` table, they follow `[mock]` (see How a source is
   resolved).

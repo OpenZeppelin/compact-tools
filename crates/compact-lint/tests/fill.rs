@@ -444,7 +444,7 @@ fn two_artifacts_with_one_stem_are_an_error() {
 
 #[test]
 fn two_sources_with_one_file_name_are_an_error_before_any_compile() {
-    for flags in [&[][..], &["--dry-run"][..]] {
+    for flags in [&[][..], &["--dry-run"][..], &["--no-compile"][..]] {
         let directory = work("self");
         let root = directory.path();
         let other = root.join("src/treasury/presets");
@@ -476,6 +476,182 @@ fn two_sources_with_one_file_name_are_an_error_before_any_compile() {
             tree(root),
             before,
             "{flags:?}: nothing is compiled or written"
+        );
+    }
+}
+
+#[test]
+fn two_sources_whose_file_names_differ_only_in_case_are_an_error_before_any_compile() {
+    // `artifacts/Vault` and `artifacts/vault` are one directory on the default macOS and
+    // Windows file systems.
+    let directory = work("self");
+    let root = directory.path();
+    let other = root.join("src/treasury/presets");
+    std::fs::create_dir_all(&other).expect("the tree is writable");
+    std::fs::copy(
+        root.join("src/multisig/presets/Vault.compact"),
+        other.join("vault.compact"),
+    )
+    .expect("the source is copyable");
+    let before = tree(root);
+
+    let output = fill(root, &[]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert_eq!(output.status.code(), Some(EXIT_ERROR), "{stderr}");
+    assert!(
+        stderr.contains("src/multisig/presets/Vault.compact"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("src/treasury/presets/vault.compact"),
+        "{stderr}"
+    );
+    assert_eq!(tree(root), before, "nothing is compiled or written");
+}
+
+/// The `self` case with a copy of its Vault outside `src` as well, at
+/// `multisig/presets/Vault.compact`, and a builder artifact recording
+/// `multisig/presets/Vault.compact`: relative to the config's directory that is the copy, and
+/// relative to the source root it is `src/multisig/presets/Vault.compact`.
+fn vault_twins() -> TempDir {
+    let directory = work("self");
+    let root = directory.path();
+    std::fs::create_dir_all(root.join("multisig/presets")).expect("the tree is writable");
+    std::fs::copy(
+        root.join("src/multisig/presets/Vault.compact"),
+        root.join("multisig/presets/Vault.compact"),
+    )
+    .expect("the source is copyable");
+    let artifact = root.join("artifacts/Vault");
+    std::fs::create_dir_all(&artifact).expect("the tree is writable");
+    std::fs::write(
+        artifact.join("circuit-info.json"),
+        r#"{
+  "generatedAt": "2026-01-01T00:00:00.000Z",
+  "source": "multisig/presets/Vault.compact",
+  "circuits": [
+    { "name": "deposit", "k": 7, "rows": 74 },
+    { "name": "withdraw", "k": 8, "rows": 140 }
+  ]
+}
+"#,
+    )
+    .expect("the artifact is writable");
+    directory
+}
+
+#[test]
+fn an_artifact_naming_two_existing_files_is_not_applied_to_either() {
+    for paths in [
+        &["src/multisig/presets/Vault.compact"][..],
+        &["multisig/presets/Vault.compact"][..],
+        &[
+            "multisig/presets/Vault.compact",
+            "src/multisig/presets/Vault.compact",
+        ][..],
+    ] {
+        let directory = vault_twins();
+        let root = directory.path();
+        let before = sources(root);
+
+        let mut args = vec!["--no-compile"];
+        args.extend(paths);
+        let output = fill(root, &args);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+
+        assert_eq!(
+            output.status.code(),
+            Some(EXIT_ERROR),
+            "{paths:?}: {stderr}"
+        );
+        assert!(
+            stderr.contains("src/multisig/presets/Vault.compact"),
+            "{paths:?}: {stderr}"
+        );
+        assert_eq!(sources(root), before, "{paths:?}: no value is applied");
+    }
+}
+
+#[test]
+fn a_builder_artifact_applies_from_a_subdirectory_through_a_relative_artifacts_flag() {
+    let directory = relocated("src", "artifacts", "");
+    let root = directory.path();
+
+    let output = binary()
+        .current_dir(root.join("src"))
+        .args(["fill-constraints", "--colors=off", "--no-compile"])
+        .args(["--artifacts", "../artifacts", "access/Ownable.compact"])
+        .output()
+        .expect("the binary ran");
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        sources(&root.join("src")),
+        sources(&case("no-compile").join("after/src"))
+    );
+}
+
+#[test]
+fn an_artifacts_flag_does_not_move_the_source_root() {
+    let directory = relocated("src", "build/artifacts", "");
+    let root = directory.path();
+
+    let output = fill(root, &["--no-compile", "--artifacts", "build/artifacts"]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        sources(&root.join("src")),
+        sources(&case("no-compile").join("after/src"))
+    );
+}
+
+#[test]
+fn one_source_under_two_spellings_is_one_contract() {
+    for flags in [&[][..], &["--no-compile"][..]] {
+        let directory = work("no-compile");
+        let root = directory.path();
+        // A second module measured through the same mock, named with a `..` part.
+        std::fs::copy(
+            root.join("src/access/Ownable.compact"),
+            root.join("src/access/OwnableTwin.compact"),
+        )
+        .expect("the source is copyable");
+        let config =
+            std::fs::read_to_string(root.join("compact.toml")).expect("the config is readable");
+        std::fs::write(
+            root.join("compact.toml"),
+            format!(
+                "{config}\n[lint.constraints.overrides]\n\"src/access/OwnableTwin.compact\" = \"src/access/test/../test/mocks/MockOwnable.compact\"\n"
+            ),
+        )
+        .expect("the config is writable");
+
+        let output = fill(root, flags);
+
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{flags:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let filled = std::fs::read_to_string(root.join("src/access/Ownable.compact"))
+            .expect("the source is readable");
+        assert_eq!(
+            std::fs::read_to_string(root.join("src/access/OwnableTwin.compact"))
+                .expect("the twin is readable"),
+            filled,
+            "{flags:?}: both files take the one measurement"
         );
     }
 }
