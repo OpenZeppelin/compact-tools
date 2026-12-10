@@ -35,6 +35,8 @@ function makeArtifactDir(
     manifest?: boolean;
     circuits?: string[];
     contractExport?: 'named' | 'default' | 'none';
+    /** Written to `compiler/contract-info.json` as is; omitted when absent. */
+    contractInfo?: string;
   } = {},
 ): string {
   const {
@@ -44,6 +46,7 @@ function makeArtifactDir(
     manifest = true,
     circuits = ['inc', 'dec'],
     contractExport = 'named',
+    contractInfo,
   } = opts;
 
   const dir = join(root, name);
@@ -78,6 +81,11 @@ function makeArtifactDir(
   if (manifest) {
     mkdirSync(join(dir, 'compiler'), { recursive: true });
     writeFileSync(join(dir, 'compiler', 'contract-manifest.json'), '{}');
+  }
+
+  if (contractInfo !== undefined) {
+    mkdirSync(join(dir, 'compiler'), { recursive: true });
+    writeFileSync(join(dir, 'compiler', 'contract-info.json'), contractInfo);
   }
 
   return dir;
@@ -367,6 +375,97 @@ describe('Artifact.load — circuit collection', () => {
       contractName: 'Empty',
     });
     expect(art.circuitNames).toEqual([]);
+  });
+});
+
+/** `compiler/contract-info.json` as compactc writes it, reduced to `circuits`. */
+const infoWith = (...circuits: { name: string; proof: boolean }[]): string =>
+  JSON.stringify({ circuits });
+
+describe('Artifact.load — contracts without proven circuits', () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'artifact-unproven-'));
+  });
+
+  const load = (name: string) =>
+    Artifact.load({
+      rootDir: root,
+      artifactsDir: 'unused/',
+      artifact: name,
+      contractName: name,
+    });
+
+  it('should load a contract with no circuits, which has no keys/ or zkir/', async () => {
+    makeArtifactDir(root, 'NoCircuits', {
+      keys: false,
+      zkir: false,
+      contractInfo: infoWith(),
+    });
+
+    expect((await load('NoCircuits')).circuitNames).toStrictEqual([]);
+  });
+
+  it('should load a contract whose circuits are all pure, which has no keys/ or zkir/', async () => {
+    makeArtifactDir(root, 'PureOnly', {
+      keys: false,
+      zkir: false,
+      contractInfo: infoWith({ name: 'double', proof: false }),
+    });
+
+    expect((await load('PureOnly')).circuitNames).toStrictEqual([]);
+  });
+
+  it('should still reject a missing keys/ when a circuit is proven', async () => {
+    makeArtifactDir(root, 'ProvenNoKeys', {
+      keys: false,
+      contractInfo: infoWith(
+        { name: 'double', proof: false },
+        { name: 'inc', proof: true },
+      ),
+    });
+
+    await expect(load('ProvenNoKeys')).rejects.toThrow(
+      /missing keys\/ or zkir\//,
+    );
+  });
+
+  it.each([
+    ['is not JSON', 'not json'],
+    ['is null', 'null'],
+    ['has no circuits list', '{}'],
+    ['lists a circuit without a proof flag', '{"circuits":[{"name":"inc"}]}'],
+    ['lists a null circuit', '{"circuits":[null]}'],
+  ])(
+    'should still reject a missing keys/ when contract-info.json %s',
+    async (_, info) => {
+      makeArtifactDir(root, 'BadInfo', {
+        keys: false,
+        zkir: false,
+        contractInfo: info,
+      });
+
+      await expect(load('BadInfo')).rejects.toThrow(/missing keys\/ or zkir\//);
+    },
+  );
+
+  it('should still reject a missing keys/ when contract-info.json is absent', async () => {
+    makeArtifactDir(root, 'NoInfo', { keys: false, zkir: false });
+
+    await expect(load('NoInfo')).rejects.toThrow(/missing keys\/ or zkir\//);
+  });
+
+  it('should still require the manifest', async () => {
+    makeArtifactDir(root, 'NoCircuitsNoManifest', {
+      keys: false,
+      zkir: false,
+      manifest: false,
+      contractInfo: infoWith(),
+    });
+
+    await expect(load('NoCircuitsNoManifest')).rejects.toThrow(
+      /missing compiler\/contract-manifest\.json/,
+    );
   });
 });
 

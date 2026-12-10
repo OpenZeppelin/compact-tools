@@ -58,3 +58,9 @@ circuits_per_tx  = 5
 [contracts.FragmentedNoBudget]
 artifact         = "Fragmented"
 signing_key_file = "fixtures/signingkeys/FragmentedNoBudget.signingkey"
+
+# No circuits, so its artifact has no keys/ or zkir/. Requires `make compile`
+# to produce `fixtures/artifacts/ConstructorOnly/`.
+[contracts.ConstructorOnly]
+artifact         = "ConstructorOnly"
+signing_key_file = "fixtures/signingkeys/ConstructorOnly.signingkey"
