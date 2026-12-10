@@ -77,7 +77,7 @@ jobs:
           rustup show active-toolchain
 
       - name: Setup Compact Compiler
-        uses: midnightntwrk/setup-compact-action@4130145456ad3f45934788dd4a65647eb283e658 # loose commit/not released
+        uses: midnightntwrk/setup-compact-action@0607cf2cdf94c6f6ab71fdd3cb075e8365016c26 # main, unreleased
         with:
           compact-version: ${{ matrix.toolchain }}
 
