@@ -1,7 +1,7 @@
 {
   "name": "@openzeppelin/compact-deployer",
   "description": "Forge-style deployer library for Midnight Compact contracts",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "keywords": [
     "compact",
     "midnight",
