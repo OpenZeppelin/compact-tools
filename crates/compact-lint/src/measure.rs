@@ -81,6 +81,24 @@ pub enum MeasureError {
     CacheMiss { file: PathBuf, path: PathBuf },
     #[error("several artifact directories are named {stem}: {}", list(paths))]
     AmbiguousArtifact { stem: String, paths: Vec<PathBuf> },
+    #[error(
+        "{path} measured {recorded}, not {}; another contract has this file name, or the source root differs (`constraints.source_root`)",
+        file.display()
+    )]
+    ForeignArtifact {
+        path: PathBuf,
+        recorded: String,
+        file: PathBuf,
+    },
+    #[error(
+        "{path} measured {recorded}, which names {}; rename one of them or set `constraints.source_root`",
+        list(files)
+    )]
+    AmbiguousSource {
+        path: PathBuf,
+        recorded: String,
+        files: Vec<PathBuf>,
+    },
 }
 
 /// Paths as one comma-separated line, for an error message.
@@ -339,15 +357,79 @@ fn search(artifacts: &Path, stem: &str) -> Vec<PathBuf> {
 /// # Errors
 /// Returns an error when the file is unreadable or malformed.
 pub fn read_artifact(path: &Path) -> Result<Vec<Measurement>, MeasureError> {
+    Ok(read_info(path)?.circuits)
+}
+
+/// Reads the measurements `path` holds for `file`, whose absolute path is `expected`.
+///
+/// An artifact records its source relative to one of `roots`: the linter writes it from the
+/// config's directory, and the builder from its source root. It is taken as `file`'s only when
+/// the recorded path, resolved against each root, names `file` and no other existing file.
+/// # Errors
+/// Returns an error when the file is unreadable or malformed, records no source or another
+/// source, or records one that names two existing files.
+pub fn read_artifact_for(
+    path: &Path,
+    file: &Path,
+    expected: &Path,
+    roots: &[PathBuf],
+) -> Result<Vec<Measurement>, MeasureError> {
+    let info = read_info(path)?;
+    let named = claimants(&info.source, roots);
+    if !named.iter().any(|candidate| candidate == expected) {
+        return Err(MeasureError::ForeignArtifact {
+            path: path.to_owned(),
+            recorded: info.source,
+            file: file.to_owned(),
+        });
+    }
+    let existing: Vec<PathBuf> = named
+        .into_iter()
+        .filter(|candidate| candidate == expected || candidate.is_file())
+        .collect();
+    if existing.len() > 1 {
+        return Err(MeasureError::AmbiguousSource {
+            path: path.to_owned(),
+            recorded: info.source,
+            files: existing,
+        });
+    }
+    Ok(info.circuits)
+}
+
+/// The files a recorded source may name: the path resolved against each root, with no `.` or
+/// `..` part, each once. An empty one names none, since every writer records it:
+/// compact-builder since v0.0.6, and this linter always.
+fn claimants(recorded: &str, roots: &[PathBuf]) -> Vec<PathBuf> {
+    if Path::new(recorded).is_absolute() {
+        return vec![crate::target::normalize(Path::new(recorded))];
+    }
+    let relative: PathBuf = recorded
+        .split(['/', '\\'])
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    if relative.as_os_str().is_empty() {
+        return Vec::new();
+    }
+    let mut named: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        let path = crate::target::normalize(&root.join(&relative));
+        if !named.contains(&path) {
+            named.push(path);
+        }
+    }
+    named
+}
+
+fn read_info(path: &Path) -> Result<CircuitInfo, MeasureError> {
     let text = std::fs::read_to_string(path).map_err(|source| MeasureError::Read {
         path: path.to_owned(),
         source,
     })?;
-    let info: CircuitInfo = serde_json::from_str(&text).map_err(|source| MeasureError::Parse {
+    serde_json::from_str(&text).map_err(|source| MeasureError::Parse {
         path: path.to_owned(),
         source,
-    })?;
-    Ok(info.circuits)
+    })
 }
 
 /// Writes one contract's measurements, replacing whatever the file held.
@@ -572,10 +654,10 @@ fn civil_date(days: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ARTIFACT_FILE_NAME, MeasureError, Measurement, civil_date, clean, locate, parse,
-        read_artifact, tail, timestamp, write_artifact,
+        ARTIFACT_FILE_NAME, MeasureError, Measurement, civil_date, claimants, clean, locate, parse,
+        read_artifact, read_artifact_for, tail, timestamp, write_artifact,
     };
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::{Duration, UNIX_EPOCH};
 
     /// A pty transcript of `compact compile … MockOwnable.compact`, trimmed to two frames.
@@ -751,6 +833,87 @@ mod tests {
                 .to_string()
                 .contains("Gone/circuit-info.json; compile it"),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn a_recorded_source_names_one_file_under_each_root() {
+        let roots = [PathBuf::from("/repo"), PathBuf::from("/repo/src")];
+        let both = [
+            PathBuf::from("/repo/access/test/mocks/MockOwnable.compact"),
+            PathBuf::from("/repo/src/access/test/mocks/MockOwnable.compact"),
+        ];
+
+        assert_eq!(
+            claimants("access/test/mocks/MockOwnable.compact", &roots),
+            both
+        );
+        assert_eq!(
+            claimants("./access\\test\\mocks\\MockOwnable.compact", &roots),
+            both
+        );
+        assert_eq!(
+            claimants("access/test/../test/mocks/MockOwnable.compact", &roots),
+            both,
+            "a recorded `..` is resolved"
+        );
+        assert_eq!(
+            claimants("access/test/mocks/MockOwnable.compact", &roots[..1]),
+            both[..1]
+        );
+        assert!(
+            claimants("", &roots).is_empty(),
+            "an artifact that records no source names no file"
+        );
+        assert!(
+            claimants(".", &roots).is_empty(),
+            "nor does one that records `.`"
+        );
+    }
+
+    #[test]
+    fn an_artifact_is_read_only_for_the_one_existing_file_it_names() {
+        let tree = tempfile::tempdir().expect("a temporary directory is available");
+        let root = tree.path().to_owned();
+        let roots = [root.clone(), root.join("src")];
+        let file = root.join("src/a/Vault.compact");
+        std::fs::create_dir_all(file.parent().expect("the file has a directory"))
+            .expect("the source directory is writable");
+        std::fs::write(&file, "").expect("the source is writable");
+        let artifact = root.join("circuit-info.json");
+        let read = |source: &str| {
+            std::fs::write(
+                &artifact,
+                format!("{{\"generatedAt\": \"\", \"source\": \"{source}\", \"circuits\": []}}"),
+            )
+            .expect("the artifact is writable");
+            read_artifact_for(&artifact, Path::new("src/a/Vault.compact"), &file, &roots)
+        };
+
+        assert!(read("src/a/Vault.compact").is_ok());
+        assert!(read("a/Vault.compact").is_ok(), "the builder's spelling");
+        assert!(matches!(
+            read("b/Vault.compact"),
+            Err(MeasureError::ForeignArtifact { .. })
+        ));
+        assert!(matches!(
+            read(""),
+            Err(MeasureError::ForeignArtifact { .. })
+        ));
+
+        let twin = root.join("a/Vault.compact");
+        std::fs::create_dir_all(twin.parent().expect("the twin has a directory"))
+            .expect("the twin's directory is writable");
+        std::fs::write(&twin, "").expect("the twin is writable");
+        match read("a/Vault.compact") {
+            Err(MeasureError::AmbiguousSource { files, .. }) => {
+                assert_eq!(files, [twin, file.clone()]);
+            }
+            other => panic!("expected an ambiguous source, got {other:?}"),
+        }
+        assert!(
+            read("src/a/Vault.compact").is_ok(),
+            "a path that names only this file is still taken"
         );
     }
 

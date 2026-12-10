@@ -13,6 +13,7 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check` reports `mock-coverage` (default `warn`) when `compact.toml` has a `[mock]` table: a module under its `src` with an exported circuit that no `[[mock.rules]]` glob matches and `[mock].exclude` does not list, a module a glob rule skips as generic, and an exported circuit that none of its generated mocks exposes. A fragment constructor covers the init circuit. A `[mock]` table that does not load is one finding on `compact.toml` (#247)
 - `compact_lint::buffer` in the crate: findings and fixes for one unsaved buffer, through the same rules, fixes and file selection as `check` and `fix` (#260)
 - A `cli` cargo feature, on by default, holds the binary, `fill-constraints`, `clap` and `portable-pty`, so a library consumer can build without them (#260)
+- `constraints.source_root`: the directory `compact-builder` records a source relative to (its `--src`), from the `compact.toml` directory. It defaults to `src` beside `constraints.artifacts`; `--artifacts` does not move it (#237)
 
 ### Changed
 
@@ -31,6 +32,8 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A rename, `@module` or `@constraints` fix on a row that a lone `\r` splits into two doc lines rewrites the tag it reported, not an earlier mention of it in prose (#260)
 - `fix` no longer inserts or reorders tags in a doc comment holding a lone `\r`, where it doubled the ` * ` gutter and hid the existing tags. It still renames and rewrites values there (#260)
 - `doc-placeholder` reports a tag that a lone `\r` puts on the `@constraints` row, which it skipped (#260)
+- `fill-constraints` refuses sources whose file names match, ignoring case, since they share one `<artifacts>/<Contract>/` directory. Every mode checks it before compiling or reading anything, `--no-compile` included. One file under two spellings, such as a path with `..`, is one source (#237)
+- **Breaking:** `fill-constraints --no-compile` takes a `circuit-info.json` only for the file its recorded `source` names, resolved from the `compact.toml` directory and from `constraints.source_root`. It refuses an empty or missing `source`, one that names another file, and one that names two existing files. To migrate, set `constraints.source_root` to the builder's `--src` directory, or compile the contract again (#237)
 
 ## 0.2.0 (2026-11-26)
 

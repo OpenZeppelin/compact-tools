@@ -180,6 +180,9 @@ pub const DEFAULT_SOURCES: [&str; 3] = [
 /// Where the compiler writes, and where `fill-constraints` reads a measurement from.
 pub const DEFAULT_ARTIFACTS: &str = "artifacts";
 
+/// The source directory beside `constraints.artifacts`, which the default source root names.
+pub const DEFAULT_SOURCE_DIR: &str = "src";
+
 /// The circuit constraints annotation, and how `fill-constraints` measures it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, default)]
@@ -189,6 +192,9 @@ pub struct ConstraintsConfig {
     pub compiler: Option<String>,
     /// Artifacts tree, relative to this file's directory; `--artifacts` overrides it.
     pub artifacts: PathBuf,
+    /// Directory an artifact may record its source relative to, from this file's directory;
+    /// none takes `src` beside `artifacts`, whatever `--artifacts` names.
+    pub source_root: Option<PathBuf>,
     /// Measurement-source templates, first existing file wins.
     pub sources: Vec<String>,
     /// Globs for files that are contracts and compile themselves.
@@ -204,6 +210,7 @@ impl Default for ConstraintsConfig {
             tag: Tag::new("@constraints"),
             compiler: None,
             artifacts: PathBuf::from(DEFAULT_ARTIFACTS),
+            source_root: None,
             sources: DEFAULT_SOURCES
                 .iter()
                 .map(|&template| template.to_owned())
@@ -770,6 +777,7 @@ mod tests {
 
         assert_eq!(constraints.compiler, None);
         assert_eq!(constraints.artifacts, std::path::Path::new("artifacts"));
+        assert_eq!(constraints.source_root, None);
         assert_eq!(constraints.sources, super::DEFAULT_SOURCES);
         assert!(constraints.own.is_empty());
         assert!(constraints.overrides.is_empty());
@@ -778,7 +786,7 @@ mod tests {
     #[test]
     fn a_constraints_table_keeps_the_templates_it_does_not_name() {
         let config: Config = toml::from_str(
-            "[constraints]\ncompiler = \"0.34.0\"\nartifacts = \"contracts/artifacts\"\nself = [\"**/presets/**\"]\n[constraints.overrides]\n\"a.compact\" = \"b.compact\"\n",
+            "[constraints]\ncompiler = \"0.34.0\"\nartifacts = \"contracts/artifacts\"\nsource_root = \"contracts/lib\"\nself = [\"**/presets/**\"]\n[constraints.overrides]\n\"a.compact\" = \"b.compact\"\n",
         )
         .expect("the snippet is valid config");
 
@@ -786,6 +794,10 @@ mod tests {
         assert_eq!(
             config.constraints.artifacts,
             std::path::Path::new("contracts/artifacts")
+        );
+        assert_eq!(
+            config.constraints.source_root.as_deref(),
+            Some(std::path::Path::new("contracts/lib"))
         );
         assert_eq!(config.constraints.own, ["**/presets/**"]);
         assert_eq!(config.constraints.sources, super::DEFAULT_SOURCES);
