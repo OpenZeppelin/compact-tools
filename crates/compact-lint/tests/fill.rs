@@ -573,6 +573,80 @@ fn an_artifact_recording_its_source_relative_to_src_still_applies() {
     assert_eq!(code, 0);
 }
 
+/// The `no-compile` case with its sources under `sources`, its artifacts under `artifacts`,
+/// `constraints` appended to its config, and its artifact recording the builder's
+/// `access/test/mocks/MockOwnable.compact`.
+fn relocated(sources: &str, artifacts: &str, constraints: &str) -> TempDir {
+    let directory = TempDir::new().expect("a temporary directory is available");
+    let root = directory.path();
+    let case = case("no-compile");
+
+    let config = std::fs::read_to_string(case.join("compact.toml")).expect("the case has a config");
+    std::fs::write(
+        root.join("compact.toml"),
+        format!("{config}\n[lint.constraints]\n{constraints}"),
+    )
+    .expect("the config is writable");
+    for (from, to) in [("src", sources), ("artifacts", artifacts)] {
+        std::fs::create_dir_all(root.join(to)).expect("the tree is writable");
+        copy_tree(&case.join("before").join(from), &root.join(to));
+    }
+
+    let artifact = root.join(artifacts).join("MockOwnable/circuit-info.json");
+    let seeded = std::fs::read_to_string(&artifact).expect("the seeded artifact is readable");
+    std::fs::write(
+        &artifact,
+        seeded.replace(
+            "\"src/access/test/mocks/MockOwnable.compact\"",
+            "\"access/test/mocks/MockOwnable.compact\"",
+        ),
+    )
+    .expect("the artifact is writable");
+    directory
+}
+
+#[test]
+fn a_builder_artifact_applies_when_the_config_sits_above_the_package() {
+    let directory = relocated(
+        "contracts/src",
+        "contracts/artifacts",
+        "artifacts = \"contracts/artifacts\"\n",
+    );
+    let root = directory.path();
+
+    let output = fill(root, &["--no-compile"]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        sources(&root.join("contracts/src")),
+        sources(&case("no-compile").join("after/src"))
+    );
+}
+
+#[test]
+fn a_builder_artifact_applies_relative_to_a_configured_source_root() {
+    let directory = relocated("lib", "artifacts", "source_root = \"lib\"\n");
+    let root = directory.path();
+
+    let output = fill(root, &["--no-compile"]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        sources(&root.join("lib")),
+        sources(&case("no-compile").join("after/src"))
+    );
+}
+
 #[test]
 fn the_summary_goes_to_stderr_and_the_changes_to_stdout() {
     let directory = work("basic");

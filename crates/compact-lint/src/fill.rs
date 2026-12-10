@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-use crate::config::{Config, ConfigError};
+use crate::config::{self, Config, ConfigError, ConstraintsConfig};
 use crate::diagnostic::{Badge, Diagnostic, FixPreview, Level, Span};
 use crate::edit::{DocOp, Edit, EditKind, WriteError, apply, newline_of, write_atomically};
 use crate::measure::{self, Compiler, Constraints, MeasureError};
@@ -78,26 +78,56 @@ struct Artifacts {
     directory: PathBuf,
     /// The config's directory, which a recorded source path is relative to.
     base: PathBuf,
+    /// The directory the TypeScript builder records a source relative to.
+    source_root: PathBuf,
 }
 
 impl Artifacts {
+    fn new(constraints: &ConstraintsConfig, flag: Option<&Path>, base: &Path, cwd: &Path) -> Self {
+        let directory = flag.map_or_else(|| base.join(&constraints.artifacts), Path::to_owned);
+        let source_root = constraints.source_root.as_ref().map_or_else(
+            || {
+                let tree = cwd.join(&directory);
+                tree.parent()
+                    .unwrap_or(&tree)
+                    .join(config::DEFAULT_SOURCE_DIR)
+            },
+            |root| base.join(root),
+        );
+        Self {
+            directory,
+            base: base.to_owned(),
+            source_root,
+        }
+    }
+
     /// The compiled file as its artifact records it: relative to the config's directory,
     /// with forward slashes.
     fn recorded(&self, source: &Path, cwd: &Path) -> String {
-        let absolute = if source.is_absolute() {
-            source.to_owned()
-        } else {
-            cwd.join(source)
-        };
-
-        absolute
-            .strip_prefix(&self.base)
-            .unwrap_or(&absolute)
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/")
+        let absolute = cwd.join(source);
+        spelled(absolute.strip_prefix(&self.base).unwrap_or(&absolute))
     }
+
+    /// Every spelling of the compiled file a read artifact may record: [`Self::recorded`],
+    /// and the path under the source root when the file is there.
+    fn accepted(&self, source: &Path, cwd: &Path) -> Vec<String> {
+        let mut spellings = vec![self.recorded(source, cwd)];
+        spellings.extend(under(&cwd.join(source), &self.source_root));
+        spellings
+    }
+}
+
+/// `path` relative to `root`, or none when it lies outside.
+fn under(path: &Path, root: &Path) -> Option<String> {
+    path.strip_prefix(root).ok().map(spelled)
+}
+
+/// A relative path with forward slashes.
+fn spelled(path: &Path) -> String {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The diagnostics and the counts behind the summary.
@@ -157,13 +187,12 @@ pub fn run(options: &Options, cwd: &Path, timings: &mut Timings) -> Result<Outco
 
     sources.stop(timings, format!("{} files with annotations", work.len()));
 
-    let artifacts = Artifacts {
-        directory: options
-            .artifacts
-            .clone()
-            .unwrap_or_else(|| target.base.join(&target.config.constraints.artifacts)),
-        base: target.base.clone(),
-    };
+    let artifacts = Artifacts::new(
+        &target.config.constraints,
+        options.artifacts.as_deref(),
+        &target.base,
+        cwd,
+    );
     let measured = measure_sources(
         &work,
         options,
@@ -256,7 +285,7 @@ fn measure_sources(
         });
         let (list, detail) = if options.no_compile {
             let path = measure::locate(&artifacts.directory, source)?;
-            let list = measure::read_artifact_for(&path, source, &artifacts.recorded(source, cwd))?;
+            let list = measure::read_artifact_for(&path, source, &artifacts.accepted(source, cwd))?;
             (list, path.display().to_string())
         } else if options.dry_run {
             // A preview writes nothing to the project, so it compiles into a directory that
@@ -457,11 +486,64 @@ fn unmeasurable(path: &Path, tried: &[PathBuf], level: Level) -> Diagnostic {
 
 #[cfg(test)]
 mod tests {
-    use super::{Position, unmeasurable, unmeasured};
+    use super::{Artifacts, Position, unmeasurable, unmeasured};
+    use crate::config::ConstraintsConfig;
     use crate::diagnostic::Level;
     use crate::doc::Tag;
     use crate::rules::{ConstraintSite, DocRef};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_source_root_defaults_to_src_beside_the_artifacts_tree() {
+        let repo = Path::new("/repo");
+        let constraints = ConstraintsConfig {
+            artifacts: PathBuf::from("contracts/artifacts"),
+            ..ConstraintsConfig::default()
+        };
+
+        let from_config = Artifacts::new(&constraints, None, repo, repo);
+        let from_flag = Artifacts::new(
+            &constraints,
+            Some(Path::new("artifacts")),
+            repo,
+            Path::new("/repo/contracts"),
+        );
+
+        assert_eq!(from_config.source_root, Path::new("/repo/contracts/src"));
+        assert_eq!(from_flag.source_root, Path::new("/repo/contracts/src"));
+    }
+
+    #[test]
+    fn a_configured_source_root_is_relative_to_the_config_directory() {
+        let repo = Path::new("/repo");
+        let constraints = ConstraintsConfig {
+            source_root: Some(PathBuf::from("lib")),
+            ..ConstraintsConfig::default()
+        };
+
+        let artifacts = Artifacts::new(&constraints, None, repo, repo);
+
+        assert_eq!(artifacts.source_root, Path::new("/repo/lib"));
+    }
+
+    #[test]
+    fn a_source_is_accepted_relative_to_the_config_and_to_the_source_root() {
+        let repo = Path::new("/repo");
+        let artifacts = Artifacts::new(&ConstraintsConfig::default(), None, repo, repo);
+
+        assert_eq!(
+            artifacts.accepted(Path::new("src/multisig/presets/Vault.compact"), repo),
+            [
+                "src/multisig/presets/Vault.compact",
+                "multisig/presets/Vault.compact"
+            ]
+        );
+        assert_eq!(
+            artifacts.accepted(Path::new("lib/Vault.compact"), repo),
+            ["lib/Vault.compact"],
+            "a source outside the root has no root-relative spelling"
+        );
+    }
 
     #[test]
     fn an_unmeasured_circuit_names_the_source_in_its_advice() {

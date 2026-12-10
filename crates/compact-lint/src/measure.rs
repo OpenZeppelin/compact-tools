@@ -351,21 +351,20 @@ pub fn read_artifact(path: &Path) -> Result<Vec<Measurement>, MeasureError> {
     Ok(read_info(path)?.circuits)
 }
 
-/// Reads the measurements `path` holds for `file`, spelled `recorded` as a written artifact
-/// would spell it.
+/// Reads the measurements `path` holds for `file`, which an artifact may spell as any of
+/// `accepted`.
 ///
 /// An artifact whose recorded source names another file belongs to a contract of the same
-/// file name. It is taken as `file`'s only when it records `file` as `recorded` spells it, or
-/// relative to [`SOURCE_ROOT`], as the TypeScript builder does.
+/// file name, so it is taken as `file`'s only when it records one of those spellings.
 /// # Errors
 /// Returns an error when the file is unreadable or malformed, or records another source.
 pub fn read_artifact_for(
     path: &Path,
     file: &Path,
-    recorded: &str,
+    accepted: &[String],
 ) -> Result<Vec<Measurement>, MeasureError> {
     let info = read_info(path)?;
-    if !names(&info.source, recorded) {
+    if !names(&info.source, accepted) {
         return Err(MeasureError::ForeignArtifact {
             path: path.to_owned(),
             recorded: info.source,
@@ -386,13 +385,10 @@ fn read_info(path: &Path) -> Result<CircuitInfo, MeasureError> {
     })
 }
 
-/// The source directory compact-builder records paths relative to (its `DEFAULT_SRC_DIR`).
-pub const SOURCE_ROOT: &str = "src";
-
-/// Whether an artifact's recorded source is `expected`: the same path, or the same path
-/// relative to [`SOURCE_ROOT`]. An empty one is refused, since every writer records it:
-/// compact-builder since v0.0.6, and this linter always.
-fn names(recorded: &str, expected: &str) -> bool {
+/// Whether an artifact's recorded source is one of `accepted`, compared part by part. An
+/// empty one is refused, since every writer records it: compact-builder since v0.0.6, and
+/// this linter always.
+fn names(recorded: &str, accepted: &[String]) -> bool {
     let parts = |path: &str| -> Vec<String> {
         path.split(['/', '\\'])
             .filter(|part| !part.is_empty() && *part != ".")
@@ -400,12 +396,7 @@ fn names(recorded: &str, expected: &str) -> bool {
             .collect()
     };
     let recorded = parts(recorded);
-    let expected = parts(expected);
-    !recorded.is_empty()
-        && (expected == recorded
-            || expected
-                .split_first()
-                .is_some_and(|(root, rest)| root == SOURCE_ROOT && rest == recorded.as_slice()))
+    !recorded.is_empty() && accepted.iter().any(|spelling| parts(spelling) == recorded)
 }
 
 /// Writes one contract's measurements, replacing whatever the file held.
@@ -813,35 +804,39 @@ mod tests {
     }
 
     #[test]
-    fn a_recorded_source_names_its_file_whole_or_relative_to_the_source_root() {
-        let file = "src/access/test/mocks/MockOwnable.compact";
+    fn a_recorded_source_names_its_file_in_one_of_the_accepted_spellings() {
+        let file = [
+            "src/access/test/mocks/MockOwnable.compact".to_owned(),
+            "access/test/mocks/MockOwnable.compact".to_owned(),
+        ];
+        let vault = [
+            "src/multisig/presets/Vault.compact".to_owned(),
+            "multisig/presets/Vault.compact".to_owned(),
+        ];
 
-        assert!(names(file, file));
-        assert!(names("access/test/mocks/MockOwnable.compact", file));
-        assert!(names("./access\\test\\mocks\\MockOwnable.compact", file));
+        assert!(names("src/access/test/mocks/MockOwnable.compact", &file));
+        assert!(names("access/test/mocks/MockOwnable.compact", &file));
+        assert!(names("./access\\test\\mocks\\MockOwnable.compact", &file));
         assert!(
-            !names("", file),
+            !names("", &file),
             "an artifact that records no source is refused"
         );
-        assert!(!names(".", file), "a source that is only `.` is empty too");
+        assert!(!names(".", &file), "a source that is only `.` is empty too");
         assert!(
-            !names("test/mocks/MockOwnable.compact", file),
-            "a shorter trailing path is not the source root's"
+            !names("test/mocks/MockOwnable.compact", &file),
+            "a shorter trailing path is not the file's"
         );
         assert!(
-            !names(
-                "presets/Vault.compact",
-                "src/multisig/presets/Vault.compact"
-            ),
+            !names("presets/Vault.compact", &vault),
             "the builder's path of src/presets/Vault.compact is not this file's"
         );
-        assert!(names("presets/Vault.compact", "src/presets/Vault.compact"));
-        assert!(!names("src/token/test/mocks/MockOwnable.compact", file));
-        assert!(!names("mocks/OtherOwnable.compact", file));
+        assert!(!names("src/token/test/mocks/MockOwnable.compact", &file));
+        assert!(!names("mocks/OtherOwnable.compact", &file));
         assert!(!names(
             "lib/src/access/test/mocks/MockOwnable.compact",
-            file
+            &file
         ));
+        assert!(!names("access/test/mocks/MockOwnable.compact", &file[..1]));
     }
 
     #[test]
