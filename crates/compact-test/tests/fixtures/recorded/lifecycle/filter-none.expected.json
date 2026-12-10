@@ -1,0 +1,23 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "filter.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "outer > inner > leaf one",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "outer > inner > leaf two",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "empty-beside-skipped.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "skipped sibling > wip",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

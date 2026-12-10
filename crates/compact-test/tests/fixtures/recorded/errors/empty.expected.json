@@ -1,0 +1,12 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "empty.test.ts",
+      "status": "failed",
+      "message": "No test suite found in file empty.test.ts",
+      "tests": []
+    }
+  ]
+}

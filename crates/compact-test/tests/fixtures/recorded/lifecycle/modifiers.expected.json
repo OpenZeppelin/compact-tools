@@ -1,0 +1,73 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "modifiers.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "modifiers > runs",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "modifiers > skip",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "modifiers > skipIf true",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "modifiers > skipIf false",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "modifiers > runIf false",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "modifiers > runIf true",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "modifiers > todo",
+          "status": "todo",
+          "message": null
+        },
+        {
+          "name": "modifiers > test is it",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "describe.skip > inside",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "describe.skipIf true > inside",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "describe.runIf false > inside",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "describe.todo > is todo",
+          "status": "todo",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

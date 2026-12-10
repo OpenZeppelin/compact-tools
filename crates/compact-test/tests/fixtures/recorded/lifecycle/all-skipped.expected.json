@@ -1,0 +1,28 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "all-skipped.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "skipped",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "todo",
+          "status": "todo",
+          "message": null
+        },
+        {
+          "name": "skipped describe > inside",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

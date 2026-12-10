@@ -1,0 +1,23 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "spy-namespace.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "a spy on a module namespace export",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "fetch on another object",
+          "status": "failed",
+          "message": "Error: The property \"fetch\" is not defined on the object."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{"row":"modules.sameObject","value":[true,true,true,true,true,true,true]}
+{"row":"fs.readFileSyncBuffer","value":[true,[104,101,108,108,111,32,102,115,10]]}
+{"row":"fs.readFileSyncText","value":["hello fs\n","hello fs\n","68656c6c6f2066730a"]}
+{"row":"fs.readFileSyncUrl","value":"hello fs\n"}
+{"row":"fs.readFileSyncInvalidUtf8","value":"café � end\n"}
+{"row":"fs.readFileSyncMissing","value":["ENOENT",-2,"open","files/missing.txt"]}
+{"row":"fs.readFileSyncDirectory","value":"EISDIR"}
+{"row":"fs.existsSync","value":[true,false,true,true]}
+{"row":"fs.readdirSync","value":["invalid-utf8.txt","link.txt","nested","text.txt"]}
+{"row":"fs.readdirSyncWithFileTypes","value":[["invalid-utf8.txt",true,false,false],["link.txt",false,false,true],["nested",false,true,false],["text.txt",true,false,false]]}
+{"row":"fs.statSync","value":[true,false,false,9,"number"]}
+{"row":"fs.lstatSync","value":[false,true]}
+{"row":"fs.statSyncDirectory","value":true}
+{"row":"fs.statSyncNoEntry","value":[null,"ENOENT"]}
+{"row":"fs.realpathSync","value":"files/text.txt"}
+{"row":"path.constants","value":["/",":",true]}
+{"row":"path.join","value":["a/c/d","/a/b/",".","a","../a"]}
+{"row":"path.resolveAbsolute","value":["/b","/a/c","/a/b"]}
+{"row":"path.resolveRelative","value":[true,true]}
+{"row":"path.normalize","value":["/a/c","../b","./",".","a/b/"]}
+{"row":"path.dirname","value":["/a/b","/a",".","/","/","a/"]}
+{"row":"path.basename","value":["b.txt","b","b","","","a."]}
+{"row":"path.extname","value":[".txt",".c","",".","",""]}
+{"row":"path.relative","value":["../../d","b/c",""]}
+{"row":"path.isAbsolute","value":[true,false]}
+{"row":"path.parse","value":[{"root":"/","dir":"/home/u","base":"file.txt","ext":".txt","name":"file"},{"root":"","dir":"","base":"file","ext":"","name":"file"},{"root":"/","dir":"/","base":"","ext":"","name":""}]}
+{"row":"path.format","value":["/a/b.txt","/b.txt","/f"]}
+{"row":"path.notAString","value":["TypeError","ERR_INVALID_ARG_TYPE"]}
+{"row":"url.fileURLToPath","value":["/tmp/a b.txt","/etc/x"]}
+{"row":"url.fileURLToPathErrors","value":["ERR_INVALID_URL_SCHEME","ERR_INVALID_FILE_URL_HOST","ERR_INVALID_FILE_URL_PATH"]}
+{"row":"url.pathToFileURL","value":["file:///tmp/a%20b%23c%3Fd%25e","file:///tmp/dir/",true]}
+{"row":"crypto.randomBytes","value":[true,16]}
+{"row":"crypto.webcrypto","value":true}
+{"row":"crypto.getRandomValues","value":true}
+{"row":"crypto.randomUUID","value":36}
+{"row":"crypto.randomBytesCallback","value":[null,8]}
+{"row":"os","value":["\n",true]}
+{"row":"util.inspect","value":["{ a: [ 1, 2 ], b: 'c' }",true]}
+{"row":"util.inherits","value":["hello",true]}
+{"row":"util.promisify","value":42}
+{"row":"util.promisifyRejects","value":"nope"}
+{"row":"util.deprecate","value":1}
+{"row":"util.debuglog","value":"function"}
+{"row":"util.format","value":"a=42 {\"b\":1}"}
+{"row":"util.textCodecs","value":[true,true]}
+{"row":"util.types.isUint8Array","value":[true,true,false]}
+{"row":"buffer.maxLength","value":9007199254740991}
+{"row":"buffer.sharedExports","value":[true,true,"hi","aGk=",9007199254740991,50]}
+{"row":"tty.isatty","value":false}
+{"row":"asyncLocalStorage","value":["sync:outer","await:outer","promise:outer","timeout:outer","immediate:outer","nextTick:outer","interval:outer","nested:inner","restored:outer","exit:undefined","after:undefined"]}
+{"row":"asyncLocalStorage.helpers","value":["bound","snap","entered",null]}
+{"row":"events.module","value":["function",true,true,true,"EventEmitter",10,10,"Symbol(events.errorMonitor)",true,true,false,false,true,true]}
+{"row":"events.subclasses","value":[true,true,true,true,true,false,[["socket",true,"socket",1,2],["legacy",3],["bare",4]]]}
+{"row":"events.order","value":["prepended once","prepended","first","once","removes first","|","prepended","removes first","added during emit"]}
+{"row":"events.listeners","value":[3,3,0,[true,true,true],[true,false,true],true]}
+{"row":"events.removeListenerTakesTheLast","value":[true,false]}
+{"row":"events.onceWrapperCalledDirectly","value":1}
+{"row":"events.newAndRemoveListener","value":[["new","removeListener",""],["new","a","a"],["new","Symbol(s)","b"],["new","1","a"],["new","0","b"],["0","1","newListener","removeListener","a","Symbol(s)"],["removed","Symbol(s)","b"],["removed","a","a"],["0","1","newListener","removeListener"],["removed","0","b"],["removed","1","a"],["removed","newListener",""],[]]}
+{"row":"events.unhandledError","value":["the value itself",["Error","ERR_UNHANDLED_ERROR","Unhandled error. ('text')",true],["Error","ERR_UNHANDLED_ERROR","Unhandled error. (42)",true],["Error","ERR_UNHANDLED_ERROR","Unhandled error. (undefined)",true],["Error","ERR_UNHANDLED_ERROR","Unhandled error. ({ a: 1 })",true]]}
+{"row":"events.errorMonitor","value":["the value itself",["boom"]]}
+{"row":"events.handledError","value":[true,["boom","boom","handled boom"]]}
+{"row":"events.badArguments","value":[["TypeError","ERR_INVALID_ARG_TYPE","The \"listener\" argument must be of type function. Received type number (1)"],["RangeError","ERR_OUT_OF_RANGE","The value of \"setMaxListeners\" is out of range. It must be >= 0. Received -1"],["TypeError","ERR_INVALID_ARG_TYPE","The \"setMaxListeners\" argument must be of type number. Received type string ('a')"],["RangeError","ERR_OUT_OF_RANGE","The value of \"defaultMaxListeners\" is out of range. It must be >= 0. Received -1"]]}
+{"row":"events.maxListeners","value":[10,3,0]}
+{"row":"strict.callers","value":[["asyncLocalStorage.bind",null],["asyncLocalStorage.run",null],["asyncLocalStorage.snapshot",null],["events.emit",null],["events.once",null],["nextTick",null],["setImmediate",null],["setTimeout",null]]}
+{"row":"aliases.identity","value":[true,true,true,true,true,true,true,true,true,true,true,true,true,true]}
+{"row":"aliases.calls","value":[true,"a/b",true,"x!","immediate"]}
+{"row":"fs.readdirSyncRecursive","value":["invalid-utf8.txt","link.txt","nested","nested/data.json","text.txt"]}
+{"row":"fs.readdirSyncRecursiveDirents","value":[["data.json","files/nested",true,false],["invalid-utf8.txt","files",true,false],["link.txt","files",false,false],["nested","files",false,true],["text.txt","files",true,false]]}
+{"row":"fs.direntParentPath","value":[["invalid-utf8.txt","files",["name","parentPath"]],["link.txt","files",["name","parentPath"]],["nested","files",["name","parentPath"]],["text.txt","files",["name","parentPath"]]]}
+{"row":"fs.emptyPath","value":[false,["ENOENT","ENOENT: no such file or directory, open ''",-2,"open",""],["ENOENT","ENOENT: no such file or directory, open ''",-2,"open",""],["ENOENT","ENOENT: no such file or directory, stat ''",-2,"stat",""],["ENOENT","ENOENT: no such file or directory, lstat ''",-2,"lstat",""],["ENOENT","ENOENT: no such file or directory, scandir ''",-2,"scandir",""],null,true]}
+{"row":"fs.statSyncMtime","value":[true,true]}
+{"row":"path.basenameEdges","value":[".hidden","b.txt","b.txt","b.","a/","a/","./","","aaa","//","","a.js","a","x.js"]}
+{"row":"path.dirnameEdges","value":["//","/","/","//x","//","/","x/","//a/","//"]}
+{"row":"path.parseEdges","value":[{"root":"/","dir":"/","base":"..","ext":".","name":"."},{"root":"/","dir":"/","base":"..","ext":".","name":"."},{"root":"/","dir":"/","base":"..","ext":"","name":".."},{"root":"/","dir":"/a","base":"..","ext":"","name":".."},{"root":"","dir":"","base":"..","ext":"","name":".."},{"root":"","dir":"","base":"...","ext":".","name":".."},{"root":"/","dir":"/","base":"..a","ext":".a","name":"."},{"root":"/","dir":"/","base":"a","ext":"","name":"a"},{"root":"","dir":"a/","base":"b.c","ext":".c","name":"b"},""]}
+{"row":"process.envCoercion","value":["string","5","undefined","[object Object]","string",["TypeError",null],true,false]}
+{"row":"util.formatFloat","value":["1.5","2","NaN","5","NaN","%f","1000 a"]}
+{"row":"asyncLocalStorage.defaultValue","value":[["d","n","r",null,null,"d","e","d",null,""],["TypeError","ERR_INVALID_ARG_TYPE"]]}

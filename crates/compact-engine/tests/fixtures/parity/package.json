@@ -1,0 +1,12 @@
+{
+  "type": "module",
+  "imports": {
+    "#rel": "./lib/rel.js",
+    "#dep": "dep",
+    "#pat/*": "./lib/pat/*.js",
+    "#cond": {
+      "node": "./lib/node.js",
+      "default": "./lib/default.js"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "empty-only-elsewhere.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "focused",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "not focused > a",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

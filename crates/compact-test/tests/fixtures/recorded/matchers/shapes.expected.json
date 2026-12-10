@@ -1,0 +1,668 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "shapes.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "array keys > toEqual array with an extra key",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "array keys > toStrictEqual array with an extra key",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "array keys > toEqual arrays with the same extra key",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "array keys > toEqual array with an undefined extra key",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "array keys > toStrictEqual array with an undefined extra key",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "array keys > toEqual match result against an array",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "array keys > toEqual two match results",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "array keys > toEqual typed array with an extra key",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "array keys > toStrictEqual typed array with an extra key",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "array keys > toEqual map with an extra key",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "array keys > toEqual set with an extra key",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "array keys > toEqual array with a key one past the largest index",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "urls > toEqual different urls",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "urls > toEqual equal urls",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "urls > toStrictEqual different urls",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "aggregate errors > toEqual different inner errors",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "aggregate errors > toEqual equal inner errors",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "aggregate errors > toStrictEqual different inner errors",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "iterables > toEqual custom iterables with different members",
+          "status": "failed",
+          "message": "AssertionError: expected Bag{} to deeply equal Bag{}"
+        },
+        {
+          "name": "iterables > toEqual custom iterables with equal members",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "iterables > toStrictEqual custom iterables with different members",
+          "status": "failed",
+          "message": "AssertionError: expected Bag{} to strictly equal Bag{}"
+        },
+        {
+          "name": "iterables > toEqual custom iterables of different lengths",
+          "status": "failed",
+          "message": "AssertionError: expected Bag{} to deeply equal Bag{}"
+        },
+        {
+          "name": "iterables > toEqual custom iterables of different classes",
+          "status": "failed",
+          "message": "AssertionError: expected Bag{} to deeply equal OtherBag{}"
+        },
+        {
+          "name": "iterables > toEqual generators with different members",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "iterables > toEqual generators with equal members",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "set subclass > toContain on a set whose has returns undefined",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "set subclass > not.toContain on a set whose has returns undefined",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "set subclass > toContain a member of a set subclass",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "set subclass > toContain NaN in a set",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "buffers > toStrictEqual ArrayBuffers with different bytes",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "buffers > toStrictEqual ArrayBuffers of different lengths",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "buffers > toStrictEqual ArrayBuffers with equal bytes",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "buffers > not.toStrictEqual ArrayBuffers with different bytes",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "buffers > toStrictEqual objects holding different ArrayBuffers",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "buffers > toEqual ArrayBuffers with different bytes",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "buffers > toStrictEqual DataViews with different bytes",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "buffers > toStrictEqual DataViews of different lengths",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "buffers > toStrictEqual DataViews with equal bytes",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "buffers > toEqual DataViews with different bytes",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "classes > toEqual a promise against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an ArrayBuffer against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual objects holding an ArrayBuffer and an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an ArrayBuffer against a DataView",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual a generator object against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual a JSON round trip that loses an ArrayBuffer",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual a DataView against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an empty object against a DataView",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual objects holding a DataView and an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual instances with the same toStringTag",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "classes > toEqual instances with different toStringTags",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual a TextEncoder against an empty object",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual an empty object against a TextEncoder",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "classes > toEqual two TextEncoders",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow error instance > a different cause",
+          "status": "failed",
+          "message": "AssertionError: expected a thrown error to be Error: m"
+        },
+        {
+          "name": "toThrow error instance > the same cause",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow error instance > a different own field",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "toThrow error instance > the same own field",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow error instance > a different own name",
+          "status": "failed",
+          "message": "AssertionError: expected a thrown error to be Other: m"
+        },
+        {
+          "name": "toThrow error instance > a different own field under rejects",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "toThrow error instance > not with a different own field",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow error instance > a cause on the thrown error only",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow error instance > a cause on the expected error only",
+          "status": "failed",
+          "message": "AssertionError: expected a thrown error to be Error: m"
+        },
+        {
+          "name": "toThrow error instance > a non-enumerable own name on the thrown error",
+          "status": "failed",
+          "message": "AssertionError: expected a thrown error to be Error: m"
+        },
+        {
+          "name": "error equality > toEqual with a cause on the actual error only",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "error equality > toEqual with a cause on the expected error only",
+          "status": "failed",
+          "message": "AssertionError: expected Error: m to deeply equal Error: m"
+        },
+        {
+          "name": "error equality > toStrictEqual with a cause on the actual error only",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "error equality > toStrictEqual with a cause on the expected error only",
+          "status": "failed",
+          "message": "AssertionError: expected Error: m to strictly equal Error: m"
+        },
+        {
+          "name": "error equality > toEqual objects holding an error with a cause on one side",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "error equality > toEqual with a non-enumerable own name on the actual error",
+          "status": "failed",
+          "message": "AssertionError: expected Other: m to deeply equal Error: m"
+        },
+        {
+          "name": "error equality > toEqual with a non-enumerable own name on the expected error",
+          "status": "failed",
+          "message": "AssertionError: expected Error: m to deeply equal Other: m"
+        },
+        {
+          "name": "error equality > toEqual with the same non-enumerable own name",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against 'null'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against /^$/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > null against /null/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against 'undefined'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against /^$/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > undefined against /undefined/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against ''",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including '' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against '42'",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including '42' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 42 against /42/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /42/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against 'str'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got 'str'"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > 'str' against /str/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against ''",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including '' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against 'object'",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including 'object' but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > {} against /object/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /object/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against ''",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against 'm'",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against /^$/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /^$/ but got 'm'"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > { message: 'm' } against /m/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > not with null against its text",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > a numeric message against its text",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown value by kind of argument > a numeric message against a regexp",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > 5 against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with 5 against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > 5 against /m/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /m/ but got 5"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with 5 against /m/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > null against 'm'",
+          "status": "failed",
+          "message": "TypeError: Cannot read properties of null (reading 'indexOf')"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with null against 'm'",
+          "status": "failed",
+          "message": "TypeError: Cannot read properties of null (reading 'indexOf')"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > null against /m/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /m/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with null against /m/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > {} against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with {} against 'm'",
+          "status": "failed",
+          "message": "TypeError: comparisonString.indexOf is not a function"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > {} against /m/",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /m/ but got {}"
+        },
+        {
+          "name": "toThrow a thrown object whose message is not a string > not with {} against /m/",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown non-error > a number against its text",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including '42' but got ''"
+        },
+        {
+          "name": "toThrow a thrown non-error > a number against a regexp",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /42/ but got ''"
+        },
+        {
+          "name": "toThrow a thrown non-error > a number against any text",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /./ but got ''"
+        },
+        {
+          "name": "toThrow a thrown non-error > a plain object against any text",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error matching /./ but got ''"
+        },
+        {
+          "name": "toThrow a thrown non-error > a plain object against its text",
+          "status": "failed",
+          "message": "AssertionError: expected [Function] to throw error including 'object' but got ''"
+        },
+        {
+          "name": "toThrow a thrown non-error > an object with a message",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown non-error > a string",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown non-error > a number with no argument",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "toThrow a thrown non-error > not with a number against its text",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "sizes and signs > toEqual with one more expected key",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to deeply equal { a: 1, b: 2 }"
+        },
+        {
+          "name": "sizes and signs > toStrictEqual with one more expected key",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to strictly equal { a: 1, b: 2 }"
+        },
+        {
+          "name": "sizes and signs > toMatchObject with one more expected key",
+          "status": "failed",
+          "message": "AssertionError: expected { a: 1 } to match object { a: 1, b: 2 }"
+        },
+        {
+          "name": "sizes and signs > a set against a superset",
+          "status": "failed",
+          "message": "AssertionError: expected Set{ 1 } to deeply equal Set{ 1, 2 }"
+        },
+        {
+          "name": "sizes and signs > a Float64Array 0 against -0",
+          "status": "failed",
+          "message": "AssertionError: expected Float64Array[ 0 ] to deeply equal Float64Array[ 0 ]"
+        },
+        {
+          "name": "sizes and signs > a Float64Array NaN against NaN",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

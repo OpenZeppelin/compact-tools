@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../../../../../../",
+  "sources": ["packages/simulator/test/fixtures/sample-contracts/Define.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAuBA;;;;;;;;;;;;;;;;MAMA,AAAA,UAGC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAED,AAAA,WAGC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAED,MAAA,MAEC;;OAAA;MAGD,MAAA,IAEC;;OAAA;MAED,MAAA,MAEC;;OAAA;MAED,MAAA,IAEC;;OAAA;;;;;;;;;;GA3BA;EAJD;;;;;UAAY,OAAgB;UAAE,QAAwB;UAAE,QAAa;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAXrE;;;;;;;;;yEAAgC;IAChC;;;;;;;;;yEAAwC;IACxC;;;;;;;;;yEAA6B;IAC7B;;;;;;;;;yEAA6B;IAC7B;;;;;;;;;yEAA4B;IAQ1B;;;;;;;2HAAkB,OAAK;;yEAAjB;IACN;;;;;;;4HAAmB,QAAM;;yEAAlB;IACP;;;;;;;4HAAmB,QAAM;;yEAAlB;;;;;;;GACR;EARD,AAAA,YAA2B;;0DAA3B,SAA2B;;;;;;;;;;;;;;GAAA;EAC3B,AAAA,aAA4B;;0DAA5B,UAA4B;;;;;;;;;;;;;;GAAA;EAS5B,AAAA,mBAGC;UAFC,KAAM;IAAN;;;;;;;2HAAA,KAAM;;yEAAA;mCACC;;;;;;;;;;;wGAAM;GACd;EAED,AAAA,oBAGC;UAFC,KAAO;IAAP;;;;;;;2HAAA,KAAO;;yEAAA;mCACA;;;;;;;;;;;wGAAO;GACf;EAED,AAAA,SAEC,CAF0B,GAAQ,qCAC1B,GAAC,EAAG,GAAC,IACb;EAGD,AAAA,OAEC,iBAAA;EAED,AAAA,SAEC,iBAAA;EAED,AAAA,OAEC,iBAAA;;;;;;;;;;;;;;;;IA1CD;qCAAA;;;;;;;;;;;0GAAgC;KAAA;IAChC;sCAAA;;;;;;;;;;;2GAAwC;KAAA;IACxC;sCAAA;;;;;;;;;;;2GAA6B;KAAA;IAC7B;qCAAA;;;;;;;;;;;0GAA6B;KAAA;IAC7B;qCAAA;;;;;;;;;;;0GAA4B;KAAA;;;;;;;;;;EAuB5B,AAAA,MAEC;;;;UAF0B,GAAQ;;;;;;;;oCAAR,GAAQ;GAElC;EAGD,AAAA,IAEC;;;;;GAAA;EAED,AAAA,MAEC;;;;;GAAA;EAED,AAAA,IAEC;;;;;GAAA;;;;;;;;;;;;;;;"
+}

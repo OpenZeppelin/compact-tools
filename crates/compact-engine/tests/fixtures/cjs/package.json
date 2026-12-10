@@ -1,0 +1,9 @@
+{
+  "type": "commonjs",
+  "imports": {
+    "#dual": {
+      "import": "./dual-import.mjs",
+      "require": "./dual-require.cjs"
+    }
+  }
+}

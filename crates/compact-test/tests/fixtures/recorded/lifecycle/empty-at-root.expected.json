@@ -1,0 +1,18 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "empty-at-root.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "wip",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

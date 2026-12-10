@@ -1,0 +1,28 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "stray-only.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "suite > placeholder",
+          "status": "failed",
+          "message": "*"
+        },
+        {
+          "name": "suite > real check",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "todo chain > only.todo",
+          "status": "failed",
+          "message": "*"
+        }
+      ]
+    }
+  ]
+}
