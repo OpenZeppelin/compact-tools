@@ -198,7 +198,8 @@ function addTest(mode, name, first, second) {
     title,
     fn,
     suite: parent,
-    mode: fn === undefined ? 'todo' : mode,
+    // A `.only` with no function fails when run: as `todo` it would hide from the CI guard.
+    mode: fn === undefined && mode !== 'only' ? 'todo' : mode,
     timeout: timeout ?? parent.timeout,
     status: 'run',
   };
@@ -240,22 +241,26 @@ function eachOf(api, add, mode, table) {
   };
 }
 
-/** `describe` or `it` in one mode, with the modifiers that lead to the others. */
-function makeApi(api, add, mode) {
-  const call = (name, first, second) => add(mode, name, first, second);
-  const modes = {
-    skip: 'skip',
-    only: mode === 'skip' ? 'skip' : 'only',
-    todo: 'todo',
+/**
+ * `describe` or `it` in one mode, with the modifiers that lead to the others. `.only`
+ * anywhere in the chain wins over `skip` and `todo`, as in vitest.
+ */
+function makeApi(api, add, mode, only = false) {
+  const effective = only ? 'only' : mode;
+  const call = (name, first, second) => add(effective, name, first, second);
+  const next = {
+    skip: () => makeApi(api, add, 'skip', only),
+    only: () => makeApi(api, add, mode, true),
+    todo: () => makeApi(api, add, 'todo', only),
   };
   for (const key of ['skip', 'only', 'todo']) {
-    defineProperty(call, key, {
-      get: () => makeApi(api, add, modes[key]),
-    });
+    defineProperty(call, key, { get: next[key] });
   }
-  call.skipIf = (condition) => makeApi(api, add, condition ? 'skip' : mode);
-  call.runIf = (condition) => makeApi(api, add, condition ? mode : 'skip');
-  call.each = (table) => eachOf(api, add, mode, table);
+  call.skipIf = (condition) =>
+    makeApi(api, add, condition ? 'skip' : mode, only);
+  call.runIf = (condition) =>
+    makeApi(api, add, condition ? mode : 'skip', only);
+  call.each = (table) => eachOf(api, add, effective, table);
   for (const key of ['concurrent', 'sequential', 'fails', 'extend', 'for']) {
     call[key] = unsupported(`${api}.${key}`);
   }
@@ -588,6 +593,11 @@ async function runBeforeEach(entry, chain, failures, cleanups) {
   }
 }
 
+/** The body of a `.only` declared with no function. */
+function missingFunction() {
+  throw new ErrorCtor('Test function is not found');
+}
+
 async function runTest(entry, chain) {
   if (entry.status !== 'run') {
     reportNotRun(entry, false);
@@ -601,7 +611,8 @@ async function runTest(entry, chain) {
   for (const start of testStarts) start();
   await runBeforeEach(entry, chain, failures, cleanups);
   if (failures.length === 0) {
-    const outcome = await invoke(entry.fn, [context], entry.id, timeout, false);
+    const fn = entry.fn ?? missingFunction;
+    const outcome = await invoke(fn, [context], entry.id, timeout, false);
     duration = outcome.elapsed;
     if (!outcome.ok) failures.push(outcome.error);
   }

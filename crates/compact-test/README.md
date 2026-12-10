@@ -219,7 +219,7 @@ supported` when called.
 |---|---|
 | `describe(name, fn)`, `(name, fn, timeout)`, `(name, { timeout }, fn)` | The same three forms for `it` and its alias `test`. A name is a string, or a function standing for its `name` |
 | `.skip`, `.only`, `.todo`, `.skipIf(cond)`, `.runIf(cond)`, `.each(rows)` | On `describe` and `it`, chainable: `describe.skipIf(c).each(rows)` |
-| `it(name)` with no function | `todo` |
+| `it(name)` with no function | `todo`; with `.only`, it fails: `Test function is not found` |
 
 - An options object takes `timeout` only. Any other key, own or inherited, fails the
   file at load: `compact-test: test option '<key>' is not supported`. An options object
@@ -232,8 +232,9 @@ supported` when called.
   1. The test's own `.todo` or `.skip`.
   2. The nearest `describe.todo` or `describe.skip`: tests inside a `describe.todo` are
      `todo`, unless skipped themselves.
-  3. `.only` anywhere in the file: tests not under a `.only` are `skipped`. Skip wins
-     over only at any depth. `.only` limits its own file.
+  3. `.only` anywhere in the file: tests not under a `.only` are `skipped`. In one chain
+     `.only` wins over `.skip`, `.todo`, `.skipIf` and `.runIf`; a skip above it wins.
+     `.only` limits its own file.
   4. `-t`, on top.
 - A `describe` with no test under it is a suite error, `No test found in suite <name>`,
   even when every test beside it is skipped or filtered out by `-t`; its `beforeAll` and
