@@ -552,6 +552,30 @@ fn an_artifact_recording_another_source_is_an_error() {
 }
 
 #[test]
+fn an_artifact_recording_an_empty_source_is_an_error() {
+    let directory = work("no-compile");
+    let root = directory.path();
+    let artifact = root.join("artifacts/MockOwnable/circuit-info.json");
+    let seeded = std::fs::read_to_string(&artifact).expect("the seeded artifact is readable");
+    std::fs::write(
+        &artifact,
+        seeded.replace("\"src/access/test/mocks/MockOwnable.compact\"", "\"\""),
+    )
+    .expect("the artifact is writable");
+    let before = sources(root);
+
+    let output = fill(root, &["--no-compile"]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(EXIT_ERROR),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(sources(root), before, "no value is applied");
+}
+
+#[test]
 fn an_artifact_recording_its_source_relative_to_src_still_applies() {
     let directory = work("no-compile");
     let root = directory.path();
