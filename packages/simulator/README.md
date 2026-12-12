@@ -436,6 +436,35 @@ const token = await NoteTokenSimulator.create({ instanceSalt });
 token.wallet.pathOverride = path; // read by the witnesses
 ```
 
+#### Several simulators, keyed by artifact name
+
+`defineSimulators` defines one class per entry in a single call. Each key is
+the entry's `artifactName`, so a definition does not set it. `simulator(artifact,
+definition?)` builds an entry from what `defineSimulator` takes, and each class
+has the type `defineSimulator` gives that artifact and definition. Destructure
+with a rename to keep a simulator name:
+
+```typescript
+import { defineSimulators, simulator } from '@openzeppelin/compact-simulator';
+
+const {
+  MockOwnable: OwnableSimulator,
+  MockOwnableCaller: OwnableCallerSimulator,
+} = defineSimulators({
+  MockOwnable: simulator(MockOwnable, {
+    witnesses: OwnableWitnesses,
+    privateState: OwnablePrivateState.generate,
+    extend: OwnableHelpers,
+  }),
+  MockOwnableCaller: simulator(MockOwnableCaller),
+});
+type OwnableSimulator = InstanceType<typeof OwnableSimulator>;
+```
+
+The `type` alias is needed only where the name is used as a type, e.g.
+`let sim: OwnableSimulator`. An entry with `artifactName`, or a value not built
+by `simulator`, throws.
+
 #### Before and after
 
 Before, a hand-written simulator file per mock:

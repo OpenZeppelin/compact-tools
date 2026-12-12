@@ -23,6 +23,7 @@ Releases before `0.4.0` predate this file; see the `compact-simulator/v*` tags.
 - A function in `prepare` `fields` that replaces a circuit method takes the `as()` caller like one `extend` adds (#248)
 - A circuit named `toJSON` gets no instance method and no static, so `JSON.stringify` does not call it. It stays reachable through `circuits` (#248)
 - A merged witness writes the state it returns over the whole state only when both are plain objects. A class instance it returns replaces the state as it is (#248)
+- `defineSimulators({ Name: simulator(artifact, definition?) })` defines one class per entry, with the key as its `artifactName`. Each class has the type `defineSimulator` gives the same artifact and definition. An entry that sets `artifactName`, or a value `simulator` did not build, throws. Type exports `DefinedSimulators` and `SimulatorEntry` (#258)
 - Type exports `ArtifactContract`, `ArtifactLedger`, `ArtifactWitnesses`, `Composed`, `ComposedFactory`, `ComposedWitness`, `ComposedWitnesses`, `ConstructorArgs`, `ContractArtifact`, `DefinedPrivateState`, `DefinedSimulatorClass`, `DefinedSimulatorInstance`, `DefinedWitnesses`, `PartFactory`, `Parts`, `PositionalInput`, `PreparedCreate`, `PreparedSimulatorClass`, `PrivateStateAccess`, `PureCircuitStatics`, `ReservedFlatName`, `ReservedStaticName`, `SimulatorDefinition` and `SimulatorInstance` (#248)
 
 ### Changed

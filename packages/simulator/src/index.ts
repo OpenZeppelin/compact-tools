@@ -54,6 +54,14 @@ export type {
   SimulatorDefinition,
 } from './factory/defineSimulator.js';
 export { defineSimulator } from './factory/defineSimulator.js';
+export type {
+  DefinedSimulators,
+  SimulatorEntry,
+} from './factory/defineSimulators.js';
+export {
+  defineSimulators,
+  simulator,
+} from './factory/defineSimulators.js';
 export type { SimulatorConfig } from './factory/SimulatorConfig.js';
 export type {
   CreateLiveContextOptions,

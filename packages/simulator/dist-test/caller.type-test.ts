@@ -12,8 +12,10 @@ import type {
 import {
   createSimulator,
   defineSimulator,
+  defineSimulators,
   type IMinimalContract,
   type SimulatorConfig,
+  simulator,
 } from '@openzeppelin/compact-simulator';
 
 type State = { count: bigint };
@@ -72,6 +74,20 @@ class Defined extends defineSimulator(artifact, {
   privateState: (): State => ({ count: 0n }),
 }) {}
 
+const { Artifact: Many } = defineSimulators({
+  Artifact: simulator(artifact, {
+    witnesses: <L>() => ({
+      wit_count: ({
+        privateState,
+      }: WitnessContext<L, State>): [State, bigint] => [
+        privateState,
+        privateState.count,
+      ],
+    }),
+    privateState: (): State => ({ count: 0n }),
+  }),
+});
+
 async function _created(sim: Created): Promise<void> {
   await sim.as('A').mint(1n);
   const chained: Created = sim.as('A').setPersistentCaller('B').resetCaller();
@@ -98,4 +114,12 @@ async function _defined(sim: Defined): Promise<void> {
   await sim.as('A').mint('x');
   // @ts-expect-error `hash` resolves to a bigint, not a string.
   const _wrong: string = await sim.as('A').hash(hashed);
+}
+
+async function _many(): Promise<void> {
+  const sim = await Many.create();
+  await sim.as('A').mint(1n);
+
+  // @ts-expect-error wrong argument type after `as()`.
+  await sim.as('A').mint('x');
 }
