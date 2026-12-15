@@ -23,6 +23,7 @@ COMPACTC_VERSION := 0.36.0
 COUNTER_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/Counter/contract/index.js
 PRIVATE_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/PrivateCounter/contract/index.js
 FRAGMENTED_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/Fragmented/contract/index.js
+CONSTRUCTOR_ONLY_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/ConstructorOnly/contract/index.js
 
 .PHONY: help \
         build test types lint lint-fix clean \
@@ -105,7 +106,7 @@ env-status:
 # Each fixture depends on its .compact source and on this Makefile, so a
 # COMPACTC_VERSION bump recompiles instead of reusing old artifacts.
 
-compile: $(COUNTER_OUT) $(PRIVATE_OUT) $(FRAGMENTED_OUT)
+compile: $(COUNTER_OUT) $(PRIVATE_OUT) $(FRAGMENTED_OUT) $(CONSTRUCTOR_ONLY_OUT)
 
 $(COUNTER_OUT): $(INTEGRATION_DIR)/fixtures/Counter.compact Makefile
 	compact compile +$(COMPACTC_VERSION) $< $(INTEGRATION_DIR)/fixtures/artifacts/Counter
@@ -115,6 +116,9 @@ $(PRIVATE_OUT): $(INTEGRATION_DIR)/fixtures/PrivateCounter.compact Makefile
 
 $(FRAGMENTED_OUT): $(INTEGRATION_DIR)/fixtures/Fragmented.compact Makefile
 	compact compile +$(COMPACTC_VERSION) $< $(INTEGRATION_DIR)/fixtures/artifacts/Fragmented
+
+$(CONSTRUCTOR_ONLY_OUT): $(INTEGRATION_DIR)/fixtures/ConstructorOnly.compact Makefile
+	compact compile +$(COMPACTC_VERSION) $< $(INTEGRATION_DIR)/fixtures/artifacts/ConstructorOnly
 
 # ── End-to-end integration test ────────────────────────────────────────
 #

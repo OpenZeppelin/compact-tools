@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-use crate::config::{Config, ConfigError};
+use crate::config::{self, Config, ConfigError, ConstraintsConfig};
 use crate::diagnostic::{Badge, Diagnostic, FixPreview, Level, Span};
 use crate::edit::{DocOp, Edit, EditKind, WriteError, apply, newline_of, write_atomically};
 use crate::measure::{self, Compiler, Constraints, MeasureError};
@@ -41,6 +41,24 @@ pub enum FillError {
     Changed { path: PathBuf },
     #[error("cannot create a temporary directory for the dry-run compile")]
     Scratch(#[source] std::io::Error),
+    #[error(
+        "{} compile into one artifact directory, {}; rename one of them",
+        list(sources),
+        directory.display()
+    )]
+    SharedArtifact {
+        directory: PathBuf,
+        sources: Vec<PathBuf>,
+    },
+}
+
+/// Paths as one comma-separated line, for an error message.
+fn list(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Everything the subcommand needs, already resolved from flags and env.
@@ -60,26 +78,59 @@ struct Artifacts {
     directory: PathBuf,
     /// The config's directory, which a recorded source path is relative to.
     base: PathBuf,
+    /// The directory the TypeScript builder records a source relative to.
+    source_root: PathBuf,
 }
 
 impl Artifacts {
+    fn new(constraints: &ConstraintsConfig, flag: Option<&Path>, base: &Path, cwd: &Path) -> Self {
+        let directory = flag.map_or_else(|| base.join(&constraints.artifacts), Path::to_owned);
+        // `--artifacts` moves only the tree that is read and written: the builder's sources
+        // stay where the config puts them.
+        let source_root = constraints.source_root.clone().unwrap_or_else(|| {
+            constraints
+                .artifacts
+                .parent()
+                .unwrap_or(Path::new(""))
+                .join(config::DEFAULT_SOURCE_DIR)
+        });
+        let base = target::normalize(&cwd.join(base));
+        Self {
+            directory,
+            source_root: target::normalize(&base.join(source_root)),
+            base,
+        }
+    }
+
+    /// The compiled file as an absolute path with no `.` or `..` part.
+    fn absolute(source: &Path, cwd: &Path) -> PathBuf {
+        target::normalize(&cwd.join(source))
+    }
+
     /// The compiled file as its artifact records it: relative to the config's directory,
     /// with forward slashes.
     fn recorded(&self, source: &Path, cwd: &Path) -> String {
-        let absolute = if source.is_absolute() {
-            source.to_owned()
-        } else {
-            cwd.join(source)
-        };
-
-        absolute
-            .strip_prefix(&self.base)
-            .unwrap_or(&absolute)
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/")
+        let absolute = Self::absolute(source, cwd);
+        spelled(absolute.strip_prefix(&self.base).unwrap_or(&absolute))
     }
+
+    /// The directories a recorded source may be relative to: the config's directory, then
+    /// the source root.
+    fn roots(&self) -> Vec<PathBuf> {
+        let mut roots = vec![self.base.clone()];
+        if self.source_root != self.base {
+            roots.push(self.source_root.clone());
+        }
+        roots
+    }
+}
+
+/// A relative path with forward slashes.
+fn spelled(path: &Path) -> String {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The diagnostics and the counts behind the summary.
@@ -139,13 +190,12 @@ pub fn run(options: &Options, cwd: &Path, timings: &mut Timings) -> Result<Outco
 
     sources.stop(timings, format!("{} files with annotations", work.len()));
 
-    let artifacts = Artifacts {
-        directory: options
-            .artifacts
-            .clone()
-            .unwrap_or_else(|| target.base.join(&target.config.constraints.artifacts)),
-        base: target.base.clone(),
-    };
+    let artifacts = Artifacts::new(
+        &target.config.constraints,
+        options.artifacts.as_deref(),
+        &target.base,
+        cwd,
+    );
     let measured = measure_sources(
         &work,
         options,
@@ -218,6 +268,7 @@ fn measure_sources(
         .collect();
     sources.sort();
     sources.dedup();
+    ensure_own_directories(&sources, artifacts, cwd)?;
 
     let mut compiler = Compiler {
         binary: options.compact_bin.clone(),
@@ -235,7 +286,12 @@ fn measure_sources(
         });
         let (list, detail) = if options.no_compile {
             let path = measure::locate(&artifacts.directory, source)?;
-            let list = measure::read_artifact(&path)?;
+            let list = measure::read_artifact_for(
+                &path,
+                source,
+                &Artifacts::absolute(source, cwd),
+                &artifacts.roots(),
+            )?;
             (list, path.display().to_string())
         } else if options.dry_run {
             // A preview writes nothing to the project, so it compiles into a directory that
@@ -264,6 +320,38 @@ fn measure_sources(
         );
     }
     Ok(measured)
+}
+
+/// Refuses sources that would compile into one artifact directory, which takes only a file's
+/// name, before anything is compiled or read: the last compile would win and a later
+/// `--no-compile` would apply its measurements to every one of them. Names that differ only
+/// in case are one directory on the default macOS and Windows file systems.
+fn ensure_own_directories(
+    sources: &[&PathBuf],
+    artifacts: &Artifacts,
+    cwd: &Path,
+) -> Result<(), FillError> {
+    let mut by_directory: BTreeMap<String, (PathBuf, BTreeMap<PathBuf, PathBuf>)> = BTreeMap::new();
+    for source in sources {
+        let path = measure::artifact_path(&artifacts.directory, source);
+        let key = path.to_string_lossy().to_lowercase();
+        by_directory
+            .entry(key)
+            .or_insert_with(|| (path, BTreeMap::new()))
+            .1
+            .insert(Artifacts::absolute(source, cwd), (*source).clone());
+    }
+
+    match by_directory
+        .into_values()
+        .find(|(_, spelled)| spelled.len() > 1)
+    {
+        Some((path, spelled)) => Err(FillError::SharedArtifact {
+            directory: path.parent().map_or_else(|| path.clone(), Path::to_owned),
+            sources: spelled.into_values().collect(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Records what changed and what could not be measured, and returns the rewritten text
@@ -408,11 +496,71 @@ fn unmeasurable(path: &Path, tried: &[PathBuf], level: Level) -> Diagnostic {
 
 #[cfg(test)]
 mod tests {
-    use super::{Position, unmeasurable, unmeasured};
+    use super::{Artifacts, Position, unmeasurable, unmeasured};
+    use crate::config::ConstraintsConfig;
     use crate::diagnostic::Level;
     use crate::doc::Tag;
     use crate::rules::{ConstraintSite, DocRef};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_source_root_defaults_to_src_beside_the_configured_artifacts_tree() {
+        let repo = Path::new("/repo");
+        let constraints = ConstraintsConfig {
+            artifacts: PathBuf::from("contracts/artifacts"),
+            ..ConstraintsConfig::default()
+        };
+
+        let from_config = Artifacts::new(&constraints, None, repo, repo);
+        let from_flag = Artifacts::new(
+            &constraints,
+            Some(Path::new("../build/artifacts")),
+            repo,
+            Path::new("/repo/contracts"),
+        );
+        let default = Artifacts::new(
+            &ConstraintsConfig::default(),
+            Some(Path::new("build/artifacts")),
+            repo,
+            repo,
+        );
+
+        assert_eq!(from_config.source_root, Path::new("/repo/contracts/src"));
+        assert_eq!(
+            from_flag.source_root,
+            Path::new("/repo/contracts/src"),
+            "`--artifacts` does not move the source root"
+        );
+        assert_eq!(default.source_root, Path::new("/repo/src"));
+    }
+
+    #[test]
+    fn a_configured_source_root_is_relative_to_the_config_directory() {
+        let repo = Path::new("/repo");
+        let constraints = ConstraintsConfig {
+            source_root: Some(PathBuf::from("./lib/../contracts/lib")),
+            ..ConstraintsConfig::default()
+        };
+
+        let artifacts = Artifacts::new(&constraints, None, repo, repo);
+
+        assert_eq!(artifacts.source_root, Path::new("/repo/contracts/lib"));
+        assert_eq!(artifacts.roots(), [repo, Path::new("/repo/contracts/lib")]);
+    }
+
+    #[test]
+    fn a_source_is_recorded_from_the_config_directory_with_no_dot_parts() {
+        let repo = Path::new("/repo");
+        let artifacts = Artifacts::new(&ConstraintsConfig::default(), None, repo, repo);
+
+        assert_eq!(
+            artifacts.recorded(
+                Path::new("../access/test/mocks/MockOwnable.compact"),
+                Path::new("/repo/src/token")
+            ),
+            "src/access/test/mocks/MockOwnable.compact"
+        );
+    }
 
     #[test]
     fn an_unmeasured_circuit_names_the_source_in_its_advice() {

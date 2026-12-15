@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// Integration-test fixture for @openzeppelin/compact-deployer.
+// No circuits: the compiler writes no keys/ or zkir/ for it.
+
+pragma language_version >= 0.21.0;
+
+import CompactStandardLibrary;
+
+export ledger label: Uint<8>;
+
+constructor() {
+  label = 42;
+}

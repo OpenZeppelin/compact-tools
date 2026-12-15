@@ -8,6 +8,10 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- `Artifact.load` accepts a contract with no proven circuits, which compactc builds without `keys/` or `zkir/`. It reads `compiler/contract-info.json` to tell such a contract from an artifact with missing keys (#265)
+
 ## 0.5.2 (2026-11-20)
 
 ### Changed

@@ -17,7 +17,8 @@ export type FixtureContract =
   | 'SecondaryCounter'
   | 'PrivateCounter'
   | 'Fragmented'
-  | 'FragmentedNoBudget';
+  | 'FragmentedNoBudget'
+  | 'ConstructorOnly';
 
 /**
  * Fresh `inMemoryPrivateStateProvider` per call so each integration

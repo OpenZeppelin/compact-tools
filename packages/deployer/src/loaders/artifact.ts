@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { CompiledContract, type Contract } from '@midnight-ntwrk/compact-js';
 import type { ZKConfigProvider } from '@midnight-ntwrk/midnight-js-types';
@@ -18,11 +18,15 @@ import { LoaderContext } from './context.ts';
  *   <artifact>/keys/<circuit>.{prover,verifier}
  *   <artifact>/zkir/<circuit>.bzkir
  *   <artifact>/compiler/contract-manifest.json — digests midnight-js checks keys and zkir against
+ *   <artifact>/compiler/contract-info.json — the circuits, each marked `proof` when it is proven
+ * A contract with no proven circuit has no keys/ or zkir/.
  * Witnesses live outside the bundle, referenced via `[contracts.X].witnesses`.
  */
 
 /** Written by compactc 0.36.0 and newer; midnight-js checks every key and zkir file against it. */
 const MANIFEST_PATH = 'compiler/contract-manifest.json';
+
+const CONTRACT_INFO_PATH = 'compiler/contract-info.json';
 
 type AnyContract = Contract.Any;
 type AnyWitnesses = Contract.Witnesses<AnyContract>;
@@ -109,7 +113,8 @@ export class Artifact {
 
     const keysDir = resolve(artifactPath, 'keys');
     const zkirDir = resolve(artifactPath, 'zkir');
-    if (!existsSync(keysDir) || !existsSync(zkirDir)) {
+    const hasProofAssets = existsSync(keysDir) && existsSync(zkirDir);
+    if (!hasProofAssets && !hasNoProvenCircuit(artifactPath)) {
       throw new ArtifactNotFoundError(
         `${artifactPath} (missing keys/ or zkir/ subdirectory)`,
       );
@@ -123,7 +128,7 @@ export class Artifact {
       );
     }
 
-    const circuitNames = collectCircuitNames(zkirDir);
+    const circuitNames = hasProofAssets ? collectCircuitNames(zkirDir) : [];
     const Ctor = await importContractCtor(ctx, entry);
     const witnessImpls =
       opts.witnessImpls ??
@@ -204,6 +209,26 @@ function buildCompiledContract(input: {
 interface ArtifactModule {
   Contract?: Types.Ctor<AnyContract>;
   default?: { Contract?: Types.Ctor<AnyContract> };
+}
+
+/**
+ * Whether `compiler/contract-info.json` lists no circuit marked `proof`. An
+ * unreadable file counts as a proven circuit, so a broken artifact still fails.
+ */
+function hasNoProvenCircuit(artifactPath: string): boolean {
+  let info: unknown;
+  try {
+    info = JSON.parse(
+      readFileSync(resolve(artifactPath, CONTRACT_INFO_PATH), 'utf8'),
+    );
+  } catch {
+    return false;
+  }
+  const circuits = (info as { circuits?: unknown } | null)?.circuits;
+  return (
+    Array.isArray(circuits) &&
+    circuits.every((c) => (c as { proof?: unknown } | null)?.proof === false)
+  );
 }
 
 function collectCircuitNames(zkirDir: string): string[] {
