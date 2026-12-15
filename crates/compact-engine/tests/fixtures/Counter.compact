@@ -1,0 +1,12 @@
+import CompactStandardLibrary;
+
+export ledger n: Counter;
+
+export circuit inc(): [] {
+  n.increment(1);
+}
+
+export circuit incOnce(): [] {
+  assert(n.read() < 1, "already incremented");
+  n.increment(1);
+}

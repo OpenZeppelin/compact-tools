@@ -1,0 +1,45 @@
+[package]
+name = "compact-test"
+version = "0.1.0"
+description = "Runs TypeScript spec files in compact-engine, in place of vitest"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+# No crate clippy.toml: the root one holds the V8 bans this crate must keep.
+[lints]
+workspace = true
+
+[lib]
+name = "compact_test"
+path = "src/lib.rs"
+
+[[bin]]
+name = "compact-test"
+path = "src/main.rs"
+
+[dependencies]
+anstyle.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+compact-engine.workspace = true
+# The built-in @openzeppelin/compact-simulator and its types set.
+compact-simulate.workspace = true
+# The ops: `#[op2]` and `extension!` expand to `::deno_core` paths.
+deno_core.workspace = true
+# The op error type deno_core 0.413.0 is built on.
+deno_error.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+# Each file's `vi.mock` facade directory.
+tempfile.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+walkdir.workspace = true
+globset.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true

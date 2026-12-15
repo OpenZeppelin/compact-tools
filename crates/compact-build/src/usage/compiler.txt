@@ -1,0 +1,33 @@
+
+Usage: compact-compiler [options]
+
+Options:
+  --dir <directory> Compile specific subdirectory within src
+  --src <directory> Source directory (default: src)
+  --out <directory> Output directory (default: artifacts)
+  --hierarchical    Preserve source directory structure in artifacts output
+  --exclude <glob>  Skip .compact files matching the glob (repeatable)
+  --only <glob>     Compile only .compact files matching the glob (repeatable)
+  --skip-zk         Skip zero-knowledge proof generation
+  +<version>        Pin the Compact toolchain version
+  --no-mocks        Skip the compact-mock build that runs when compact.toml has a [mock] table
+                    The mock build also gets --only and the other compiler flags
+
+Artifact Output Structure:
+  Default (flattened): <out>/<ContractName>/
+  With --hierarchical: <out>/<subdir>/<ContractName>/
+
+Examples:
+  compact-compiler                           # Compile all files (flattened)
+  compact-compiler --hierarchical            # Compile with nested structure
+  compact-compiler --dir security             # Compile security directory
+  compact-compiler --dir access --skip-zk     # Compile access with flags
+  compact-compiler --src contracts --out build  # Custom directories
+  compact-compiler --dir crypto --only 'MockEcdsa.compact'  # Single file
+  SKIP_ZK=true compact-compiler --dir token   # Use environment variable
+  compact-compiler --skip-zk +<version>       # Pin toolchain version
+
+Turbo integration:
+  turbo compact                               # Full build
+  turbo compact:security -- --skip-zk         # Directory with flags
+  SKIP_ZK=true turbo compact                  # Environment variables

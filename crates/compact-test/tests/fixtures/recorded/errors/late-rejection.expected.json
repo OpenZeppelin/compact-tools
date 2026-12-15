@@ -1,0 +1,23 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "late-rejection.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "times out, then rejects",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 20ms."
+        },
+        {
+          "name": "waits past the late rejection",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

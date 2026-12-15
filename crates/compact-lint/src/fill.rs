@@ -315,7 +315,7 @@ fn measure_sources(
         measured.insert(
             source.clone(),
             list.iter()
-                .map(|entry| (entry.name.clone(), entry.constraints()))
+                .map(|entry| (entry.name.clone(), Constraints::from(entry)))
                 .collect(),
         );
     }

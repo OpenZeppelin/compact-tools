@@ -1,0 +1,8 @@
+{
+  "name": "compact-engine-fixture-pin-0-16",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.16.0"
+  }
+}

@@ -1,0 +1,21 @@
+exit: 0
+--- stdout
+      "zeta" (k=7, rows=74)
+      "alpha" (k=9, rows=301)
+      "zeta" (k=7, rows=74)
+      "alpha" (k=9, rows=301)
+--- stderr
+ℹ [COMPILE] Compact compiler started
+ℹ [COMPILE] Compact developer tools: compact 0.2.0
+ℹ [COMPILE] Compact toolchain: 0.26.0
+ℹ [COMPILE] Found 2 .compact file(s) to compile
+- [COMPILE] [1/2] Compiling Alpha.compact
+✔ [COMPILE] [1/2] Compiled Alpha.compact
+- [COMPILE] [2/2] Compiling token/Zeta.compact
+✔ [COMPILE] [2/2] Compiled token/Zeta.compact
+--- calls
+compact [--version]
+compact [--version]
+compact [compile] [--version]
+compact [compile] [src/Alpha.compact] [artifacts/Alpha]
+compact [compile] [src/token/Zeta.compact] [artifacts/Zeta]

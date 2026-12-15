@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../",
+  "sources": ["Counter.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAAA;;;;;;;;;;MAIA,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;OAAA;MAED,AAAA,OAGC;;;;;;;;;;;;;;;;;;;;;;OAAA;;;;;;;;;;GACA;EAZD;;;;;;;;;;;;;;;;;;;;;;;;;;;IAEA;;;;;;;;;yEAAyB;;;;;;;GAUxB;EARD,AAAA,MAEC;UADC,KAAC;IAAD;;;;;;;;;;6FAAA,KAAC;;;;wEAAA;;GACF;EAED,AAAA,UAGC;QAFQ,GAAY;2DAAZ;;;;;;;;;;;gIAAC;6BAAD,GAAY;;UACnB,KAAC;IAAD;;;;;;;;;;6FAAA,KAAC;;;;wEAAA;;GACF;;;;;;;;;;;;;;;;IATD;qCAAA;;;;;;;;;;;0GAAyB;KAAA;;;;;;;;;;"
+}

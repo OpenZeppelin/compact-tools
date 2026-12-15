@@ -1,0 +1,1 @@
+exports.name = 'directory index';

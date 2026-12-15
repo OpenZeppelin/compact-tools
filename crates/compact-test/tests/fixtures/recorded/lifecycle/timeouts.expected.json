@@ -1,0 +1,68 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "timeouts.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "uses the run timeout",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 40ms."
+        },
+        {
+          "name": "timeouts > never settles",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 50ms."
+        },
+        {
+          "name": "timeouts > runs after the timed-out test",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "timeouts > spins past its timeout and returns",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 50ms."
+        },
+        {
+          "name": "describe timeout > inherits it",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 60ms."
+        },
+        {
+          "name": "describe timeout > is overridden by its own",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 70ms."
+        },
+        {
+          "name": "through skipIf > inherits it",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 80ms."
+        },
+        {
+          "name": "hook timeout > fails with the hook timeout",
+          "status": "failed",
+          "message": "HookTimeoutError: Hook timed out in 90ms."
+        },
+        {
+          "name": "afterEach timeout > fails a passing body",
+          "status": "failed",
+          "message": "HookTimeoutError: Hook timed out in 95ms."
+        },
+        {
+          "name": "continuation > times out, then continues later",
+          "status": "failed",
+          "message": "TestTimeoutError: Test timed out in 30ms."
+        },
+        {
+          "name": "continuation > sees the continuation after waiting past it",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

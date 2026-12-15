@@ -1,0 +1,7 @@
+{
+  "type": "module",
+  "imports": {
+    "#throws": "./throws.js",
+    "#plain": "./plain.js"
+  }
+}

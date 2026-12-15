@@ -1,0 +1,139 @@
+#!/bin/sh
+# Stand-in for the `compact` CLI, so the tests run where the toolchain is absent.
+#
+# Each call appends `<name> [<arg>]...` to $STUB_LOG, or logs nothing when it is unset.
+# The brackets keep an argument holding a space visible as one argument.
+#
+#   --version                     prints `compact 0.2.0`
+#   compile [+V] --version        prints V, or 0.26.0
+#   compile [+V] <flags> <in> <out>
+#     <in> named *Killed*         prints rows, writes <out>, then dies by SIGKILL
+#     <in> named *RowsFail*       prints rows, then exits 3
+#     <in> named *Fail*           prints an error on stdout and stderr, exits 3
+#     <in> named *Empty*          prints no rows, writes <out>
+#     <in> named *Loud*           prints 1 MiB of other text first, then as below
+#     anything else               prints a redrawn row for `zeta`, then for `alpha`,
+#                                 and writes <out>/contract/index.js
+#   Rows are left out under --skip-zk or when NO_COLOR is set at all.
+#
+#   STUB_NAME=<name>      logs and counts calls as <name> instead of the file name
+#   STUB_FAIL_CALL=<n>    the n-th call of this name prints to stderr and exits 1
+#   STUB_KILL_CALL=<n>    the n-th call of this name dies by SIGKILL
+#   STUB_VANISH_AFTER=<n> the n-th call of this name deletes this file; use on a copy
+#   STUB_TTY=1            a compile logs `tty <rows> <cols>`
+#   STUB_ENV=1            every call logs `env TERM=... NO_COLOR=... COMPACT_DIRECTORY=... SKIP_ZK=...`
+
+PATH=/usr/bin:/bin
+export PATH
+
+name=${STUB_NAME:-$(basename "$0")}
+call=0
+if [ -n "$STUB_LOG" ]; then
+  {
+    printf '%s' "$name"
+    [ "$#" -gt 0 ] && printf ' [%s]' "$@"
+    printf '\n'
+  } >> "$STUB_LOG"
+  call=$(grep -c -e "^$name\$" -e "^$name " "$STUB_LOG")
+  if [ "$STUB_ENV" = 1 ]; then
+    no_color=unset
+    [ -n "${NO_COLOR+x}" ] && no_color=set
+    printf 'env TERM=%s NO_COLOR=%s COMPACT_DIRECTORY=%s SKIP_ZK=%s\n' \
+      "${TERM-unset}" "$no_color" "${COMPACT_DIRECTORY-unset}" "${SKIP_ZK-unset}" >> "$STUB_LOG"
+  fi
+fi
+
+if [ "$call" = "${STUB_FAIL_CALL-}" ]; then
+  echo "stub: call $call failed" >&2
+  exit 1
+fi
+if [ "$call" = "${STUB_KILL_CALL-}" ]; then
+  kill -9 $$
+fi
+if [ "$call" = "${STUB_VANISH_AFTER-}" ]; then
+  rm -f "$0"
+fi
+
+case "$1" in
+  --version)
+    echo "compact 0.2.0"
+    exit 0
+    ;;
+  compile) shift ;;
+  *)
+    echo "stub: unsupported command $*" >&2
+    exit 64
+    ;;
+esac
+
+version=0.26.0
+case "$1" in
+  +*)
+    version=${1#+}
+    shift
+    ;;
+esac
+if [ "$#" -eq 1 ] && [ "$1" = --version ]; then
+  echo "$version"
+  exit 0
+fi
+
+rows=yes
+input=
+output=
+for arg in "$@"; do
+  [ "$arg" = --skip-zk ] && rows=
+  input=$output
+  output=$arg
+done
+[ -n "${NO_COLOR+set}" ] && rows=
+
+if [ "$STUB_TTY" = 1 ] && [ -n "$STUB_LOG" ]; then
+  echo "tty $(stty size 2>&1)" >> "$STUB_LOG"
+fi
+
+write_output() {
+  mkdir -p "$output/contract"
+  echo 'export {};' > "$output/contract/index.js"
+}
+
+print_rows() {
+  printf '\033[?25l'
+  echo "Compiling 2 circuits:"
+  if [ -n "$rows" ]; then
+    printf '  circuit "zeta" (k=7)\r\033[2K  circuit "zeta" (k=7, rows=74)\n'
+    printf '\342\240\213  circuit "alpha" (k=9)\r\033[2K  circuit "alpha" (k=9, rows=301)\n'
+  fi
+  echo "Overall progress [====================] 2/2"
+}
+
+case $(basename "$input") in
+  *Killed*)
+    print_rows
+    write_output
+    kill -9 $$
+    ;;
+  *RowsFail*)
+    print_rows
+    exit 3
+    ;;
+  *Fail*)
+    echo "Compiling 1 circuits:"
+    echo "Error: type mismatch at $input line 3"
+    echo "Error: compilation aborted" >&2
+    exit 3
+    ;;
+  *Empty*)
+    echo "Compiling 0 circuits:"
+    write_output
+    ;;
+  *Loud*)
+    yes 'loud compiler output' | head -c 1048576
+    print_rows
+    write_output
+    ;;
+  *)
+    print_rows
+    write_output
+    ;;
+esac

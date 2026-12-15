@@ -1,0 +1,13 @@
+{"row":"strip.subclassFieldShadows","value":"undefined"}
+{"row":"strip.fieldIsOwn","value":true}
+{"row":"strip.genericCall","value":5}
+{"row":"strip.satisfies","value":2}
+{"row":"strip.asConst","value":2}
+{"row":"transform.enum","value":1}
+{"row":"transform.enumReverse","value":"Green"}
+{"row":"transform.namespace","value":1000}
+{"row":"transform.parameterProperty","value":7}
+{"row":"transform.definiteFieldIsOwn","value":true}
+{"row":"transform.subclassFieldShadows","value":"undefined"}
+{"row":"transform.fieldIsOwn","value":true}
+{"row":"transform.fieldInitialiserRunsFirst","value":"NaN"}

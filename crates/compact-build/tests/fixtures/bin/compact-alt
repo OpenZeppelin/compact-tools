@@ -1,0 +1,9 @@
+#!/bin/sh
+# The `compact` stub under a second name, so a test can tell two configured compilers
+# apart: it logs and counts its calls as `compact-alt`.
+
+PATH=/usr/bin:/bin
+STUB_NAME=compact-alt
+export PATH STUB_NAME
+
+exec "$(dirname "$0")/compact" "$@"

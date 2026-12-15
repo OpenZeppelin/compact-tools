@@ -1,0 +1,26 @@
+{"row":"packages.nestedOverHoisted","value":["nested","hoisted"]}
+{"row":"packages.scoped","value":["scoped main","scoped sub"]}
+{"row":"exports.arrayFallback","value":"array fallback"}
+{"row":"exports.conditionOrder","value":["default","import"]}
+{"row":"exports.patternTieBreak","value":"longer key"}
+{"row":"exports.pattern","value":"feature f"}
+{"row":"exports.conditionsWithoutDotKeys","value":"import"}
+{"row":"packages.legacyMainWithoutExtension","value":"main without an extension"}
+{"row":"packages.symlinkIsOneInstance","value":true}
+{"row":"imports.relative","value":"rel"}
+{"row":"imports.bare","value":"hoisted"}
+{"row":"imports.pattern","value":"pattern a"}
+{"row":"imports.conditions","value":["node condition","default condition"]}
+{"row":"format.typeCommonjs","value":"commonjs by package type"}
+{"row":"format.json","value":42}
+{"row":"format.invalidUtf8","value":65533}
+{"row":"identity.dynamicImportTwice","value":true}
+{"row":"meta","value":[true,true,"main.mjs",true,"node_modules/dep/index.js"]}
+{"row":"topLevelAwait","value":"awaited"}
+{"row":"wasm","value":[5,9]}
+{"row":"cjs.cycle","value":[true,false]}
+{"row":"cjs.entry","value":{"sugar":"require","json":42,"jsonCached":true,"leaf":"leaf","builtin":"function","directory":"directory index","utf8":65533,"leafModule":{"leaf":"leaf","other":"other"}}}
+{"row":"cjs.namedFromReexport","value":"leaf"}
+{"row":"cjs.namespaceKeys","value":["default","leaf","module.exports","other"]}
+{"row":"cjs.importAndRequireShare","value":true}
+{"row":"cjs.requireErrors","value":[["./nope","MODULE_NOT_FOUND"],["../lib/nope.js","MODULE_NOT_FOUND"],["nope-package","MODULE_NOT_FOUND"],["dep/missing.js","ERR_PACKAGE_PATH_NOT_EXPORTED"],["@scope/pkg/missing","ERR_PACKAGE_PATH_NOT_EXPORTED"],["looped/loop.js","MODULE_NOT_FOUND"],["node:nope","ERR_UNKNOWN_BUILTIN_MODULE"],["#nope","MODULE_NOT_FOUND"]]}

@@ -1,0 +1,48 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "settle.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "resolves > on a plain value",
+          "status": "failed",
+          "message": "TypeError: You must provide a Promise to expect() when using .resolves, not 'number'."
+        },
+        {
+          "name": "resolves > on a function returning a promise",
+          "status": "failed",
+          "message": "TypeError: You must provide a Promise to expect() when using .resolves, not 'function'."
+        },
+        {
+          "name": "resolves > never calls the function",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "rejects > on a plain value",
+          "status": "failed",
+          "message": "TypeError: You must provide a Promise to expect() when using .rejects, not 'number'."
+        },
+        {
+          "name": "rejects > on a function returning a rejected promise",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "rejects > on a function returning a plain value",
+          "status": "failed",
+          "message": "TypeError: You must provide a Promise to expect() when using .rejects, not 'number'."
+        },
+        {
+          "name": "rejects > on a function that throws at once",
+          "status": "failed",
+          "message": "Error: sync"
+        }
+      ]
+    }
+  ]
+}

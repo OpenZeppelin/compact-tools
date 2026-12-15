@@ -1,0 +1,25 @@
+[package]
+name = "compact-simulate"
+version = "0.1.0"
+description = "@openzeppelin/compact-simulator embedded as built-in modules for compact-test"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+# No crate clippy.toml: the root one holds the V8 bans this crate must keep.
+[lints]
+workspace = true
+
+[dependencies]
+compact-engine.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The drift guard runs the package's specs through the runner that embeds this crate.
+compact-test = { path = "../compact-test" }
+hex.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true

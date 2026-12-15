@@ -1,0 +1,61 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.0",
+  "compiler-commit": "b5d9e4dfc532fe47011c4f6296e254f4853eb469",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 3957,
+      "hash": "10403d232f1a5dd1a373de872cf4048ee76258d493bdbe12e97cf933b036ebca"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 3988,
+      "hash": "f4d7603116914018c62378968ac47a6edcae7792702f5f91b88ca3a3b163df2d"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 44778,
+      "hash": "db2d0025f18a94d367568c087e032ceff99e757450b5546ad168fa58cdd199c5"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 1998,
+      "hash": "25da47ee73eb7d0e7756b00e4fd14539a0e02b50b1fd3266ec3a1ceb0800c533"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "_computeOwnerCommitment.zkir": {
+      "type": "file",
+      "size": 1669,
+      "hash": "bb1bc33d4609956843dae093d33158413c97ce66bea5da54f5888b95e053ba20"
+    },
+    "assertOnlyOwner.zkir": {
+      "type": "file",
+      "size": 3223,
+      "hash": "69c8c1a3062fc7e8c207f0564723dde16cce3571229bc2c5bb9a2c885488db4a"
+    },
+    "owner.zkir": {
+      "type": "file",
+      "size": 669,
+      "hash": "c62e398728263e35d2c2f3eb5061906b554ee08d9debc65cc5f703beb87f75f7"
+    },
+    "renounceOwnership.zkir": {
+      "type": "file",
+      "size": 3478,
+      "hash": "2edfee26280caa6ba871fce966def746fcaf73281db391c74eee4f2b64905cff"
+    },
+    "transferOwnership.zkir": {
+      "type": "file",
+      "size": 5788,
+      "hash": "fe77abba7eaa38a5a4085089933cce885049d8093ebbd5782b7e3b68ffd9a2ca"
+    }
+  }
+}

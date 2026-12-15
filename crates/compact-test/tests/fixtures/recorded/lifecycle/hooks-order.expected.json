@@ -1,0 +1,38 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "hooks-order.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "outer > first",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "outer > inner > second",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "outer > third, declared after the nested describe",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "scoped > fourth",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "check > saw every hook in order",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

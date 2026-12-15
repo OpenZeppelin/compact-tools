@@ -1,0 +1,2 @@
+# Reference transcripts are compared byte for byte, so git must not touch line ends.
+crates/compact-engine/tests/fixtures/**/*.out -text

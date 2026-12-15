@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# Planned crates: a README only until their phase adds the manifest.
+exclude = [
+    "crates/compact-deploy",
+    "crates/compact-wallet",
+]
 
 [workspace.package]
 edition = "2024"
@@ -23,8 +28,18 @@ anstyle = "1.0"
 anyhow = "1.0"
 cc = "1"
 clap = { version = "4.6", features = ["derive", "env"] }
+# cjs: CommonJS export names. typescript: the swc TS config the transform pass takes.
+deno_ast = { version = "=0.53.3", features = ["cjs", "typescript"] }
+# deno_core 0.x changes its API every release: the engine is written against this one.
+deno_core = "=0.413.0"
+# The op error type deno_core 0.413.0 is built on.
+deno_error = "=0.7.1"
+getrandom = "0.4"
 globset = "0.4"
 hex = "0.4"
+indexmap = { version = "2.14", features = ["serde"] }
+# The O_NONBLOCK flag compact-engine opens files with on Unix.
+libc = "0.2"
 # The ledger crates are pinned exactly: the cost model is versioned with them.
 midnight-base-crypto = "=1.1.1"
 midnight-ledger-v9 = "=1.0.1"
@@ -38,12 +53,17 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
 similar = "2.7"
+# The stripper deno_ast 0.53.3 pins internally: bump both together, or two swc stacks build.
+swc_ts_fast_strip = "=36.0.0"
 thiserror = "2.0"
 toml = "1.1"
 tree-sitter = "0.25"
 compact-tree-sitter = { version = "0.2.0", path = "crates/compact-tree-sitter" }
 compact-mock = { version = "0.1.0", path = "crates/compact-mock", default-features = false }
 compact-lint = { version = "0.2.0", path = "crates/compact-lint", default-features = false }
+compact-toolchain = { version = "0.1.0", path = "crates/compact-toolchain" }
+compact-engine = { version = "0.1.0", path = "crates/compact-engine" }
+compact-simulate = { version = "0.1.0", path = "crates/compact-simulate" }
 tree-sitter-language = "0.1"
 tempfile = "3.27"
 walkdir = "2.5"
@@ -51,6 +71,7 @@ dashmap = "6"
 lsp-types = { package = "ls-types", version = "0.0.6" }
 regex = "1"
 ropey = { version = "1.6", default-features = false, features = ["cr_lines", "simd"] }
+# Also the context deno_core needs: the engine runs one current-thread runtime per JS thread.
 tokio = { version = "1.47", features = ["full", "process"] }
 tower-lsp = { package = "tower-lsp-server", version = "0.23" }
 tracing = "0.1"

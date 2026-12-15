@@ -1,0 +1,23 @@
+[package]
+name = "compact-toolchain"
+version = "0.1.0"
+description = "Compiler-spawning code shared by the Compact tools"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# Workspace-internal; the tools built on it ship as binaries.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+portable-pty.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

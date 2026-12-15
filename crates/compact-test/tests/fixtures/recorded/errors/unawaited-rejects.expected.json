@@ -1,0 +1,28 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "unawaited-rejects.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "leaves a failing rejects assertion unawaited",
+          "status": "failed",
+          "message": "Error: expected [Function] to throw error including 'nope' but got 'boom'"
+        },
+        {
+          "name": "leaves a passing rejects assertion unawaited",
+          "status": "failed",
+          "message": "Error: Promise returned by `expect(actual).rejects.toThrow(expected)` was not awaited. This assertion is asynchronous and must be awaited; otherwise, it is not guaranteed to complete before the test finishes:"
+        },
+        {
+          "name": "runs after them",
+          "status": "passed",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

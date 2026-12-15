@@ -1,0 +1,6 @@
+#!/bin/sh
+# Placed first on PATH, so a binary that runs this program logs `tripwire <name>` to
+# $STUB_LOG and fails with 97. The binaries must run no shell or coreutils.
+
+[ -n "$STUB_LOG" ] && printf 'tripwire %s\n' "${0##*/}" >> "$STUB_LOG"
+exit 97

@@ -1,0 +1,143 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "spy.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "vi.spyOn > calls through with this and records calls and results",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > records a throw",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > replaces the implementation and restores the original",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > spies on an inherited method as an own property",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > keeps and restores the flags of an own property",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > spies on a symbol key",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > returns the mock itself for a vi.fn property",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > spies again after a restore",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > clears spy calls with vi.clearAllMocks",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > calls a spy made in this test",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > starts the next test with no calls",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > spies on console.log, which still prints",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > spies on fetch without calling it",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "vi.spyOn > restoreAllMocks restores, keeping calls and implementations",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "fails > a missing property",
+          "status": "failed",
+          "message": "Error: The property \"missing\" is not defined on the object."
+        },
+        {
+          "name": "fails > a missing symbol",
+          "status": "failed",
+          "message": "Error: The property \"Symbol(key)\" is not defined on the object."
+        },
+        {
+          "name": "fails > a missing global",
+          "status": "failed",
+          "message": "Error: The property \"notAGlobal\" is not defined on the object."
+        },
+        {
+          "name": "fails > a number property",
+          "status": "failed",
+          "message": "Error: vi.spyOn() can only spy on a function. Received number."
+        },
+        {
+          "name": "fails > a null property",
+          "status": "failed",
+          "message": "Error: vi.spyOn() can only spy on a function. Received object."
+        },
+        {
+          "name": "fails > a null object",
+          "status": "failed",
+          "message": "Error: The vi.spyOn() function could not find an object to spy upon. The first argument must be defined."
+        },
+        {
+          "name": "fails > a primitive object",
+          "status": "failed",
+          "message": "Error: Vitest cannot spy on a primitive value."
+        },
+        {
+          "name": "fails > a frozen property",
+          "status": "failed",
+          "message": "TypeError: Cannot redefine property: call"
+        },
+        {
+          "name": "fails > a wrong call count, naming the method",
+          "status": "failed",
+          "message": "AssertionError: expected \"add\" to be called 3 times, but got 0 times"
+        },
+        {
+          "name": "fails > a spy never called",
+          "status": "failed",
+          "message": "AssertionError: expected \"add\" to be called at least once"
+        },
+        {
+          "name": "fails > a spy called when it must not be",
+          "status": "failed",
+          "message": "AssertionError: expected \"add\" to not be called at all, but actually been called 2 times"
+        },
+        {
+          "name": "fails > a spy called with other arguments, naming the method",
+          "status": "failed",
+          "message": "AssertionError: expected \"add\" to be called with arguments: [ 2 ]"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "rc": 0,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "combos-pattern.test.ts",
+      "status": "passed",
+      "message": null,
+      "tests": [
+        {
+          "name": "pattern > match focused",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "pattern > other focused",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "pattern > match plain",
+          "status": "skipped",
+          "message": null
+        },
+        {
+          "name": "pattern > match todo",
+          "status": "todo",
+          "message": null
+        },
+        {
+          "name": "pattern > match skipped",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}

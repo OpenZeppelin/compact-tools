@@ -1,0 +1,23 @@
+{
+  "rc": 1,
+  "unhandled": 0,
+  "files": [
+    {
+      "file": "empty-beside-filtered.test.ts",
+      "status": "failed",
+      "message": null,
+      "tests": [
+        {
+          "name": "chosen",
+          "status": "passed",
+          "message": null
+        },
+        {
+          "name": "filtered sibling > left out",
+          "status": "skipped",
+          "message": null
+        }
+      ]
+    }
+  ]
+}
