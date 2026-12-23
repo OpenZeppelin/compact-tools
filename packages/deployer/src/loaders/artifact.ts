@@ -24,7 +24,7 @@ import { LoaderContext } from './context.ts';
  * Witnesses live outside the bundle, referenced via `[contracts.X].witnesses`.
  */
 
-/** Written by compactc 0.36.0 and newer; midnight-js checks every key and zkir file against it. */
+/** midnight-js checks every key and zkir file against it. */
 const MANIFEST_PATH = 'compiler/contract-manifest.json';
 
 const CONTRACT_INFO_PATH = 'compiler/contract-info.json';
@@ -97,7 +97,7 @@ export class Artifact {
     return keys;
   }
 
-  /** Resolve, validate, and import the bundle. Throws {@link ArtifactNotFoundError} on missing dir/entry/keys/zkir/manifest, {@link ConfigError} on another compact-runtime or ledger. */
+  /** Resolve, validate, and import the bundle. Throws {@link ArtifactNotFoundError} on missing dir/entry/keys/zkir/manifest, {@link ConfigError} on a manifest that does not name the pinned compact-runtime and ledger. */
   static async load(opts: LoadArtifactOptions): Promise<Artifact> {
     const { rootDir, artifactsDir, artifact, contractName, witnesses } = opts;
     const ctx = new LoaderContext(rootDir);
@@ -220,48 +220,49 @@ interface ArtifactModule {
 }
 
 /**
- * Refuse an artifact built for another compact-runtime or another ledger. The
- * generated code checks the runtime too, but against the package it imports,
- * which an older compiler names differently and the project may still have
- * installed.
+ * Refuse an artifact whose manifest does not name the pinned compact-runtime and
+ * ledger. The generated code checks the runtime too, but against the package it
+ * imports, which an older compiler names differently and the project may still
+ * have installed.
  */
 function checkArtifactRuntime(artifactPath: string): void {
-  let manifest: ArtifactManifest | null;
+  const manifestPath = resolve(artifactPath, MANIFEST_PATH);
+  let manifest: Record<string, unknown> | null;
   try {
-    manifest = JSON.parse(
-      readFileSync(resolve(artifactPath, MANIFEST_PATH), 'utf8'),
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch (e) {
+    throw new ConfigError(
+      `Cannot read ${manifestPath} (${(e as Error).message}). Recompile with \`${COMPILE_COMMAND}\`.`,
+      { cause: e },
     );
-  } catch {
-    // midnight-js reports an unreadable manifest on the first key read.
-    return;
   }
-  const version = manifest?.['runtime-version'];
-  if (typeof version === 'string') {
-    try {
-      checkRuntimeVersion(version);
-    } catch (e) {
+  const versionIn = (field: string): string => {
+    const version = manifest?.[field];
+    if (typeof version !== 'string') {
       throw new ConfigError(
-        `Artifact at ${artifactPath} is built for another compact-runtime (${(e as Error).message}). Recompile with \`${COMPILE_COMMAND}\`.`,
-        { cause: e },
+        `${manifestPath} has no \`${field}\` string. Recompile with \`${COMPILE_COMMAND}\`.`,
       );
     }
+    return version;
+  };
+
+  const runtime = versionIn('runtime-version');
+  try {
+    checkRuntimeVersion(runtime);
+  } catch (e) {
+    throw new ConfigError(
+      `Artifact at ${artifactPath} is built for another compact-runtime (${(e as Error).message}). Recompile with \`${COMPILE_COMMAND}\`.`,
+      { cause: e },
+    );
   }
-  // Both ledger modes of one compiler write the same `runtime-version`.
-  const onchain = manifest?.['onchain-runtime-version'];
-  if (
-    typeof onchain === 'string' &&
-    onchain.split('.', 2).join('.') !== ONCHAIN_RUNTIME_VERSION
-  ) {
+  // Both ledger modes of one compiler write the same `runtime-version`. An older
+  // compiler writes no on-chain version, so the runtime mismatch has to come first.
+  const onchain = versionIn('onchain-runtime-version');
+  if (onchain.split('.', 2).join('.') !== ONCHAIN_RUNTIME_VERSION) {
     throw new ConfigError(
       `Artifact at ${artifactPath} is built for another ledger (on-chain runtime ${onchain}, the deployer runs ${ONCHAIN_RUNTIME_VERSION}). Recompile with \`${COMPILE_COMMAND}\`, without \`--feature-ledger-10\`.`,
     );
   }
-}
-
-/** The fields {@link checkArtifactRuntime} reads, unvalidated. */
-interface ArtifactManifest {
-  'runtime-version'?: unknown;
-  'onchain-runtime-version'?: unknown;
 }
 
 /**

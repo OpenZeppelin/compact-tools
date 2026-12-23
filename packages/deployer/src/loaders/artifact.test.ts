@@ -1,7 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileOrModuleRef } from '../config/schema.ts';
 import { ArtifactNotFoundError, ConfigError } from '../errors.ts';
@@ -34,10 +33,12 @@ function makeArtifactDir(
     keys?: boolean;
     zkir?: boolean;
     manifest?: boolean;
-    /** The manifest's `runtime-version`; omitted when absent. */
+    /** The manifest's `runtime-version`. */
     runtimeVersion?: string;
-    /** The manifest's `onchain-runtime-version`; omitted when absent. */
+    /** The manifest's `onchain-runtime-version`. */
     onchainRuntimeVersion?: string;
+    /** Written to `compiler/contract-manifest.json` as is, over the two versions. */
+    manifestText?: string;
     circuits?: string[];
     contractExport?: 'named' | 'default' | 'none';
     /** Written to `compiler/contract-info.json` as is; omitted when absent. */
@@ -49,8 +50,12 @@ function makeArtifactDir(
     keys = true,
     zkir = true,
     manifest = true,
-    runtimeVersion,
-    onchainRuntimeVersion,
+    runtimeVersion = '0.23.0',
+    onchainRuntimeVersion = '4.0',
+    manifestText = JSON.stringify({
+      'runtime-version': runtimeVersion,
+      'onchain-runtime-version': onchainRuntimeVersion,
+    }),
     circuits = ['inc', 'dec'],
     contractExport = 'named',
     contractInfo,
@@ -89,10 +94,7 @@ function makeArtifactDir(
     mkdirSync(join(dir, 'compiler'), { recursive: true });
     writeFileSync(
       join(dir, 'compiler', 'contract-manifest.json'),
-      JSON.stringify({
-        'runtime-version': runtimeVersion,
-        'onchain-runtime-version': onchainRuntimeVersion,
-      }),
+      manifestText,
     );
   }
 
@@ -103,6 +105,10 @@ function makeArtifactDir(
 
   return dir;
 }
+
+/** `compiler/contract-info.json` as compactc writes it, reduced to `circuits`. */
+const infoWith = (...circuits: { name: string; proof: boolean }[]): string =>
+  JSON.stringify({ circuits });
 
 describe('Artifact.load — path resolution', () => {
   let root: string;
@@ -234,7 +240,6 @@ describe('Artifact.load — error paths', () => {
 
   it('should refuse a ledger 10 artifact before importing it', async () => {
     makeArtifactDir(root, 'Ledger10', {
-      runtimeVersion: '0.23.0',
       onchainRuntimeVersion: '5.0',
       contractExport: 'none',
     });
@@ -249,35 +254,6 @@ describe('Artifact.load — error paths', () => {
     expect((thrown as Error).message).toBe(
       `Artifact at ${join(root, 'Ledger10')} is built for another ledger (on-chain runtime 5.0, the deployer runs 4.0). Recompile with \`compact compile +0.38.0\`, without \`--feature-ledger-10\`.`,
     );
-  });
-
-  it('should leave an unreadable manifest to the first key read', async () => {
-    const dir = makeArtifactDir(root, 'BrokenManifest', { circuits: ['inc'] });
-    writeFileSync(join(dir, 'keys', 'inc.verifier'), '');
-    writeFileSync(join(dir, 'compiler', 'contract-manifest.json'), '{');
-    const art = await Artifact.load({
-      rootDir: root,
-      artifactsDir: 'src/artifacts',
-      artifact: 'BrokenManifest',
-      contractName: 'BrokenManifest',
-    });
-    await expect(
-      art.verifierKeys(new NodeZkConfigProvider(art.zkConfigPath)),
-    ).rejects.toThrow('ZK artifact manifest is not valid JSON');
-  });
-
-  it('should load an artifact built for the pinned compact-runtime', async () => {
-    makeArtifactDir(root, 'PinnedRuntime', {
-      runtimeVersion: '0.23.0',
-      onchainRuntimeVersion: '4.0',
-    });
-    const art = await Artifact.load({
-      rootDir: root,
-      artifactsDir: 'src/artifacts',
-      artifact: 'PinnedRuntime',
-      contractName: 'PinnedRuntime',
-    });
-    expect(art.circuitNames).toEqual(['dec', 'inc']);
   });
 
   it('should throw ConfigError when index does not export a Contract class', async () => {
@@ -337,6 +313,103 @@ describe('Artifact.load — error paths', () => {
         witnesses: { module: 'w.mjs', export: 'witnesses' },
       }),
     ).rejects.toThrow(/must resolve to an object/);
+  });
+});
+
+describe('Artifact.load — broken manifest', () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'artifact-manifest-'));
+  });
+
+  const load = (): Promise<unknown> =>
+    Artifact.load({
+      rootDir: root,
+      artifactsDir: 'unused/',
+      artifact: 'Broken',
+      contractName: 'Broken',
+    }).catch((e: unknown) => e);
+
+  /** No proven circuit, so nothing reads the manifest after the load. */
+  const loadWith = async (manifestText: string): Promise<unknown> => {
+    makeArtifactDir(root, 'Broken', {
+      keys: false,
+      zkir: false,
+      contractInfo: infoWith(),
+      contractExport: 'none',
+      manifestText,
+    });
+    return load();
+  };
+
+  const manifestPath = () =>
+    join(root, 'Broken', 'compiler', 'contract-manifest.json');
+
+  it('should refuse a manifest that is not JSON', async () => {
+    const thrown = await loadWith('{');
+
+    expect(thrown).toBeInstanceOf(ConfigError);
+    expect((thrown as Error).cause).toBeInstanceOf(SyntaxError);
+    expect((thrown as Error).message).toBe(
+      `Cannot read ${manifestPath()} (${((thrown as Error).cause as Error).message}). Recompile with \`compact compile +0.38.0\`.`,
+    );
+  });
+
+  it('should refuse a manifest it cannot read', async () => {
+    mkdirSync(manifestPath(), { recursive: true });
+    makeArtifactDir(root, 'Broken', {
+      manifest: false,
+      contractExport: 'none',
+    });
+    const thrown = await load();
+
+    expect(thrown).toBeInstanceOf(ConfigError);
+    expect((thrown as Error).message).toBe(
+      `Cannot read ${manifestPath()} (EISDIR: illegal operation on a directory, read). Recompile with \`compact compile +0.38.0\`.`,
+    );
+  });
+
+  it.each([
+    ['is null', 'null', 'runtime-version'],
+    ['is an array', '[]', 'runtime-version'],
+    ['is a string', '"0.23.0"', 'runtime-version'],
+    [
+      'has no runtime-version',
+      '{"onchain-runtime-version":"4.0"}',
+      'runtime-version',
+    ],
+    [
+      'has a runtime-version that is not a string',
+      '{"runtime-version":23,"onchain-runtime-version":"4.0"}',
+      'runtime-version',
+    ],
+    [
+      'has no onchain-runtime-version',
+      '{"runtime-version":"0.23.0"}',
+      'onchain-runtime-version',
+    ],
+    [
+      'has an onchain-runtime-version that is not a string',
+      '{"runtime-version":"0.23.0","onchain-runtime-version":4}',
+      'onchain-runtime-version',
+    ],
+  ])('should refuse a manifest that %s', async (_, manifestText, field) => {
+    const thrown = await loadWith(manifestText);
+
+    expect(thrown).toBeInstanceOf(ConfigError);
+    expect((thrown as Error).message).toBe(
+      `${manifestPath()} has no \`${field}\` string. Recompile with \`compact compile +0.38.0\`.`,
+    );
+  });
+
+  // compactc 0.37.0 and older write no `onchain-runtime-version`.
+  it('should name the runtime mismatch of an older manifest first', async () => {
+    const thrown = await loadWith('{"runtime-version":"0.22.0"}');
+
+    expect(thrown).toBeInstanceOf(ConfigError);
+    expect((thrown as Error).message).toBe(
+      `Artifact at ${join(root, 'Broken')} is built for another compact-runtime (Version mismatch: compiled code expects 0.22.0, runtime is 0.23.0). Recompile with \`compact compile +0.38.0\`.`,
+    );
   });
 });
 
@@ -456,10 +529,6 @@ describe('Artifact.load — circuit collection', () => {
     expect(art.circuitNames).toEqual([]);
   });
 });
-
-/** `compiler/contract-info.json` as compactc writes it, reduced to `circuits`. */
-const infoWith = (...circuits: { name: string; proof: boolean }[]): string =>
-  JSON.stringify({ circuits });
 
 describe('Artifact.load — contracts without proven circuits', () => {
   let root: string;
