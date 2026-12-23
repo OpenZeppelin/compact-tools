@@ -1,4 +1,4 @@
-[![Generic badge](https://img.shields.io/badge/Compact%20Compiler-0.36.0-1abc9c.svg)](https://docs.midnight.network/relnotes/compact/)
+[![Generic badge](https://img.shields.io/badge/Compact%20Compiler-0.38.0-1abc9c.svg)](https://docs.midnight.network/relnotes/compact/)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/OpenZeppelin/compact-tools/badge)](https://api.securityscorecards.dev/projects/github.com/OpenZeppelin/compact-tools)
 
@@ -89,8 +89,7 @@ Confirm your Compact toolchain:
 ```bash
 $ compact compile --version
 
-Compactc version: 0.29.0
-0.29.0
+0.38.0 (d542da7d7 2026-12-18)
 ```
 
 ## Development
@@ -118,7 +117,7 @@ Rust crates: `cargo test --workspace` needs the `compact-engine` and `compact-si
 fixture installs first, as CI does. From the root:
 
 ```bash
-for pin in pin-0.21 pin-0.19 pin-0.16; do
+for pin in pin-0.23 pin-0.21 pin-0.19 pin-0.16; do
   npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/$pin
 done
 npm ci --ignore-scripts --no-audit --no-fund --prefix crates/compact-simulate/tests/fixtures/package-specs

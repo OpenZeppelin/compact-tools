@@ -61,7 +61,7 @@ Deploys the contract in memory and reads `network`'s ledger parameters from
 | `caller` | `defaultCaller().coinPublicKey`, keys from seed sha256(`compact-profiler:caller`) |
 | `encryptionPublicKey` | `(coinPublicKey) => defaultCaller().encryptionPublicKey` |
 | `contractAddress` | `DEFAULTS.contractAddress`, sha256(`compact-profiler:contract-address`) |
-| `toolchain` | Extra manifest entries, such as `{ compactc: '0.36.0' }` |
+| `toolchain` | Extra manifest entries, such as `{ compactc: '0.38.0' }` |
 | `networkId` | `'undeployed'` |
 | `time` | `1893456000` (2030-01-01), the block time circuits see, in seconds |
 | `ttl` | One hour after `time` |
@@ -140,7 +140,7 @@ lands.
 
 ## Peer dependencies
 
-`@midnight-ntwrk/compact-runtime` (`^0.21.0`) and `@midnightntwrk/ledger-v9`
+`@midnightntwrk/compact-runtime-v1` (`^0.23.0`) and `@midnightntwrk/ledger-v9`
 (`^1.0.0-rc.5`). The compiled contract, the runtime and the ledger must resolve to single
 copies in your tree. A second `@midnightntwrk/onchain-runtime-v4` breaks instance checks.
 

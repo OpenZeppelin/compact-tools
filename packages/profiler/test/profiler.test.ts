@@ -133,7 +133,7 @@ function mint(outDir: string): Promise<Profiler<unknown>> {
     network: 'mainnet',
     outDir: join(root, outDir),
     binary,
-    toolchain: { compactc: '0.36.0' },
+    toolchain: { compactc: '0.38.0' },
   });
 }
 
@@ -298,7 +298,7 @@ describe.skipIf(skip !== undefined)(`profiler, end to end${skipReason}`, () => {
       expect(manifest.schemaVersion).toBe(1);
       expect(manifest.contract).toBe('Mint');
       expect(Object.keys(manifest.toolchain)).toStrictEqual([
-        '@midnight-ntwrk/compact-runtime',
+        '@midnightntwrk/compact-runtime-v1',
         '@midnightntwrk/ledger-v9',
         'compactc',
       ]);

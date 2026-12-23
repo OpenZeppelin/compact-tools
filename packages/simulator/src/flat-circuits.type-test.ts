@@ -4,7 +4,7 @@
  * Exports nothing and is imported by nothing. The build config excludes
  * `*.type-test.ts` from emit; `yarn types` compiles it.
  */
-import type { CircuitContext } from '@midnight-ntwrk/compact-runtime';
+import type { CircuitContext } from '@midnightntwrk/compact-runtime-v1';
 import {
   createSimulator,
   type ReservedFlatName,

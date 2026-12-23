@@ -1,4 +1,4 @@
-import type { StateValue } from '@midnight-ntwrk/compact-runtime';
+import type { StateValue } from '@midnightntwrk/compact-runtime-v1';
 
 /**
  * Identifies which execution backend a simulator is bound to.

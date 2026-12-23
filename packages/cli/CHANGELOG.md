@@ -16,6 +16,7 @@ Releases before this file see the `compact-cli/v*` tags.
 
 ### Changed
 
+- **Breaking:** `compact-deploy` needs artifacts compiled with compactc `0.38.0`, which import `@midnightntwrk/compact-runtime-v1` `0.23.0`. See the deployer's changelog (#268)
 - `compact-builder` never compiles or ships generated mocks or fragments. It always applies the same two excludes, with the default `test_dir` when the nearest `compact.toml` has no `[mock]` table, through the new `@openzeppelin/compact-builder` option `alwaysExclude`, which `only` does not lift and which keeps the default `Mock*` copy excludes (#247)
 - `compact-compiler` and `compact-builder` fail when the nearest `compact.toml` does not parse (#247)
 

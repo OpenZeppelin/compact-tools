@@ -3,7 +3,7 @@ import {
   copyCircuitContext,
   type EncodedZswapLocalState,
   emptyZswapLocalState,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { AbstractSimulator } from './AbstractSimulator.js';
 import type { CircuitContextManager } from './CircuitContextManager.js';
 

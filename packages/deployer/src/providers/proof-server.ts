@@ -6,7 +6,7 @@ import {
   getContainersConfiguration,
   StaticProofServerContainer,
   setContainersConfiguration,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import type { Logger } from 'pino';
 import type { NetworkConfig } from '../config/schema.ts';
 import { ConfigError } from '../errors.ts';

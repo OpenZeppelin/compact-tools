@@ -1,9 +1,9 @@
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
-import type { ScopedTransactionOptions } from '@midnight-ntwrk/midnight-js-contracts';
+import { ContractState } from '@midnightntwrk/compact-runtime-v1';
+import type { ScopedTransactionOptions } from '@midnightntwrk/midnight-js-contracts';
 import type {
   PrivateStateProvider,
   PublicDataProvider,
-} from '@midnight-ntwrk/midnight-js-types';
+} from '@midnightntwrk/midnight-js-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveContext } from '../../src/live/createLiveContext.js';
 
@@ -12,7 +12,7 @@ const contracts = vi.hoisted(() => ({
   withContractScopedTransaction: vi.fn(),
 }));
 
-vi.mock('@midnight-ntwrk/midnight-js-contracts', () => contracts);
+vi.mock('@midnightntwrk/midnight-js-contracts', () => contracts);
 
 type PS = { secretKey: Uint8Array };
 

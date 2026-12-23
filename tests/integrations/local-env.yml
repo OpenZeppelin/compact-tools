@@ -3,12 +3,10 @@ services:
   proof-server:
     # Pinned to a release, not `:latest`, so the stack matches the
     # ledger-v9 versions in "Supported stack" (packages/deployer/README.md)
-    # and does not move under the suite. 9.0.0 is the first proof server that
-    # proves the ZKIR 3.1 compactc 0.36.0 emits: rc.6 rejects the IR at
-    # `/check` (`unrecognised discriminant`), rc.8 fails scalar-returning
-    # circuits at `/prove`. Deploys never prove a circuit, so this suite
-    # cannot see the difference; compact-contracts' live suite can.
-    image: 'midnightntwrk/proof-server:9.0.1'
+    # and does not move under the suite. 9.0.2 has the ZKIR 3.2.1 that compactc
+    # 0.38.0 generates keys with. 9.0.1 has 3.2.0 and fails at `/prove` on a
+    # circuit that computes a Jubjub point and takes none.
+    image: 'midnightntwrk/proof-server:9.0.2'
     command: ['midnight-proof-server -v']
     ports:
       - '127.0.0.1:6300:6300'

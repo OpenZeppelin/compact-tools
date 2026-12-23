@@ -9,7 +9,7 @@ import { dirname } from 'node:path';
 import type {
   EnvironmentConfiguration,
   MidnightWalletProvider,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import {
   FluentWalletBuilder,
   MidnightWalletProvider as MidnightWalletProviderClass,
@@ -17,7 +17,7 @@ import {
   WalletFactory,
   WalletSaveStateProvider,
   WalletSeeds,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import {
   createKeystore,
   UnshieldedWallet,
@@ -48,7 +48,7 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-vi.mock('@midnight-ntwrk/testkit-js', () => ({
+vi.mock('@midnightntwrk/testkit-js', () => ({
   DEFAULT_DUST_OPTIONS: { additionalFeeOverhead: 1000n },
   DEFAULT_WALLET_STATE_DIRECTORY: './.states',
   FluentWalletBuilder: { forEnvironment: vi.fn() },

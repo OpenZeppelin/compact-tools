@@ -1,4 +1,4 @@
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 import { describe, expect, it } from 'vitest';
 import { composeWitnesses, defineSimulator } from '../../src/index.js';
 import * as DefineArtifact from '../fixtures/artifacts/Define/contract/index.js';

@@ -1,7 +1,7 @@
 import {
   type CoinPublicKey,
   encodeCoinPublicKey,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import type { BackendKind } from '../backend/Backend.js';
 
 /**

@@ -28,7 +28,7 @@ pub fn require_install(dir: &Path) -> PathBuf {
     let modules = dir.join("node_modules");
     assert!(
         modules
-            .join("@midnight-ntwrk/compact-runtime/package.json")
+            .join("@midnightntwrk/compact-runtime-v1/package.json")
             .is_file(),
         "the guard's fixture install is missing: run `{NPM_CI}` from the repo root"
     );

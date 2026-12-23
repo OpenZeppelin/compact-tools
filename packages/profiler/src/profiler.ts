@@ -17,7 +17,7 @@ import {
   type ContractState,
   createCircuitContext,
   createConstructorContext,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import {
   ContractOperation,
   LedgerParameters,
@@ -46,7 +46,7 @@ import {
 } from './transaction.ts';
 
 const LEDGER = '@midnightntwrk/ledger-v9';
-const RUNTIME = '@midnight-ntwrk/compact-runtime';
+const RUNTIME = '@midnightntwrk/compact-runtime-v1';
 
 function sha256(label: string): Uint8Array {
   return new Uint8Array(createHash('sha256').update(label).digest());

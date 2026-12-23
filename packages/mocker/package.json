@@ -39,7 +39,7 @@
     "clean": "git clean -fXd"
   },
   "devDependencies": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnightntwrk/compact-runtime-v1": "0.23.0",
     "@openzeppelin/compact-cli": "workspace:^",
     "@openzeppelin/compact-simulator": "workspace:^",
     "@tsconfig/node24": "^24.0.3",

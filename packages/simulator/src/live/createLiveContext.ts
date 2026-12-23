@@ -1,15 +1,15 @@
 import {
   ContractState,
   type StateValue,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 // Type-only imports — erased at build, so they create no runtime edge to
 // midnight-js. The only runtime midnight-js edge in this file is the
 // lazy dynamic import inside `loadContracts`.
-import type { ScopedTransactionOptions } from '@midnight-ntwrk/midnight-js-contracts';
+import type { ScopedTransactionOptions } from '@midnightntwrk/midnight-js-contracts';
 import type {
   PrivateStateProvider,
   PublicDataProvider,
-} from '@midnight-ntwrk/midnight-js-types';
+} from '@midnightntwrk/midnight-js-types';
 import type { DeployedTxHandle, LiveContext } from './LiveContext.js';
 
 /**
@@ -75,7 +75,7 @@ export interface CreateLiveContextOptions<P> {
   indexerLag?: Partial<IndexerLagPolicy>;
 }
 
-type Contracts = typeof import('@midnight-ntwrk/midnight-js-contracts');
+type Contracts = typeof import('@midnightntwrk/midnight-js-contracts');
 
 let cachedContracts: Contracts | undefined;
 
@@ -88,10 +88,10 @@ let cachedContracts: Contracts | undefined;
 const loadContracts = async (): Promise<Contracts> => {
   if (cachedContracts) return cachedContracts;
   try {
-    cachedContracts = await import('@midnight-ntwrk/midnight-js-contracts');
+    cachedContracts = await import('@midnightntwrk/midnight-js-contracts');
   } catch (cause) {
     throw new Error(
-      'install @midnight-ntwrk/midnight-js-contracts (and the midnight-js peers) ' +
+      'install @midnightntwrk/midnight-js-contracts (and the midnight-js peers) ' +
         'to use live mode',
       { cause },
     );

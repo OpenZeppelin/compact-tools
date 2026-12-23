@@ -21,8 +21,8 @@ include = [
 ]
 
 [package.metadata.compact]
-language = ">=0.23.0 <=0.28.0"
-toolchain = ">=0.31.1 <=0.36.1"
+language = ">=0.23.0 <=0.30.0"
+toolchain = ">=0.31.1 <=0.38.0"
 
 [lints]
 workspace = true

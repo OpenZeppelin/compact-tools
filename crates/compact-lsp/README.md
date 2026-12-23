@@ -171,13 +171,19 @@ Lint is off for a document when:
 | 0.35.0 | 0.27.0 | 0.20.0 | `ledger-9.1.0.0-rc.3` | listed, passed |
 | 0.36.0 | 0.28.0 | 0.21.0 | `zkir-3.2.0-rc.2` | not listed, rejected |
 | 0.36.1 | 0.28.0 | 0.21.0 | `zkir-3.2.1` | not listed, rejected |
+| 0.37.0 | 0.29.0 | 0.22.0 | `zkir-3.2.1` | not listed, rejected |
+| 0.38.0 | 0.30.0 | 0.23.0 | `zkir-3.2.1` | not listed, rejected |
 
 - Values are each toolchain's own `--language-version`, `--runtime-version` and
   `--ledger-version` output.
 - The server passes `--feature-zkir-v3` only when `compactc.bin --help` lists it.
 - The startup log names the detected toolchain, such as
   `Compact compiler 0.36.1 (language 0.28.0, zkir 3.2.1, runtime 0.21.0)`.
-- CI runs the compiler-backed suites on 0.31.1, 0.34.0, 0.35.0 and 0.36.1.
+- CI runs the compiler-backed suites on 0.31.1, 0.34.0, 0.35.0, 0.36.1, 0.37.0 and
+  0.38.0.
+- Completion and hover know the symbols up to language 0.28.0. `NumberedSet`,
+  `Counter.raiseTo` and `Counter.lowerTo` (0.30.0) are missing.
+- From language 0.30.0, `serialize` and `deserialize` take an event's listed size plus 2.
 
 ## Compiler and formatter discovery
 

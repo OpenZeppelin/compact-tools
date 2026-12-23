@@ -31,7 +31,7 @@ npm i -D @openzeppelin/compact-cli         # or pnpm/yarn
 npx compact-deploy Token --network local   # resolves the local install
 ```
 
-Install it locally for any real deploy. The deployer and your artifacts must share one physical `@midnight-ntwrk/compact-runtime` copy, and an ephemeral `npx @openzeppelin/compact-cli …` fetches its own, failing the submit with `expected instance of ContractMaintenanceAuthority`. Ephemeral is fine for `--help`, `--version` and `--dry-run`.
+Install it locally for any real deploy. The deployer and your artifacts must share one physical `@midnightntwrk/compact-runtime-v1` copy, and an ephemeral `npx @openzeppelin/compact-cli …` fetches its own, failing the submit with `expected instance of ContractMaintenanceAuthority`. Ephemeral is fine for `--help`, `--version` and `--dry-run`.
 
 ## Supported stack
 
@@ -39,26 +39,25 @@ The deployer pins one Midnight stack, and artifacts have to be compiled against 
 
 | Component | Version |
 |---|---|
-| `@midnight-ntwrk/compact-runtime` | 0.21.0 |
+| `@midnightntwrk/compact-runtime-v1` | 0.23.0 |
 | `@midnightntwrk/ledger-v9` | 1.0.2 |
-| `@midnight-ntwrk/compact-js` | 3.0.2 |
-| `@midnight-ntwrk/midnight-js-*` | 5.0.1 |
-| `@midnight-ntwrk/testkit-js` | 5.0.1 |
+| `@midnightntwrk/compact-js` | 6.2.0-rc.0 |
+| `@midnightntwrk/midnight-js-*` | 7.0.0-rc.1 |
+| `@midnightntwrk/testkit-js` | 7.0.0-rc.1 |
 | `@midnightntwrk/wallet-sdk-facade` | 5.0.1 |
-| Compact compiler | 0.36.0 |
-| Proof server (`proof_server = "auto"`) | 9.0.1 |
+| Compact compiler | 0.38.0 |
+| Proof server (`proof_server = "auto"`) | 9.0.2 |
 
-Compile with `compact compile +0.36.0`. An older artifact fails when it loads with `Version mismatch`. Recompiling changes every verifier key (ZKIR v3, `[v7]` header), so a maintenance update of a contract deployed from 0.34 artifacts rotates all of its keys and invalidates proofs in flight. midnight-js checks every key and circuit it loads against the artifact's `compiler/contract-manifest.json`, which the compiler writes next to `keys/` and `zkir/`, so the deployer refuses an artifact without it at load time; keep the whole artifact directory together.
+Compile with `compact compile +0.38.0`, without `--feature-ledger-10`. An artifact of an older compiler fails when it loads with `Version mismatch`, and a ledger 10 one with `built for another ledger`. Recompiling from 0.34 changes every verifier key (ZKIR v3, `[v7]` header), so a maintenance update of a contract deployed from 0.34 artifacts rotates all of its keys and invalidates proofs in flight. From 0.36 some keys change, among them those of circuits that mint, serialize or deserialize. A 0.38 circuit fails on, or misreads, a value a 0.36 circuit serialized, so a contract that stores such values needs a migration or a redeploy, not only a key update. midnight-js checks every key and circuit it loads against the artifact's `compiler/contract-manifest.json`, which the compiler writes next to `keys/` and `zkir/`, so the deployer refuses an artifact without it at load time; keep the whole artifact directory together.
 
-The ledger and the wallet SDK sit under the `@midnightntwrk` scope, no hyphen. Everything else keeps `@midnight-ntwrk`.
+Every Midnight package you install sits under the `@midnightntwrk` scope, no hyphen. midnight-js itself still pulls two hyphenated ones for ledger 8: `@midnight-ntwrk/onchain-runtime-v3`, and `@midnight-ntwrk/compact-runtime` 0.16.0 under the alias `compact-runtime-ledger8`. Uninstall any other `@midnight-ntwrk` package, they are older releases.
 
-Every package manager needs three pins, because the stack's packages ask for the protocol packages with ranges and a second copy of any of them breaks every deploy. With npm:
+Every package manager needs two pins, because the stack's packages ask for the protocol packages with ranges and a second copy of any of them breaks every deploy. With npm:
 
 ```json
 "overrides": {
   "@midnightntwrk/ledger-v9": "1.0.2",
-  "@midnightntwrk/onchain-runtime-v4": "4.0.2",
-  "@midnight-ntwrk/platform-js": "3.0.0"
+  "@midnightntwrk/onchain-runtime-v4": "4.0.2"
 }
 ```
 
@@ -228,9 +227,9 @@ signing_key_file = "./deploy/Vault.signingkey"
 circuits_per_tx  = 8
 ```
 
-`proof_server`: a URL pins the server; `"auto"` spawns a `testcontainers`-managed proof-server container for the deploy; omitting it falls back to `PROOF_SERVER_PORT`, then to `http://127.0.0.1:6300`.
+`proof_server`: a URL pins the server, which has to be 9.0.2 or newer; `"auto"` spawns a `testcontainers`-managed proof-server container for the deploy; omitting it falls back to `PROOF_SERVER_PORT`, then to `http://127.0.0.1:6300`.
 
-`"auto"` needs Docker and boots the `proof-server.yml` shipped in this package, pinning `midnightntwrk/proof-server:9.0.1`. To boot a different image, put your own `proof-server.yml` in the directory you run `compact-deploy` from; it wins over the packaged one.
+`"auto"` needs Docker and boots the `proof-server.yml` shipped in this package, pinning `midnightntwrk/proof-server:9.0.2`. To boot a different image, put your own `proof-server.yml` in the directory you run `compact-deploy` from; it wins over the packaged one.
 
 ### Patterns
 
@@ -271,8 +270,6 @@ An Ethereum V3 JSON keystore (scrypt + AES-128-CTR) tagged `version: "midnight-1
 5. **Long-history dust sync exhausts the default Node heap.** The deployer raises the sync batch size to 5000 ([midnight-wallet#425](https://github.com/midnightntwrk/midnight-wallet/issues/425)), but a first sync on a long-history chain can still pass V8's ~2 GB default old-space. Set `NODE_OPTIONS="--max-old-space-size=8192"` for that run; cache fixes the rest.
 
 6. **The root `@midnightntwrk/ledger-v9` resolution is load-bearing.** `compact-js` declares it as a range, so without the pin yarn nests a second ledger copy and deploys fail. Do not drop it on a bump.
-
-7. **`@midnight-ntwrk/compact-runtime` resolves to two copies**, `0.19.0-rc.0` under `compact-js` and `midnight-js-protocol` against `0.21.0` everywhere else. The integration suite deploys on that tree, including the pruned constructor path through `compact-js`. Do not force one copy with a resolution. `compact-js` builds circuit contexts with 0.19's positional `createCircuitContext`, and 0.21 takes an options object, so on a single `0.21.0` copy deploys still pass but every circuit call through `midnight-js` fails with `'contractState' parameter undefined has unexpected type`. Cross-contract calls do not run through this stack either way: the context `compact-js` builds carries no `moduleProvider`, so a callee call fails with `ModuleProviderAbsent` until `midnight-js` moves to runtime 0.21.
 
 ## Programmatic API
 

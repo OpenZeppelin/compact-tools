@@ -1,5 +1,5 @@
-import type { PublicDataProvider } from '@midnight-ntwrk/midnight-js-types';
 import type { SignatureVerifyingKey } from '@midnightntwrk/ledger-v9';
+import type { PublicDataProvider } from '@midnightntwrk/midnight-js-types';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 import { fakeStateRead } from '../deployer.testkit.ts';
 import { ConfigError, FragmentDeployError } from '../errors.ts';

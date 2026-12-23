@@ -5,7 +5,7 @@ import {
   CompactTypeField,
   CompactTypeVector,
   persistentHash,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { describe, expect, it } from 'vitest';
 import { binaryUnderTest } from './binaryUnderTest.ts';
 import type { Account, Caller } from './fixtureMocks.ts';

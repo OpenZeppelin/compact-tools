@@ -1,7 +1,7 @@
 import {
   ContractOperation as RuntimeContractOperation,
   ContractState as RuntimeContractState,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import {
   ContractDeploy,
   ContractMaintenanceAuthority,

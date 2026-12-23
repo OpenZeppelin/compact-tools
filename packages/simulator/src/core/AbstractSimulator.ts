@@ -2,7 +2,7 @@ import type {
   CircuitContext,
   CoinPublicKey,
   StateValue,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import type {
   ContextlessCircuits,
   IContractSimulator,

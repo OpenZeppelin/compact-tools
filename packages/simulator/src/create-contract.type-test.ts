@@ -8,7 +8,7 @@
  * Exports nothing and is imported by nothing. The build config excludes
  * `*.type-test.ts` from emit so it never reaches `dist`; `yarn types` compiles it.
  */
-import type { CircuitContext } from '@midnight-ntwrk/compact-runtime';
+import type { CircuitContext } from '@midnightntwrk/compact-runtime-v1';
 import { createSimulator } from './factory/createSimulator.js';
 import type { SimulatorConfig } from './factory/SimulatorConfig.js';
 import type { AsyncCircuits, ContextlessCircuits } from './types/Circuit.js';

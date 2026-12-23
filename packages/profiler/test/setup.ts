@@ -34,7 +34,7 @@ const CONTRACT_FILES: readonly string[] = [
 
 // Generated artifacts assert the runtime minor at load time, so the compiler must match the
 // installed compact-runtime. COMPACTC_VERSION overrides it.
-const COMPILER_VERSION = process.env.COMPACTC_VERSION ?? '0.36.0';
+const COMPILER_VERSION = process.env.COMPACTC_VERSION ?? '0.38.0';
 
 async function compileContract(contractFile: string): Promise<void> {
   const inputPath = join(SAMPLE_CONTRACTS_DIR, contractFile);

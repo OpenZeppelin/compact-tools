@@ -8,8 +8,8 @@ package installed. Spec files, simulators and witnesses stay unchanged. Not publ
   and [exports](../../packages/simulator/src/index.ts). This crate adds no API for specs.
 - The embedded code is the package's TypeScript, not a port: one source tree, two ways
   to load it. The TypeScript package stays, and both must behave the same.
-- The specs still need `@midnight-ntwrk/compact-runtime` installed, at the version their
-  contracts were compiled for. The package pins 0.21.0.
+- The specs still need `@midnightntwrk/compact-runtime-v1` installed, at the version their
+  contracts were compiled for. The package pins 0.23.0.
 
 ## Use
 
@@ -26,9 +26,9 @@ compact-test
 ```
 
 - The module's exports are the package's: 19 names, the live ones included.
-- With no `@midnight-ntwrk/compact-runtime` at or above the root, every file that
+- With no `@midnightntwrk/compact-runtime-v1` at or above the root, every file that
   imports the simulator fails at load: `TypeError: Cannot find package
-  '@midnight-ntwrk/compact-runtime' from <root>`.
+  '@midnightntwrk/compact-runtime-v1' from <root>`.
 
 ## How the sources are embedded
 
@@ -118,7 +118,7 @@ Then point `paths` at them in `tsconfig.json`:
 - The set: `index.ts`, checked, and the 24 sources under `src/`, unchecked. `index.ts`
   starts with `// Written by compact-test. Do not edit.`, each source with
   `// @ts-nocheck` and then that line.
-- `index.ts` imports a type from `@midnight-ntwrk/compact-runtime`. With no runtime
+- `index.ts` imports a type from `@midnightntwrk/compact-runtime-v1`. With no runtime
   installed, `tsc` fails on it with `TS2307`; runtime types never turn into `any`.
 - Checked with `moduleResolution` `nodenext` and `bundler`.
 - Costs: a tsconfig that emits also emits the simulator files, and a `rootDir` that
@@ -143,7 +143,7 @@ Then point `paths` at them in `tsconfig.json`:
 - `MIDNIGHT_BACKEND=live` selects the live backend as in the package: `create` needs a
   registered backend or a `{ live }` option, else it throws.
 - A dry import loads no midnight-js package. `createLiveContext` imports
-  `@midnight-ntwrk/midnight-js-contracts` when called; that path is not checked on the
+  `@midnightntwrk/midnight-js-contracts` when called; that path is not checked on the
   engine.
 - Planned: a live backend on the Rust chain stack ([`compact-wallet`](../compact-wallet),
   [`compact-deploy`](../compact-deploy)). Nothing here submits a transaction.
@@ -153,7 +153,7 @@ Then point `paths` at them in `tsconfig.json`:
 - For an error the simulator throws, the default reporter prints the built-in's frames
   (`engine:compact-simulate/internal/...`, positions in `packages/simulator/src`) down
   to the first frame in a project file, at most 5. vitest prints every frame.
-- The simulator's imports of `@midnight-ntwrk/compact-runtime` resolve from the test
+- The simulator's imports of `@midnightntwrk/compact-runtime-v1` resolve from the test
   root. A spec whose own import of the runtime finds another copy, in a `node_modules`
   nested under the root, gets a second runtime instance beside the simulator's.
 - A spec that imports the simulator's sources by file path, as the package's own specs
@@ -179,7 +179,7 @@ included.
 use compact_engine::{EngineError, RuntimeBuilder};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // A project with @midnight-ntwrk/compact-runtime installed.
+    // A project with @midnightntwrk/compact-runtime-v1 installed.
     let project = std::env::current_dir()?;
     let builtins = compact_simulate::builtins()?;
     compact_engine::run(move |builder: RuntimeBuilder| {
@@ -230,17 +230,17 @@ cargo test -p compact-simulate
   from disk); a built-in whose body throws fails the run; a one-line change to
   `core/ContractSimulator.ts` fails the 2 tests vitest fails; every built-in links;
   the entry exports what `src/index.ts` exports.
-- The fixture installs `@midnight-ntwrk/compact-runtime` at the package's pin, and no
+- The fixture installs `@midnightntwrk/compact-runtime-v1` at the package's pin, and no
   midnight-js package. A test holds each.
 
 The committed artifacts in `tests/fixtures/artifacts` are the package's sample contracts
-compiled with compactc 0.36.0. `tests/fixtures/sample-contracts.sha256` holds each
+compiled with compactc 0.38.0. `tests/fixtures/sample-contracts.sha256` holds each
 sample contract's SHA-256. When a sample contract changes,
 `committed_artifacts_match_the_sample_contracts` fails; it compares the hashes only.
 Regenerate both from the repo root:
 
 ```sh
-cargo run -p compact-build --bin compact-compiler -- +0.36.0 --src packages/simulator/test/fixtures/sample-contracts --out crates/compact-simulate/tests/fixtures/artifacts --skip-zk
+cargo run -p compact-build --bin compact-compiler -- +0.38.0 --src packages/simulator/test/fixtures/sample-contracts --out crates/compact-simulate/tests/fixtures/artifacts --skip-zk
 (cd packages/simulator/test/fixtures/sample-contracts && sha256sum *.compact) > crates/compact-simulate/tests/fixtures/sample-contracts.sha256
 ```
 

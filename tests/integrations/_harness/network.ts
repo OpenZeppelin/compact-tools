@@ -1,4 +1,4 @@
-import type { EnvironmentConfiguration } from '@midnight-ntwrk/testkit-js';
+import type { EnvironmentConfiguration } from '@midnightntwrk/testkit-js';
 
 /**
  * Local-stack network identifier. The dev-preset `midnight-node` boots with

@@ -1,4 +1,4 @@
-import type { CircuitContext } from '@midnight-ntwrk/compact-runtime';
+import type { CircuitContext } from '@midnightntwrk/compact-runtime-v1';
 import type {
   ContextlessCircuits,
   ExtractImpureCircuits,

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Integration-test fixture for @openzeppelin/compact-simulator.
+// One circuit that computes a Jubjub point and takes none, which proof server
+// 9.0.1 cannot prove.
+
+pragma language_version >= 0.26.0;
+
+import CompactStandardLibrary;
+
+export ledger publicKey: JubjubPoint;
+
+export circuit derivePublicKey(secret: Field): [] {
+  publicKey = disclose(ecMulGenerator(secret as JubjubScalar));
+}

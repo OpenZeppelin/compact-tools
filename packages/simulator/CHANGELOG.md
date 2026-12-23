@@ -27,6 +27,8 @@ Releases before `0.4.0` predate this file; see the `compact-simulator/v*` tags.
 
 ### Changed
 
+- **Breaking:** The runtime peer is `@midnightntwrk/compact-runtime-v1` `^0.23.0`, the new name of `@midnight-ntwrk/compact-runtime`. Compile artifacts with compactc `0.38.0`, without `--feature-ledger-10`, and uninstall the old package: while it is installed, an older artifact still runs on it (#268)
+- **Breaking:** The optional live peers are `@midnightntwrk/midnight-js-contracts` and `@midnightntwrk/midnight-js-types` `7.0.0-rc.1 || ^7.0.0`, renamed from `@midnight-ntwrk`. A live harness has to hand `createLiveContext` 7.x providers (#268)
 - **Breaking:** `Backend` has `consumeSingleCaller()`, which clears the `as()` caller and returns a function that sets it again, for a function `extend` adds in place of a circuit method. `DryBackend` and `LiveBackend` implement it. A `Backend` implemented outside this package must add it (#248)
 
 ### Fixed

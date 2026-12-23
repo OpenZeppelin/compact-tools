@@ -6,7 +6,7 @@ disk so the LSP, `compactc`, and `format-compact` all operate on the same
 files.
 
 All fixtures are written in the language subset accepted by every supported
-toolchain (0.31.1 to 0.36.1, language 0.23.0 to 0.28.0) unless a manifest
+toolchain (0.31.1 to 0.38.0, language 0.23.0 to 0.30.0) unless a manifest
 marks them as version-gated.
 
 ## Layout
@@ -37,23 +37,24 @@ these files, so a name shared with another fixture would collide.
 
 ## Verified behaviour (toolchain → language)
 
-| Fixture | 0.31.1 (0.23.0) | 0.34.0 (0.26.0) | 0.35.0 (0.27.0) | 0.36.0 (0.28.0) | 0.36.1 (0.28.0) |
-|---|---|---|---|---|---|
-| `portable/token.compact` | ok | ok | ok | ok | ok |
-| `portable/lib.compact` | ok | ok | ok | ok | ok |
-| `portable/imports_plain.compact` | ok | ok | ok | ok | ok |
-| `portable/imports_prefix.compact` | ok | ok | ok | ok | ok |
-| `portable/imports_selective.compact` | ok | ok | ok | ok | ok |
-| `portable/messy.compact` | ok | ok | ok | ok | ok |
-| `unicode/comments.compact` | ok | ok | ok | ok | ok |
-| `crossfile/token.compact` | error | ok | ok | ok | ok |
-| `crossfile/caller.compact` | error | ok | ok | ok | ok |
-| `broken/parse_error.compact` | error | error | error | error | error |
-| `broken/type_error.compact` | error | error | error | error | error |
-| `broken/unbound_id.compact` | error | error | error | error | error |
-| `broken/bad_import.compact` | error | error | error | error | error |
-| `toolchain/newer_symbols.compact` | error (unbound `sha512`) | error (unbound `sha512`) | ok | ok | ok |
-| `toolchain/contract_pure_circuit.compact` | not run | ok | ok | error (`cannot declare circuit`) | error (`cannot declare circuit`) |
+| Fixture | 0.31.1 (0.23.0) | 0.34.0 (0.26.0) | 0.35.0 (0.27.0) | 0.36.0 (0.28.0) | 0.36.1 (0.28.0) | 0.37.0 (0.29.0) | 0.38.0 (0.30.0) |
+|---|---|---|---|---|---|---|---|
+| `portable/token.compact` | ok | ok | ok | ok | ok | ok | ok |
+| `portable/lib.compact` | ok | ok | ok | ok | ok | ok | ok |
+| `portable/imports_plain.compact` | ok | ok | ok | ok | ok | ok | ok |
+| `portable/imports_prefix.compact` | ok | ok | ok | ok | ok | ok | ok |
+| `portable/imports_selective.compact` | ok | ok | ok | ok | ok | ok | ok |
+| `portable/messy.compact` | ok | ok | ok | ok | ok | ok | ok |
+| `unicode/comments.compact` | ok | ok | ok | ok | ok | ok | ok |
+| `crossfile/token.compact` | error | ok | ok | ok | ok | ok | ok |
+| `crossfile/caller.compact` | error | ok | ok | ok | ok | ok | ok |
+| `broken/parse_error.compact` | error | error | error | error | error | error | error |
+| `broken/type_error.compact` | error | error | error | error | error | error | error |
+| `broken/unbound_id.compact` | error | error | error | error | error | error | error |
+| `broken/bad_import.compact` | error | error | error | error | error | error | error |
+| `toolchain/newer_symbols.compact` | error (unbound `sha512`) | error (unbound `sha512`) | ok | ok | ok | ok | ok |
+| `toolchain/contract_pure_circuit.compact` | not run | ok | ok | error (`cannot declare circuit`) | error (`cannot declare circuit`) | error (`cannot declare circuit`) | error (`cannot declare circuit`) |
+| `toolchain/numbered_set.compact` | error (unbound `NumberedSet`) | error (unbound `NumberedSet`) | error (unbound `NumberedSet`) | error (unbound `NumberedSet`) | error (unbound `NumberedSet`) | error (unbound `NumberedSet`) | ok |
 
 `sha512` is added in language 0.26.103, so neither 0.26.0 (0.34.0) nor
 0.23.0 (0.31.1) has it. `DiagnosticEngine` passes `--feature-zkir-v3` iff

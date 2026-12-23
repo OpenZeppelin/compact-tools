@@ -1,7 +1,7 @@
 import {
   dummyContractAddress,
   type StateValue,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { describe, expect, it } from 'vitest';
 import type {
   DeployedTxHandle,

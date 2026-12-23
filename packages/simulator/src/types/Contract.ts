@@ -1,7 +1,7 @@
 import type {
   ContractState,
   EncodedZswapLocalState,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 
 /**
  * The state a compiled contract's constructor returns.

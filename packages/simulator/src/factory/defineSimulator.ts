@@ -1,4 +1,4 @@
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 import type { IMinimalContract } from '../types/Contract.js';
 import type { FlatCircuits } from '../types/index.js';
 import type { SimulatorOptions } from '../types/Options.js';

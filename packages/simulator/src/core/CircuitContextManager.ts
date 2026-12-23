@@ -5,7 +5,7 @@ import {
   type ContractAddress,
   createCircuitContext,
   createConstructorContext,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import type { InitialStateResult } from '../types/Contract.js';
 
 /**

@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
-import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
-import type { PublicDataProvider } from '@midnight-ntwrk/midnight-js-types';
-import type { MidnightWalletProvider } from '@midnight-ntwrk/testkit-js';
-import { syncWallet } from '@midnight-ntwrk/testkit-js';
 import {
   ContractState,
   type SignatureVerifyingKey,
 } from '@midnightntwrk/ledger-v9';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
+import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
+import type { PublicDataProvider } from '@midnightntwrk/midnight-js-types';
+import type { MidnightWalletProvider } from '@midnightntwrk/testkit-js';
+import { syncWallet } from '@midnightntwrk/testkit-js';
 import {
   Deployer,
   type DeployResult,

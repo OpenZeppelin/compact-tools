@@ -1,5 +1,5 @@
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
-import { dummyContractAddress } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
+import { dummyContractAddress } from '@midnightntwrk/compact-runtime-v1';
 import { CircuitContextManager } from '../core/CircuitContextManager.js';
 import { ContractSimulator } from '../core/ContractSimulator.js';
 import type { IMinimalContract } from '../types/Contract.js';

@@ -5,7 +5,7 @@
 # `compact_analyzer::DiagnosticEngine`, so feature flags are applied exactly as
 # the server applies them), and asserts the outcome below.
 #
-# Supported toolchains: 0.31.1 to 0.36.1 (language 0.23.0 to 0.28.0).
+# Supported toolchains: 0.31.1 to 0.38.0 (language 0.23.0 to 0.30.0).
 #
 # `line`/`character` are 0-indexed LSP positions. `message_contains` is matched
 # case-sensitively against the diagnostic message.
@@ -82,3 +82,10 @@ min_language_version = "0.28.0"
 above = "fails"
 above_message_contains = "cannot declare circuit"
 below = "compiles"
+
+[[gated]]
+file = "toolchain/numbered_set.compact"
+min_language_version = "0.30.0"
+above = "compiles"
+below = "fails"
+below_message_contains = "unbound identifier NumberedSet"

@@ -1,3 +1,4 @@
+import { syncWallet } from '@midnightntwrk/testkit-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { localNetworkConfig } from '../../_harness/network.ts';
 import {
@@ -7,9 +8,9 @@ import {
 } from '../../_harness/walletPool.ts';
 
 /**
- * Spec: every alias in `PREFUNDED_SLOTS` (DEPLOYER via TEST_MNEMONIC, the
- * four hex-seed accounts) is genesis-funded on the dev-preset node, so the
- * pool can hand out a synced wallet for each without needing the faucet.
+ * Spec: the dev-preset node funds every alias in `PREFUNDED_SLOTS` at genesis
+ * except `DAVE`, so the pool can hand out wallets that pay for transactions
+ * without needing the faucet.
  *
  * This is the property `compact-deploy`'s local resolution depends on: if
  * it breaks (e.g. a new node release changes the prefunded set), every
@@ -29,10 +30,15 @@ describe('compact-deploy — prefunded wallet pool', () => {
     await pool.reset();
   });
 
+  const dustOf = async (alias: PoolAlias): Promise<bigint> => {
+    const { wallet } = await pool.signerFor(alias);
+    return (await syncWallet(wallet)).dust.balance(new Date());
+  };
+
   const aliases = Object.keys(PREFUNDED_SLOTS) as PoolAlias[];
 
   it.each(aliases)(
-    'should build a synced, funded wallet for %s',
+    'should build a synced wallet for %s',
     async (alias) => {
       const wallet = await pool.signerFor(alias);
 
@@ -41,6 +47,17 @@ describe('compact-deploy — prefunded wallet pool', () => {
     },
     180_000,
   );
+
+  it.each(aliases.filter((alias) => alias !== 'DAVE'))(
+    'should find dust in the wallet of %s',
+    async (alias) => {
+      expect(await dustOf(alias)).toBeGreaterThan(0n);
+    },
+  );
+
+  it('should find no dust in the wallet of DAVE', async () => {
+    expect(await dustOf('DAVE')).toBe(0n);
+  });
 
   it('should return the same wallet instance for repeated `signerFor` calls', async () => {
     const a = await pool.signerFor('ALICE');

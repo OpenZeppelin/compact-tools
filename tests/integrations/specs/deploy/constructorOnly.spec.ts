@@ -1,5 +1,5 @@
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
 import { ContractState } from '@midnightntwrk/ledger-v9';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
 import type { DeployResult } from '@openzeppelin/compact-deployer/deployer';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deployFixture } from '../../_harness/deployer.ts';

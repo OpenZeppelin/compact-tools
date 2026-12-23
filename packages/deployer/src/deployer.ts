@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { Ledger9ContractProviders } from '@midnight-ntwrk/midnight-js-contracts';
+import type { Ledger9ContractProviders } from '@midnightntwrk/midnight-js-contracts';
 import type {
   FinalizedTxRead,
   PrivateStateProvider,
-} from '@midnight-ntwrk/midnight-js-types';
+} from '@midnightntwrk/midnight-js-types';
 import type {
   EnvironmentConfiguration,
   MidnightWalletProvider,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import type { Logger } from 'pino';
 import { CompactConfig } from './config/compact-config.ts';
 import type { ContractConfig, NetworkConfig } from './config/schema.ts';

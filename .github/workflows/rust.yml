@@ -38,7 +38,7 @@ jobs:
 
       - name: Install the engine and simulator fixtures
         run: |
-          for fixture in crates/compact-engine/tests/fixtures/pin-0.21 crates/compact-engine/tests/fixtures/pin-0.19 crates/compact-engine/tests/fixtures/pin-0.16 crates/compact-simulate/tests/fixtures/package-specs; do
+          for fixture in crates/compact-engine/tests/fixtures/pin-0.23 crates/compact-engine/tests/fixtures/pin-0.21 crates/compact-engine/tests/fixtures/pin-0.19 crates/compact-engine/tests/fixtures/pin-0.16 crates/compact-simulate/tests/fixtures/package-specs; do
             npm ci --ignore-scripts --no-audit --no-fund --prefix "$fixture"
           done
 
@@ -114,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        toolchain: ["0.31.1", "0.34.0", "0.35.0", "0.36.1"]
+        toolchain: ["0.31.1", "0.34.0", "0.35.0", "0.36.1", "0.37.0", "0.38.0"]
 
     steps:
       - name: Harden Runner

@@ -9,7 +9,7 @@ import {
   type QualifiedShieldedCoinInfo,
   QueryContext,
   sampleRawTokenType,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CircuitContextManager } from '../../../src/core/CircuitContextManager.js';
 import { Contract as MockSimple } from '../../fixtures/artifacts/Simple/contract/index.js';

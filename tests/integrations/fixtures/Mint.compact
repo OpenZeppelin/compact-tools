@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+// Integration-test fixture for @openzeppelin/compact-simulator.
+// One circuit that mints, so its call has a Zswap output for the wallet.
+
+pragma language_version >= 0.21.0;
+
+import CompactStandardLibrary;
+
+export circuit mintToCaller(amount: Uint<64>, nonce: Bytes<32>): [] {
+  mintShieldedToken(
+    pad(32, "integration:mint"),
+    disclose(amount),
+    disclose(nonce),
+    left<ZswapCoinPublicKey, ContractAddress>(disclose(ownPublicKey()))
+  );
+}

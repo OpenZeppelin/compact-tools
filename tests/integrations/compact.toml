@@ -64,3 +64,13 @@ signing_key_file = "fixtures/signingkeys/FragmentedNoBudget.signingkey"
 [contracts.ConstructorOnly]
 artifact         = "ConstructorOnly"
 signing_key_file = "fixtures/signingkeys/ConstructorOnly.signingkey"
+
+# One circuit that mints a shielded token, for the simulator mint spec.
+[contracts.Mint]
+artifact         = "Mint"
+signing_key_file = "fixtures/signingkeys/Mint.signingkey"
+
+# One circuit that computes a Jubjub point, for the simulator key pair spec.
+[contracts.KeyPair]
+artifact         = "KeyPair"
+signing_key_file = "fixtures/signingkeys/KeyPair.signingkey"

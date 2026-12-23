@@ -1,4 +1,4 @@
-import type { StateValue } from '@midnight-ntwrk/compact-runtime';
+import type { StateValue } from '@midnightntwrk/compact-runtime-v1';
 import type { IMinimalContract } from '../types/Contract.js';
 /**
  * Configuration interface for the simulator factory.

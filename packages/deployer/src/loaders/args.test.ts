@@ -12,7 +12,7 @@ function makeFakeArtifact(paramSig: string): string {
   writeFileSync(
     join(dir, 'contract', 'index.d.ts'),
     [
-      "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';",
+      "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';",
       'export declare class Contract<PS = any> {',
       '  initialState(context: __compactRuntime.ConstructorContext<PS>,',
       `               ${paramSig}): __compactRuntime.ConstructorResult<PS>;`,

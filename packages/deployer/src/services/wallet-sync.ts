@@ -1,6 +1,6 @@
-import type { NetworkId } from '@midnight-ntwrk/midnight-js-types';
-import type { MidnightWalletProvider } from '@midnight-ntwrk/testkit-js';
 import { shieldedToken, unshieldedToken } from '@midnightntwrk/ledger-v9';
+import type { NetworkId } from '@midnightntwrk/midnight-js-types';
+import type { MidnightWalletProvider } from '@midnightntwrk/testkit-js';
 import {
   DustAddress,
   ShieldedAddress,

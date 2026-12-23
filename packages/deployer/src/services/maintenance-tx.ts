@@ -6,8 +6,6 @@
  * many `VerifierKeyInsert`s into a single signed `MaintenanceUpdate`.
  */
 
-import type { NetworkId } from '@midnight-ntwrk/midnight-js-types';
-import { ttlOneHour } from '@midnight-ntwrk/midnight-js-utils';
 import {
   ContractOperationVersionedVerifierKey,
   Intent,
@@ -19,6 +17,8 @@ import {
   Transaction,
   VerifierKeyInsert,
 } from '@midnightntwrk/ledger-v9';
+import type { NetworkId } from '@midnightntwrk/midnight-js-types';
+import { ttlOneHour } from '@midnightntwrk/midnight-js-utils';
 import { DeployError } from '../errors.ts';
 
 type VerifierKeyVersion = ContractOperationVersionedVerifierKey['version'];

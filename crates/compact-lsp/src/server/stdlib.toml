@@ -4,8 +4,9 @@
 # `import CompactStandardLibrary;`.  It is embedded at compile time
 # (include_str!) and parsed once on first access.
 #
-# Supported: toolchains 0.31.1 to 0.36.1 (language 0.23.0 to 0.28.0); the
-# baseline is language 0.23.0 (toolchain 0.31.1, the mainnet pin).
+# Supported: toolchains 0.31.1 to 0.38.0 (language 0.23.0 to 0.30.0), without
+# the symbols 0.30.0 adds; the baseline is language 0.23.0 (toolchain 0.31.1,
+# the mainnet pin).
 # Transcribed from the compiler's standard-library.compact (signatures +
 # snake_case field names) and the CompactStandardLibrary API reference for
 # compiler intrinsics. Symbols added after 0.23.0 carry `min_language_version`
@@ -1150,7 +1151,7 @@ type_params = "<T, #n>"
 min_language_version = "0.26.0"
 signature = "serialize<T, #n>(x: T): Bytes<n>"
 snippet = "serialize<${1:T}, ${2:n}>(${3:x})"
-doc = "The canonical byte encoding of an event value. Instantiate only with an event type and its serialized size."
+doc = "The canonical byte encoding of an event value. Instantiate only with an event type and its serialized size, plus 2 from language 0.30.0."
 doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"
 
 [[circuits]]
@@ -1159,5 +1160,5 @@ type_params = "<T, #n>"
 min_language_version = "0.26.0"
 signature = "deserialize<T, #n>(x: Bytes<n>): T"
 snippet = "deserialize<${1:T}, ${2:n}>(${3:x})"
-doc = "Reconstruct an event value from its canonical byte encoding. Instantiate only with an event type and its serialized size."
+doc = "Reconstruct an event value from its canonical byte encoding. Instantiate only with an event type and its serialized size, plus 2 from language 0.30.0."
 doc_url = "https://docs.midnight.network/develop/reference/compact/compact-std-library/exports"

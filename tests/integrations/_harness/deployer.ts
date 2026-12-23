@@ -1,7 +1,7 @@
 import {
   inMemoryPrivateStateProvider,
   syncWallet,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import {
   Deployer,
   type DeployerOptions,
@@ -18,7 +18,9 @@ export type FixtureContract =
   | 'PrivateCounter'
   | 'Fragmented'
   | 'FragmentedNoBudget'
-  | 'ConstructorOnly';
+  | 'ConstructorOnly'
+  | 'Mint'
+  | 'KeyPair';
 
 /**
  * Fresh `inMemoryPrivateStateProvider` per call so each integration

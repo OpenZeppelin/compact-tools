@@ -23,9 +23,10 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.6",
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
-    "@midnight-ntwrk/testkit-js": "5.0.1",
+    "@midnightntwrk/compact-runtime-v1": "0.23.0",
+    "@midnightntwrk/testkit-js": "7.0.0-rc.1",
     "@openzeppelin/compact-deployer": "workspace:^",
+    "@openzeppelin/compact-simulator": "workspace:^",
     "@tsconfig/node24": "24.0.3",
     "@types/node": "26.1.2",
     "@vitest/coverage-v8": "5.1.1",
@@ -39,7 +40,6 @@
   "resolutions": {
     "@midnightntwrk/ledger-v9": "1.0.2",
     "@midnightntwrk/onchain-runtime-v4": "4.0.2",
-    "@midnight-ntwrk/platform-js": "3.0.0",
     "glob": "^11.0.0",
     "undici": "^6.24.0",
     "uuid": "^13.0.0"

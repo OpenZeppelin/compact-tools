@@ -7,7 +7,7 @@ import {
   logger as testkitLogger,
   WalletFactory,
   WalletSeeds,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import type { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
 import {
   createKeystore,

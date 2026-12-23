@@ -1,9 +1,15 @@
-import { ContractExecutable } from '@midnight-ntwrk/compact-js';
+import { ContractExecutable } from '@midnightntwrk/compact-js';
+import {
+  ContractDeploy,
+  Intent,
+  type SigningKey,
+  Transaction,
+} from '@midnightntwrk/ledger-v9';
 import {
   createUnprovenDeployTx,
   type Ledger9ContractProviders,
   submitTxAsync,
-} from '@midnight-ntwrk/midnight-js-contracts';
+} from '@midnightntwrk/midnight-js-contracts';
 import {
   exitResultOrError,
   type FinalizedTxRead,
@@ -11,17 +17,11 @@ import {
   makeLedger9ContractExecutableRuntime,
   type PrivateStateProvider,
   SucceedEntirely,
-} from '@midnight-ntwrk/midnight-js-types';
+} from '@midnightntwrk/midnight-js-types';
 import {
   parseCoinPublicKeyToHex,
   ttlOneHour,
-} from '@midnight-ntwrk/midnight-js-utils';
-import {
-  ContractDeploy,
-  Intent,
-  type SigningKey,
-  Transaction,
-} from '@midnightntwrk/ledger-v9';
+} from '@midnightntwrk/midnight-js-utils';
 import type { ContractConfig } from '../config/schema.ts';
 import type {
   ConfirmedDeploymentRecord,
@@ -71,7 +71,7 @@ export type LedgerUnprovenTx = ReturnType<typeof Transaction.fromParts>;
 
 /**
  * Seal a transaction this package built into the handle midnight-js submits.
- * Every artifact the deployer loads is a ledger 9 build (runtime 0.21), so the
+ * Every artifact the deployer loads is a ledger 9 build (compact-runtime-v1), so the
  * era is fixed here.
  */
 export function sealUnprovenTx(tx: LedgerUnprovenTx): UnprovenTx {

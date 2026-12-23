@@ -1,0 +1,14 @@
+// Version-gated fixture: `NumberedSet`, `raiseTo` and `lowerTo` were added in
+// language 0.30.0, so older toolchains must reject this file.
+import CompactStandardLibrary;
+
+export ledger seen: NumberedSet<Bytes<32>>;
+export ledger highest: Counter;
+export ledger lowest: Counter;
+
+export circuit record(id: Bytes<32>, value: Uint<64>): [] {
+  seen.insertWithoutAdvancing(disclose(id));
+  seen += 1;
+  highest.raiseTo(disclose(value));
+  lowest.lowerTo(disclose(value));
+}

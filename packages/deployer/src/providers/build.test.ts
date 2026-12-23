@@ -1,20 +1,20 @@
 import type {
   EnvironmentConfiguration,
   MidnightWalletProvider,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContractConfig } from '../config/schema.ts';
 import { ConfigError } from '../errors.ts';
 import { derivePrivateStatePassword } from './private-state-password.ts';
 
-vi.mock('@midnight-ntwrk/midnight-js-http-client-proof-provider', () => ({
+vi.mock('@midnightntwrk/midnight-js-http-client-proof-provider', () => ({
   httpClientProofProvider: vi.fn((opts: { url: string }) => ({
     kind: 'proof',
     url: opts.url,
   })),
 }));
 
-vi.mock('@midnight-ntwrk/midnight-js-indexer-public-data-provider', () => ({
+vi.mock('@midnightntwrk/midnight-js-indexer-public-data-provider', () => ({
   indexerPublicDataProvider: vi.fn(
     (opts: { queryURL: string; subscriptionURL: string }) => ({
       kind: 'public',
@@ -24,7 +24,7 @@ vi.mock('@midnight-ntwrk/midnight-js-indexer-public-data-provider', () => ({
   ),
 }));
 
-vi.mock('@midnight-ntwrk/midnight-js-level-private-state-provider', () => ({
+vi.mock('@midnightntwrk/midnight-js-level-private-state-provider', () => ({
   // Mirrors the real module's exported default so the provider's own
   // DB-directory name stays the source of truth for the rootDir join.
   DEFAULT_CONFIG: { midnightDbName: 'midnight-level-db' },
@@ -42,7 +42,7 @@ vi.mock('@midnight-ntwrk/midnight-js-level-private-state-provider', () => ({
   ),
 }));
 
-vi.mock('@midnight-ntwrk/midnight-js-node-zk-config-provider', () => ({
+vi.mock('@midnightntwrk/midnight-js-node-zk-config-provider', () => ({
   NodeZkConfigProvider: vi.fn(function NodeZkConfigProvider(
     this: { kind: string; path: string },
     path: string,
@@ -54,16 +54,16 @@ vi.mock('@midnight-ntwrk/midnight-js-node-zk-config-provider', () => ({
 
 const { buildProviders } = await import('./build.ts');
 const { httpClientProofProvider } = await import(
-  '@midnight-ntwrk/midnight-js-http-client-proof-provider'
+  '@midnightntwrk/midnight-js-http-client-proof-provider'
 );
 const { indexerPublicDataProvider } = await import(
-  '@midnight-ntwrk/midnight-js-indexer-public-data-provider'
+  '@midnightntwrk/midnight-js-indexer-public-data-provider'
 );
 const { levelPrivateStateProvider } = await import(
-  '@midnight-ntwrk/midnight-js-level-private-state-provider'
+  '@midnightntwrk/midnight-js-level-private-state-provider'
 );
 const { NodeZkConfigProvider } = await import(
-  '@midnight-ntwrk/midnight-js-node-zk-config-provider'
+  '@midnightntwrk/midnight-js-node-zk-config-provider'
 );
 
 const env: EnvironmentConfiguration = {

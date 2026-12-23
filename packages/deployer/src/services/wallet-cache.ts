@@ -16,7 +16,7 @@ import {
   type EnvironmentConfiguration,
   WalletFactory,
   WalletSaveStateProvider,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import {
   type DustKeysByEpoch,
   DustWallet,
