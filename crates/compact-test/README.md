@@ -442,7 +442,7 @@ Error: compact-test: 'ledger-client' was imported by src/wallet.ts before vi.moc
 
 `@openzeppelin/compact-simulator` is built in: the binary embeds the package's
 TypeScript sources ([`compact-simulate`](../compact-simulate)), so a spec importing it
-needs no simulator package installed. Its imports of `@midnight-ntwrk/compact-runtime`
+needs no simulator package installed. Its imports of `@midnightntwrk/compact-runtime-v1`
 still resolve from the project.
 
 | `[test] simulator` | An installed copy Node would find from the importing module | Specs get |
@@ -468,7 +468,7 @@ still resolve from the project.
   closed to specs as `compact-test/internal/*`.
 - Types: `compact-test --write-types types/compact-simulator` writes the embedded
   sources (unchecked, `// @ts-nocheck`) behind a checked `index.ts` that imports
-  `@midnight-ntwrk/compact-runtime`. Point tsconfig `paths` for
+  `@midnightntwrk/compact-runtime-v1`. Point tsconfig `paths` for
   `@openzeppelin/compact-simulator` at `./types/compact-simulator/index.ts`, and run it
   again after upgrading `compact-test`. It replaces only files it wrote. A tsconfig that
   emits also emits the simulator files, and a `rootDir` that leaves the directory out
@@ -717,7 +717,7 @@ this repository runs its own tests on it yet.
 ## Tests
 
 ```sh
-npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/pin-0.21
+npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/pin-0.23
 cargo test -p compact-test
 ```
 
@@ -725,7 +725,7 @@ cargo test -p compact-test
   with every host input pinned: env, `CI`, jobs, colour and temp directory.
 - `a_compiled_contract_spec_runs_without_yarn` drives the engine's compiled Counter
   fixture, and `tests/simulator.rs` links its temp projects' `node_modules` to the same
-  install, so both need `pin-0.21`. CI runs them.
+  install, so both need `pin-0.23`. CI runs them.
 - [`tests/fixtures/recorded`](tests/fixtures/recorded/README.md) holds vitest 5.1.1's
   verdicts for the matcher, lifecycle, error and mock fixtures, with the command that
   recorded them.

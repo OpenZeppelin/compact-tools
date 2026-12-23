@@ -21,6 +21,9 @@ allowing you to simulate contract behavior locally without blockchain deployment
 
 ## Quick Start
 
+Compile the contract with `compact compile +0.38.0`, without `--feature-ledger-10`,
+and install `@midnightntwrk/compact-runtime-v1` in your project.
+
 For a compiled contract module, [`defineSimulator`](#5-defining-a-simulator-from-the-artifact)
 needs none of the steps below. They show the underlying `createSimulator`.
 

@@ -54,7 +54,7 @@ cases and directories.
 
 The sources of `ownable-pair`, `rules`, `generics`, `types`, `auth-layer`, `rebase` and
 `diagnostics` are written to parse, not to compile. Every mock the other cases expect
-compiles with `compact compile +0.36.0 --skip-zk`.
+compiles with `compact compile +0.38.0 --skip-zk`.
 
 ## Bless
 

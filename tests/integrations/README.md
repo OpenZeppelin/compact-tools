@@ -34,7 +34,7 @@ fixtures, and config.
 
 This is **not** a workspace package. Its `package.json` only marks the tree
 as ESM. Everything it imports (`@openzeppelin/compact-deployer`,
-`@midnight-ntwrk/testkit-js`, `vitest`, `pino`) is declared in the root
+`@midnightntwrk/testkit-js`, `vitest`, `pino`) is declared in the root
 `package.json` dev deps, and the root `test:integration` script invokes vitest
 pointed at this folder. The root `yarn types` type-checks these sources via
 `tests/integrations/tsconfig.json`.
@@ -47,9 +47,9 @@ From the repo root (`compact-tools/`):
 make test-integration                                     # env-up → compile → test → env-down
 ```
 
-Fixtures are compiled with `compact compile +0.36.0`. The deployer pins
-compact-runtime 0.21.0, and an artifact from an older compactc fails when
-it loads with a `Version mismatch`. See "Supported stack" in
+Fixtures are compiled with `compact compile +0.38.0`. The deployer pins
+compact-runtime-v1 0.23.0, and an artifact from an older compactc fails
+when it loads with a `Version mismatch`. See "Supported stack" in
 [`packages/deployer/README.md`](../../packages/deployer/README.md).
 
 `make test-integration` is fully self-contained: it builds the deployer

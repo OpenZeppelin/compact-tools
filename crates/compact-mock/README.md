@@ -31,7 +31,7 @@ auth = ["prf", "caller"]
 ```
 
 ```console
-$ compact-mock build +0.36.0 --skip-zk
+$ compact-mock build +0.38.0 --skip-zk
 wrote src/access/test/artifacts/MockOwnable.compact
 wrote src/access/test/artifacts/MockOwnableCaller.compact
 compact-mock: 2 mocks, 2 written, 0 unchanged, 0 removed.

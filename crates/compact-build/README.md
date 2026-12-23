@@ -52,12 +52,12 @@ Arguments:
 - `compact-compiler` prints its usage after a usage error; `compact-builder` does not.
 
 ```console
-$ compact-compiler --hierarchical --skip-zk --dir token +0.36.0
+$ compact-compiler --hierarchical --skip-zk --dir token +0.38.0
 ℹ [COMPILE] Compact compiler started
 ℹ [COMPILE] TARGET_DIR: token
 ℹ [COMPILE] Compact developer tools: <compact --version>
-ℹ [COMPILE] Compact toolchain: <compact compile +0.36.0 --version>
-ℹ [COMPILE] Using toolchain version: 0.36.0
+ℹ [COMPILE] Compact toolchain: <compact compile +0.38.0 --version>
+ℹ [COMPILE] Using toolchain version: 0.38.0
 ℹ [COMPILE] Found 1 .compact file(s) to compile in token/
 - [COMPILE] [1/1] Compiling token/Zeta.compact
 ✔ [COMPILE] [1/1] Compiled token/Zeta.compact

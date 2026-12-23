@@ -13,7 +13,7 @@ yarn add --dev @openzeppelin/compact-mocker
 
 ```bash
 yarn compact-mock generate
-yarn compact-mock build +0.36.0 --skip-zk
+yarn compact-mock build +0.38.0 --skip-zk
 ```
 
 - Rules live in the `[mock]` table of `compact.toml`.
