@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "contract": "Mint",
   "toolchain": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnightntwrk/compact-runtime-v1": "0.23.0",
     "@midnightntwrk/ledger-v9": "1.0.2",
-    "compactc": "0.36.0"
+    "compactc": "0.38.0"
   },
   "paramsIdentity": "ba96a2b0beca6f2e6ba03cdae40bc147686cad506650eb155dc974108a9b1480",
   "scenarios": [
@@ -19,13 +19,13 @@
       "js": {
         "cost": {
           "readTime": "11475000000",
-          "computeTime": "30099624101",
-          "blockUsage": "42035",
+          "computeTime": "30283284113",
+          "blockUsage": "42041",
           "bytesWritten": "640",
           "bytesChurned": "55840"
         },
-        "serializedLen": 6663,
-        "declaredNodes": 148
+        "serializedLen": 6823,
+        "declaredNodes": 149
       }
     }
   ]

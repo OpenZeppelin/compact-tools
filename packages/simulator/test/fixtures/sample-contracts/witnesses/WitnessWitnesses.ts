@@ -1,5 +1,5 @@
 import { getRandomValues } from 'node:crypto';
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 
 const randomBigInt = (bits: number): bigint => {
   const bytes = Math.ceil(bits / 8);

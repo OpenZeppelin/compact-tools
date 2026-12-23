@@ -1,4 +1,4 @@
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 
 /** A factory for one part of a witness set or private state. */
 export type PartFactory<T extends object = object> = () => T;

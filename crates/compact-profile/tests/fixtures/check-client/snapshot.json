@@ -3,9 +3,9 @@
   "contract": "Mint",
   "paramsIdentity": "ba96a2b0beca6f2e6ba03cdae40bc147686cad506650eb155dc974108a9b1480",
   "toolchain": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnightntwrk/compact-runtime-v1": "0.23.0",
     "@midnightntwrk/ledger-v9": "1.0.0-rc.5",
-    "compactc": "0.36.0"
+    "compactc": "0.38.0"
   },
   "scenarios": [
     {
@@ -18,14 +18,14 @@
       "measured": {
         "cost": {
           "readTime": "3570000000",
-          "computeTime": "7905457704",
-          "blockUsage": "10833",
+          "computeTime": "7951372707",
+          "blockUsage": "10840",
           "bytesWritten": "160",
           "bytesChurned": "13960"
         },
-        "serializedLen": 2044,
-        "declaredNodes": 76,
-        "timeToDismiss": "7927055429"
+        "serializedLen": 2090,
+        "declaredNodes": 77,
+        "timeToDismiss": "7972970432"
       }
     },
     {
@@ -38,14 +38,14 @@
       "measured": {
         "cost": {
           "readTime": "3570000000",
-          "computeTime": "8074702937",
-          "blockUsage": "10699",
+          "computeTime": "8166532944",
+          "blockUsage": "10706",
           "bytesWritten": "160",
           "bytesChurned": "13960"
         },
-        "serializedLen": 2103,
-        "declaredNodes": 83,
-        "timeToDismiss": "8107099524"
+        "serializedLen": 2188,
+        "declaredNodes": 84,
+        "timeToDismiss": "8198929531"
       }
     },
     {
@@ -57,15 +57,15 @@
       "conflict": "none",
       "measured": {
         "cost": {
-          "readTime": "5865000000",
-          "computeTime": "15456250833",
-          "blockUsage": "26882",
+          "readTime": "6069000000",
+          "computeTime": "15843910848",
+          "blockUsage": "26926",
           "bytesWritten": "352",
           "bytesChurned": "35680"
         },
-        "serializedLen": 5668,
-        "declaredNodes": 119,
-        "timeToDismiss": "15510245145"
+        "serializedLen": 5866,
+        "declaredNodes": 122,
+        "timeToDismiss": "15897905160"
       }
     },
     {
@@ -78,14 +78,14 @@
       "measured": {
         "cost": {
           "readTime": "3570000000",
-          "computeTime": "7905457704",
-          "blockUsage": "10833",
+          "computeTime": "7951372707",
+          "blockUsage": "10840",
           "bytesWritten": "160",
           "bytesChurned": "13960"
         },
-        "serializedLen": 2044,
-        "declaredNodes": 76,
-        "timeToDismiss": "7927055429"
+        "serializedLen": 2088,
+        "declaredNodes": 77,
+        "timeToDismiss": "7972970432"
       }
     },
     {
@@ -98,14 +98,14 @@
       "measured": {
         "cost": {
           "readTime": "6205000000",
-          "computeTime": "15303513170",
-          "blockUsage": "21244",
+          "computeTime": "15395343176",
+          "blockUsage": "21251",
           "bytesWritten": "320",
           "bytesChurned": "27920"
         },
-        "serializedLen": 3594,
-        "declaredNodes": 101,
-        "timeToDismiss": "15346708619"
+        "serializedLen": 3679,
+        "declaredNodes": 102,
+        "timeToDismiss": "15438538625"
       }
     },
     {
@@ -118,14 +118,14 @@
       "measured": {
         "cost": {
           "readTime": "11475000000",
-          "computeTime": "30099624101",
-          "blockUsage": "42034",
+          "computeTime": "30283284113",
+          "blockUsage": "42042",
           "bytesWritten": "640",
           "bytesChurned": "55840"
         },
-        "serializedLen": 6661,
-        "declaredNodes": 148,
-        "timeToDismiss": "30186014999"
+        "serializedLen": 6826,
+        "declaredNodes": 149,
+        "timeToDismiss": "30369675011"
       }
     },
     {
@@ -138,14 +138,14 @@
       "measured": {
         "cost": {
           "readTime": "22015000000",
-          "computeTime": "59691845964",
-          "blockUsage": "83574",
+          "computeTime": "60059165988",
+          "blockUsage": "83579",
           "bytesWritten": "1280",
           "bytesChurned": "111680"
         },
-        "serializedLen": 12761,
-        "declaredNodes": 241,
-        "timeToDismiss": "59864627760"
+        "serializedLen": 13078,
+        "declaredNodes": 242,
+        "timeToDismiss": "60231947784"
       }
     },
     {
@@ -158,14 +158,14 @@
       "measured": {
         "cost": {
           "readTime": "108970000000",
-          "computeTime": "303827587190",
-          "blockUsage": "426363",
+          "computeTime": "305710079134",
+          "blockUsage": "426371",
           "bytesWritten": "6560",
           "bytesChurned": "572360"
         },
-        "serializedLen": 63162,
-        "declaredNodes": 1013,
-        "timeToDismiss": "304713093895"
+        "serializedLen": 64765,
+        "declaredNodes": 1014,
+        "timeToDismiss": "306595585839"
       }
     },
     {
@@ -178,14 +178,14 @@
       "measured": {
         "cost": {
           "readTime": "111605000000",
-          "computeTime": "311225642656",
-          "blockUsage": "436766",
+          "computeTime": "313154049603",
+          "blockUsage": "436772",
           "bytesWritten": "6720",
           "bytesChurned": "586320"
         },
-        "serializedLen": 64698,
-        "declaredNodes": 1037,
-        "timeToDismiss": "312132747085"
+        "serializedLen": 66346,
+        "declaredNodes": 1038,
+        "timeToDismiss": "314061154032"
       }
     }
   ],

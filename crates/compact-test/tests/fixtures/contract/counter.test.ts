@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
   Contract,
   ledger,
-} from '../../../../compact-engine/tests/fixtures/pin-0.21/contract/index.js';
+} from '../../../../compact-engine/tests/fixtures/pin-0.23/contract/index.js';
 import {
   createCircuitContext,
   createConstructorContext,
   dummyContractAddress,
-} from '../../../../compact-engine/tests/fixtures/pin-0.21/node_modules/@midnight-ntwrk/compact-runtime/dist/index.js';
+} from '../../../../compact-engine/tests/fixtures/pin-0.23/node_modules/@midnightntwrk/compact-runtime-v1/dist/index.js';
 
 describe('Counter', () => {
   it('increments n once', async () => {

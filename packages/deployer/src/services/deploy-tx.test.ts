@@ -1,14 +1,14 @@
-import { ContractExecutable } from '@midnight-ntwrk/compact-js';
+import { ContractExecutable } from '@midnightntwrk/compact-js';
 import {
   ContractOperation as RuntimeContractOperation,
   ContractState as RuntimeContractState,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
+import { Transaction } from '@midnightntwrk/ledger-v9';
 import {
   createUnprovenDeployTx,
   submitTxAsync,
-} from '@midnight-ntwrk/midnight-js-contracts';
-import { makeLedger9ContractExecutableRuntime } from '@midnight-ntwrk/midnight-js-types';
-import { Transaction } from '@midnightntwrk/ledger-v9';
+} from '@midnightntwrk/midnight-js-contracts';
+import { makeLedger9ContractExecutableRuntime } from '@midnightntwrk/midnight-js-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ContractConfig } from '../config/schema.ts';
 import {
@@ -31,20 +31,20 @@ import {
   toPendingRecord,
 } from './deploy-tx.ts';
 
-vi.mock('@midnight-ntwrk/midnight-js-contracts', () => ({
+vi.mock('@midnightntwrk/midnight-js-contracts', () => ({
   createUnprovenDeployTx: vi.fn(),
   submitTxAsync: vi.fn(),
 }));
 
-vi.mock('@midnight-ntwrk/compact-js', () => ({
+vi.mock('@midnightntwrk/compact-js', () => ({
   ContractExecutable: { make: vi.fn() },
 }));
 
 // `exitResultOrError` unwraps an effect Exit; the fake runtime below already
 // resolves to the unwrapped shape, so identity is the right stand-in.
-vi.mock('@midnight-ntwrk/midnight-js-types', async (importOriginal) => {
+vi.mock('@midnightntwrk/midnight-js-types', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@midnight-ntwrk/midnight-js-types')>();
+    await importOriginal<typeof import('@midnightntwrk/midnight-js-types')>();
   return {
     ...actual,
     makeLedger9ContractExecutableRuntime: vi.fn(),
@@ -52,7 +52,7 @@ vi.mock('@midnight-ntwrk/midnight-js-types', async (importOriginal) => {
   };
 });
 
-vi.mock('@midnight-ntwrk/midnight-js-utils', () => ({
+vi.mock('@midnightntwrk/midnight-js-utils', () => ({
   parseCoinPublicKeyToHex: vi.fn(() => '00'.repeat(32)),
   ttlOneHour: vi.fn(() => new Date(Date.now() + 3_600_000)),
 }));

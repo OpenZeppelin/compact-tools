@@ -1,4 +1,4 @@
-import type { StateValue } from '@midnight-ntwrk/compact-runtime';
+import type { StateValue } from '@midnightntwrk/compact-runtime-v1';
 import type { Backend, BackendKind, CircuitKind } from '../backend/Backend.js';
 import { DryBackend, type SyncSimulator } from '../backend/DryBackend.js';
 import { PrivateStateMutator } from '../core/PrivateStateMutator.js';

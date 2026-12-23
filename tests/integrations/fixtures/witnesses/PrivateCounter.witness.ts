@@ -10,7 +10,7 @@
  * `PrivateCounter.compact`. Each witness returns
  * `[updatedPrivateState, value]` per Compact's witness ABI.
  */
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 
 export type PrivateCounterState = {
   /** Secret value the circuit reads via `secret_delta()`. */

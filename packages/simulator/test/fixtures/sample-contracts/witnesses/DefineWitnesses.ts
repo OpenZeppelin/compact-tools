@@ -1,4 +1,4 @@
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 
 /** The module's part of the private state. */
 export type CountPrivateState = { count: bigint };

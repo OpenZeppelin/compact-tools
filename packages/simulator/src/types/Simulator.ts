@@ -1,7 +1,7 @@
 import type {
   CircuitContext,
   StateValue,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 
 /**
  * Interface defining a generic contract simulator.

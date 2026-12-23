@@ -39,7 +39,7 @@ const BASE = join(FIXTURES, 'mint');
 const RERUN = join(FIXTURES, 'mint-rerun');
 
 const LEDGER = '@midnightntwrk/ledger-v9';
-const RUNTIME = '@midnight-ntwrk/compact-runtime';
+const RUNTIME = '@midnightntwrk/compact-runtime-v1';
 /** Below mainnet's minimum client ledger. */
 const OLD_CLIENT = '1.0.0-rc.5';
 

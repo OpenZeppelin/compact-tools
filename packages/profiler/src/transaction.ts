@@ -1,7 +1,7 @@
 import {
   type CallProofData,
   decodeZswapLocalState,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import {
   ChargedState,
   type CoinPublicKey,

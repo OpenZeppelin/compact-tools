@@ -21,7 +21,7 @@ let containersConfig = {
 /** Directories `DynamicProofServerContainer.start` was pointed at, in order. */
 const composeDirs: string[] = [];
 
-vi.mock('@midnight-ntwrk/testkit-js', () => ({
+vi.mock('@midnightntwrk/testkit-js', () => ({
   DynamicProofServerContainer: {
     start: vi.fn(async () => {
       composeDirs.push(containersConfig.proofServer.path);
@@ -45,7 +45,7 @@ vi.mock('@midnight-ntwrk/testkit-js', () => ({
 }));
 
 const { DynamicProofServerContainer, StaticProofServerContainer } =
-  await import('@midnight-ntwrk/testkit-js');
+  await import('@midnightntwrk/testkit-js');
 const { ProofServer } = await import('./proof-server.ts');
 
 const makeLogger = (): Logger => {

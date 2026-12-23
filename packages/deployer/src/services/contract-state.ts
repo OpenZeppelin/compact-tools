@@ -7,7 +7,7 @@
  * ledger one, so the conversion has exactly one home.
  */
 
-import type { ContractState as RuntimeContractState } from '@midnight-ntwrk/compact-runtime';
+import type { ContractState as RuntimeContractState } from '@midnightntwrk/compact-runtime-v1';
 import { ContractState as LedgerContractState } from '@midnightntwrk/ledger-v9';
 import { DeployError } from '../errors.ts';
 

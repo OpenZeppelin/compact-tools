@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import {
   createUnprovenDeployTx,
   submitTxAsync,
-} from '@midnight-ntwrk/midnight-js-contracts';
+} from '@midnightntwrk/midnight-js-contracts';
 import pino, { type Logger } from 'pino';
 import * as Rx from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,7 @@ vi.mock('./wallet/handler.ts', () => ({
   WalletHandler: { build: vi.fn() },
 }));
 
-vi.mock('@midnight-ntwrk/midnight-js-contracts', () => ({
+vi.mock('@midnightntwrk/midnight-js-contracts', () => ({
   createUnprovenDeployTx: vi.fn(),
   submitTxAsync: vi.fn(),
   verifierKeysEqual: (a: Uint8Array, b: Uint8Array) =>

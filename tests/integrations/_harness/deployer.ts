@@ -1,7 +1,7 @@
 import {
   inMemoryPrivateStateProvider,
   syncWallet,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import {
   Deployer,
   type DeployerOptions,

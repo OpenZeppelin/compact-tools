@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { CompiledContract, type Contract } from '@midnight-ntwrk/compact-js';
-import type { ZKConfigProvider } from '@midnight-ntwrk/midnight-js-types';
+import { CompiledContract, type Contract } from '@midnightntwrk/compact-js';
+import type { ZKConfigProvider } from '@midnightntwrk/midnight-js-types';
 import type { Types } from 'effect';
 import {
   type FileOrModuleRef,
@@ -124,7 +124,7 @@ export class Artifact {
     // as the one thing it is: an artifact an older compiler produced.
     if (!existsSync(resolve(artifactPath, MANIFEST_PATH))) {
       throw new ArtifactNotFoundError(
-        `${artifactPath} (missing ${MANIFEST_PATH}; compile with \`compact compile +0.36.0\`, which writes it)`,
+        `${artifactPath} (missing ${MANIFEST_PATH}; compile with \`compact compile +0.38.0\`, which writes it)`,
       );
     }
 

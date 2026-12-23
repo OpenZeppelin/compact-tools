@@ -23,7 +23,7 @@ function tsFiles(dir: string): string[] {
   return out;
 }
 
-const MIDNIGHT_JS = '@midnight-ntwrk/midnight-js';
+const MIDNIGHT_JS = '@midnightntwrk/midnight-js';
 
 /**
  * Dependency-wall enforcement (the CI guard from OQ6).

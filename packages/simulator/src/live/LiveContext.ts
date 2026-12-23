@@ -1,9 +1,9 @@
-import type { StateValue } from '@midnight-ntwrk/compact-runtime';
+import type { StateValue } from '@midnightntwrk/compact-runtime-v1';
 
 /**
  * The result shape the live adapter reads from a `callTx` invocation.
  *
- * Pinned against `@midnight-ntwrk/midnight-js-contracts`: the default
+ * Pinned against `@midnightntwrk/midnight-js-contracts`: the default
  * `handle.callTx[name](...args)` resolves to a `FinalizedCallTxData` whose
  * circuit return value lives at `.private.result`. A harness's
  * `FoundContract<C>['callTx']` is structurally assignable to this.

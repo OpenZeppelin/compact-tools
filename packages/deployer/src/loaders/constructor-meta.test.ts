@@ -11,7 +11,7 @@ import {
 
 const dts = (params: string) =>
   [
-    "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';",
+    "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';",
     'export declare class Contract<PS = any> {',
     '  initialState(context: __compactRuntime.ConstructorContext<PS>,',
     `               ${params}): __compactRuntime.ConstructorResult<PS>;`,

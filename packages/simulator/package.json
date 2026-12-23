@@ -43,9 +43,9 @@
     "clean": "git clean -fXd"
   },
   "devDependencies": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
-    "@midnight-ntwrk/midnight-js-contracts": "5.0.1",
-    "@midnight-ntwrk/midnight-js-types": "5.0.1",
+    "@midnightntwrk/compact-runtime-v1": "0.23.0",
+    "@midnightntwrk/midnight-js-contracts": "7.0.0-rc.1",
+    "@midnightntwrk/midnight-js-types": "7.0.0-rc.1",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
     "@tsconfig/node24": "^24.0.3",
@@ -56,15 +56,15 @@
     "vitest": "^5.1.1"
   },
   "peerDependencies": {
-    "@midnight-ntwrk/compact-runtime": "^0.21.0",
-    "@midnight-ntwrk/midnight-js-contracts": "^5.0.0",
-    "@midnight-ntwrk/midnight-js-types": "^5.0.0"
+    "@midnightntwrk/compact-runtime-v1": "^0.23.0",
+    "@midnightntwrk/midnight-js-contracts": "7.0.0-rc.1 || ^7.0.0",
+    "@midnightntwrk/midnight-js-types": "7.0.0-rc.1 || ^7.0.0"
   },
   "peerDependenciesMeta": {
-    "@midnight-ntwrk/midnight-js-contracts": {
+    "@midnightntwrk/midnight-js-contracts": {
       "optional": true
     },
-    "@midnight-ntwrk/midnight-js-types": {
+    "@midnightntwrk/midnight-js-types": {
       "optional": true
     }
   }

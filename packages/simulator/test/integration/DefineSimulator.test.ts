@@ -1,4 +1,4 @@
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SIMULATOR_FIELDS } from '../../src/factory/createSimulator.js';
 import {

@@ -4,7 +4,7 @@
 //!
 //! Each case builds its project in a temp directory: the specs, a `compact.toml`,
 //! `node_modules` linked to the engine's pinned runtime install (the built-in imports
-//! `@midnight-ntwrk/compact-runtime`), and, one level up, a fake installed package.
+//! `@midnightntwrk/compact-runtime-v1`), and, one level up, a fake installed package.
 
 #![cfg(unix)]
 
@@ -17,12 +17,12 @@ use tempfile::TempDir;
 
 use support::{first_messages, statuses};
 
-/// The engine fixture whose install holds `@midnight-ntwrk/compact-runtime` 0.21.0.
+/// The engine fixture whose install holds `@midnightntwrk/compact-runtime-v1` 0.23.0.
 fn runtime_install() -> PathBuf {
-    let install = support::fixture("../../../compact-engine/tests/fixtures/pin-0.21/node_modules");
+    let install = support::fixture("../../../compact-engine/tests/fixtures/pin-0.23/node_modules");
     assert!(
-        install.join("@midnight-ntwrk/compact-runtime").is_dir(),
-        "run `npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/pin-0.21` first"
+        install.join("@midnightntwrk/compact-runtime-v1").is_dir(),
+        "run `npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/pin-0.23` first"
     );
     install
 }

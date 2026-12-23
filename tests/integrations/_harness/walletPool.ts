@@ -1,7 +1,7 @@
 import type {
   EnvironmentConfiguration,
   MidnightWalletProvider,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import { WalletHandler } from '@openzeppelin/compact-deployer/wallet/handler';
 import {
   classifySeed,

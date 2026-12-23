@@ -1,4 +1,4 @@
-import type { MidnightWalletProvider } from '@midnight-ntwrk/testkit-js';
+import type { MidnightWalletProvider } from '@midnightntwrk/testkit-js';
 import pino from 'pino';
 import * as Rx from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';

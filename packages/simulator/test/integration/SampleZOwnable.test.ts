@@ -2,7 +2,7 @@ import {
   CompactTypeBytes,
   CompactTypeVector,
   persistentHash,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { ZswapCoinPublicKey } from '../fixtures/artifacts/SampleZOwnable/contract/index.js';

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileOrModuleRef } from '../config/schema.ts';
 import { ArtifactNotFoundError, ConfigError } from '../errors.ts';
 
-vi.mock('@midnight-ntwrk/compact-js', () => ({
+vi.mock('@midnightntwrk/compact-js', () => ({
   CompiledContract: {
     make: vi.fn((name: string, Ctor: unknown) => ({ name, Ctor })),
     withWitnesses: vi.fn((base: unknown, w: unknown) => ({
@@ -198,7 +198,7 @@ describe('Artifact.load — error paths', () => {
     expect((thrown as Error).message).toContain(
       'missing compiler/contract-manifest.json',
     );
-    expect((thrown as Error).message).toContain('compact compile +0.36.0');
+    expect((thrown as Error).message).toContain('compact compile +0.38.0');
   });
 
   it('should throw ConfigError when index does not export a Contract class', async () => {

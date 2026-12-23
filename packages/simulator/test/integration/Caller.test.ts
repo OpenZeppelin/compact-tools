@@ -1,7 +1,7 @@
 import type {
   CircuitContext,
   EncodedZswapLocalState,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { describe, expect, it } from 'vitest';
 import { FlatBase, type FlatWitnessSet } from './FlatSimulator.js';
 

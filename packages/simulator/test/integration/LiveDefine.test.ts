@@ -2,7 +2,7 @@ import {
   dummyContractAddress,
   type StateValue,
   type WitnessContext,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   clearLiveBackend,

@@ -3,7 +3,7 @@
  * the mocks, so a spec without a compact-mock binary can skip instead of failing to load.
  */
 
-import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
+import type { WitnessContext } from '@midnightntwrk/compact-runtime-v1';
 import { createSimulator } from '@openzeppelin/compact-simulator';
 import {
   ledger as claimedLedger,

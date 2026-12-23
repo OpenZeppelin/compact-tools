@@ -15,10 +15,10 @@ const MARK: &str = "// Written by compact-test. Do not edit.\n";
 /// of the project's check.
 const NO_CHECK: &str = "// @ts-nocheck\n";
 
-/// Checked: a project without `@midnight-ntwrk/compact-runtime` fails to resolve it
+/// Checked: a project without `@midnightntwrk/compact-runtime-v1` fails to resolve it
 /// instead of reading every runtime type as `any`.
 const INDEX: &str =
-    "import type {} from '@midnight-ntwrk/compact-runtime';\nexport * from './src/index.js';\n";
+    "import type {} from '@midnightntwrk/compact-runtime-v1';\nexport * from './src/index.js';\n";
 
 /// Writes the types set under `dir`: `index.ts`, and `src/<path>` for each of
 /// [`sources`] with `// @ts-nocheck` and the written-by line above the source text.
@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(
             fs::read_to_string(temp.path().join("index.ts")).unwrap(),
             "// Written by compact-test. Do not edit.\n\
-             import type {} from '@midnight-ntwrk/compact-runtime';\n\
+             import type {} from '@midnightntwrk/compact-runtime-v1';\n\
              export * from './src/index.js';\n"
         );
     }

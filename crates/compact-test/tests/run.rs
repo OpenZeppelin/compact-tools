@@ -210,10 +210,10 @@ fn an_empty_spec_file_fails() {
 
 #[test]
 fn a_compiled_contract_spec_runs_without_yarn() {
-    let install = support::fixture("../../../compact-engine/tests/fixtures/pin-0.21/node_modules");
+    let install = support::fixture("../../../compact-engine/tests/fixtures/pin-0.23/node_modules");
     assert!(
         install.is_dir(),
-        "run `npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/pin-0.21` first"
+        "run `npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/pin-0.23` first"
     );
     let report = support::run("contract");
     let counter = file(&report, "counter.test.ts");

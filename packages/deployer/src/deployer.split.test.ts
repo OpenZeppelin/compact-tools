@@ -2,11 +2,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  createUnprovenDeployTx,
-  submitTxAsync,
-} from '@midnight-ntwrk/midnight-js-contracts';
-import type { MidnightWalletProvider } from '@midnight-ntwrk/testkit-js';
-import {
   type MaintenanceUpdate,
   type Signature,
   type SignatureVerifyingKey,
@@ -15,6 +10,11 @@ import {
   type VerifierKeyInsert,
   verifySignature,
 } from '@midnightntwrk/ledger-v9';
+import {
+  createUnprovenDeployTx,
+  submitTxAsync,
+} from '@midnightntwrk/midnight-js-contracts';
+import type { MidnightWalletProvider } from '@midnightntwrk/testkit-js';
 import type { Logger } from 'pino';
 import * as Rx from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,7 +65,7 @@ vi.mock('./providers/proof-server.ts', () => ({
 
 vi.mock('./providers/build.ts', () => ({ buildProviders: vi.fn() }));
 
-vi.mock('@midnight-ntwrk/midnight-js-contracts', () => ({
+vi.mock('@midnightntwrk/midnight-js-contracts', () => ({
   createUnprovenDeployTx: vi.fn(),
   submitTxAsync: vi.fn(),
   verifierKeysEqual: (a: Uint8Array, b: Uint8Array) =>

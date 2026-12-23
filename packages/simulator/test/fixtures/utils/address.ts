@@ -1,7 +1,7 @@
 import {
   encodeCoinPublicKey,
   encodeContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import type * as Compact from '../artifacts/SampleZOwnable/contract/index.js';
 
 const PREFIX_ADDRESS = '0200';

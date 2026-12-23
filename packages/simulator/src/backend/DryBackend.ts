@@ -1,7 +1,7 @@
 import type {
   CoinPublicKey,
   StateValue,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import type { Signers } from '../signers/Signers.js';
 import type { Backend, BackendKind, CircuitKind } from './Backend.js';
 

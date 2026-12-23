@@ -6,12 +6,12 @@
  * makes about which circuits to insert comes from here.
  */
 
-import { verifierKeysEqual } from '@midnight-ntwrk/midnight-js-contracts';
-import type { PublicDataProvider } from '@midnight-ntwrk/midnight-js-types';
 import {
   ContractState as LedgerContractState,
   type SignatureVerifyingKey,
 } from '@midnightntwrk/ledger-v9';
+import { verifierKeysEqual } from '@midnightntwrk/midnight-js-contracts';
+import type { PublicDataProvider } from '@midnightntwrk/midnight-js-types';
 import { ConfigError, FragmentDeployError } from '../errors.ts';
 import type { ArtifactKeys } from '../loaders/artifact.ts';
 import { operationNames } from './contract-state.ts';

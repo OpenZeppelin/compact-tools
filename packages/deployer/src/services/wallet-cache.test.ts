@@ -9,11 +9,11 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { EnvironmentConfiguration } from '@midnight-ntwrk/testkit-js';
+import type { EnvironmentConfiguration } from '@midnightntwrk/testkit-js';
 import {
   WalletFactory,
   WalletSaveStateProvider,
-} from '@midnight-ntwrk/testkit-js';
+} from '@midnightntwrk/testkit-js';
 import { DustWallet } from '@midnightntwrk/wallet-sdk-dust-wallet';
 import { UnshieldedWallet } from '@midnightntwrk/wallet-sdk-unshielded-wallet';
 import type { Logger } from 'pino';
@@ -34,7 +34,7 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-vi.mock('@midnight-ntwrk/testkit-js', () => ({
+vi.mock('@midnightntwrk/testkit-js', () => ({
   DEFAULT_WALLET_STATE_DIRECTORY: './.states',
   WalletFactory: {
     createShieldedWallet: vi.fn(() => ({ tag: 'shielded-fresh' })),

@@ -304,7 +304,7 @@ fn committed_artifacts_match_the_sample_contracts() {
     assert!(
         manifest == actual,
         "a sample contract changed since the committed artifacts were compiled. From the \
-         repo root, run `cargo run -p compact-build --bin compact-compiler -- +0.36.0 \
+         repo root, run `cargo run -p compact-build --bin compact-compiler -- +0.38.0 \
          --src packages/simulator/test/fixtures/sample-contracts --out \
          crates/compact-simulate/tests/fixtures/artifacts --skip-zk`, check that each \
          `contract/index.js` exists, and write the `sha256sum` of each sample contract, \
@@ -322,7 +322,11 @@ fn json(path: &std::path::Path) -> serde_json::Value {
 fn the_guard_fixture_pins_the_package_runtime() {
     let fixture = json(&support::fixtures().join("package-specs/package.json"));
     let package = json(&support::package_dir().join("package.json"));
-    let name = "@midnight-ntwrk/compact-runtime";
+    let name = "@midnightntwrk/compact-runtime-v1";
+    assert!(
+        fixture["dependencies"][name].is_string(),
+        "package-specs/package.json has no {name}"
+    );
     assert_eq!(
         fixture["dependencies"][name], package["devDependencies"][name],
         "update package-specs/package.json and its lock with the package's pin"

@@ -8,7 +8,7 @@
 import type {
   CircuitContext,
   WitnessContext,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import {
   composePrivateState,
   composeWitnesses,

@@ -1,12 +1,12 @@
 import { existsSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
-import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
+import { ContractState } from '@midnightntwrk/ledger-v9';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
+import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
 import {
   inMemoryPrivateStateProvider,
   syncWallet,
-} from '@midnight-ntwrk/testkit-js';
-import { ContractState } from '@midnightntwrk/ledger-v9';
+} from '@midnightntwrk/testkit-js';
 import {
   Deployer,
   type DeployResult,

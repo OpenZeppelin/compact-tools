@@ -48,7 +48,7 @@
     "clean": "git clean -fXd"
   },
   "devDependencies": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnightntwrk/compact-runtime-v1": "0.23.0",
     "@midnightntwrk/ledger-v9": "1.0.2",
     "@tsconfig/node24": "^24.0.3",
     "@types/node": "26.1.2",
@@ -60,7 +60,7 @@
     "@openzeppelin/compact-launcher": "workspace:^"
   },
   "peerDependencies": {
-    "@midnight-ntwrk/compact-runtime": "^0.21.0",
+    "@midnightntwrk/compact-runtime-v1": "^0.23.0",
     "@midnightntwrk/ledger-v9": "^1.0.0-rc.5"
   }
 }

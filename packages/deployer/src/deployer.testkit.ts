@@ -6,7 +6,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { MidnightWalletProvider } from '@midnight-ntwrk/testkit-js';
+import type { MidnightWalletProvider } from '@midnightntwrk/testkit-js';
 import pino, { type Logger } from 'pino';
 import * as Rx from 'rxjs';
 import { type Mock, vi } from 'vitest';

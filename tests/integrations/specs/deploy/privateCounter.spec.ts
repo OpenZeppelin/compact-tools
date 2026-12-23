@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { inMemoryPrivateStateProvider } from '@midnight-ntwrk/testkit-js';
+import { inMemoryPrivateStateProvider } from '@midnightntwrk/testkit-js';
 import type { DeployResult } from '@openzeppelin/compact-deployer/deployer';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deployFixture } from '../../_harness/deployer.ts';

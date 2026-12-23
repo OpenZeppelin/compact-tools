@@ -1,5 +1,5 @@
 /**
- * Builds the fixture mocks with the compact-mock under test: `build +0.36.0 --skip-zk` over
+ * Builds the fixture mocks with the compact-mock under test: `build +0.38.0 --skip-zk` over
  * `fixtures/compact.toml`, which writes them to the ignored `src/<dir>/test/artifacts/`. Runs as
  * Vitest's globalSetup and as `yarn compile:fixtures`.
  */
@@ -19,7 +19,7 @@ export const CONFIG = join(FIXTURES, 'compact.toml');
 
 // Generated artifacts assert the runtime minor at load time, so the compiler must match the
 // installed compact-runtime. COMPACTC_VERSION overrides it.
-export const COMPILER_VERSION = process.env.COMPACTC_VERSION ?? '0.36.0';
+export const COMPILER_VERSION = process.env.COMPACTC_VERSION ?? '0.38.0';
 
 async function buildFixtures(binary: string): Promise<void> {
   try {
