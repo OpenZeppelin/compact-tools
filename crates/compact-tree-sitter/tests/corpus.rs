@@ -162,6 +162,7 @@ fn in_repo_corpus_parses_without_defects() {
         root.join("tests/integrations/fixtures"),
         root.join("examples"),
         root.join("packages/simulator/test/fixtures/sample-contracts"),
+        root.join("crates/compact-lsp/tests/fixtures/toolchain"),
     ]);
 
     assert!(!files.is_empty(), "the repository ships Compact sources");

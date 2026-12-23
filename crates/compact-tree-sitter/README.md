@@ -49,7 +49,7 @@ CI regenerates and fails on any diff under `crates/compact-tree-sitter/src`.
 
 | Grammar | Compact language | Compact toolchain |
 |---------|------------------|-------------------|
-| 0.2.x   | 0.23.0 – 0.28.0  | 0.31.1 – 0.36.1   |
+| 0.2.x   | 0.23.0 – 0.30.0  | 0.31.1 – 0.38.0   |
 
 ## Tests
 

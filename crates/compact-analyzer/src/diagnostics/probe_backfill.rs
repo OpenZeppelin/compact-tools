@@ -260,13 +260,15 @@ fn cases() -> Vec<Case> {
             ),
             reject: None,
         },
+        // 32 bytes of payload, plus the two version bytes language 0.30.0 adds. Every
+        // language that has `serialize` accepts the longer buffer.
         Case {
             symbol: "serialize",
             gate: GATE_0_26_0,
             accept: probe!(
                 "n: Bytes<32>",
-                "Bytes<32>",
-                "serialize<ShieldedSpend, 32>(ShieldedSpend { nullifier: n })"
+                "Bytes<34>",
+                "serialize<ShieldedSpend, 34>(ShieldedSpend { nullifier: n })"
             ),
             reject: Some(field_call!("serialize<Field, 32>(x)")),
         },
@@ -274,9 +276,9 @@ fn cases() -> Vec<Case> {
             symbol: "deserialize",
             gate: GATE_0_26_0,
             accept: probe!(
-                "b: Bytes<32>",
+                "b: Bytes<34>",
                 "Bytes<32>",
-                "deserialize<ShieldedSpend, 32>(b).nullifier"
+                "deserialize<ShieldedSpend, 34>(b).nullifier"
             ),
             reject: Some(field_call!("deserialize<Field, 32>(x)")),
         },
@@ -331,6 +333,40 @@ fn test_probe_backfill_gates() {
     eprintln!(
         "backfill probes: {} symbols checked on language {language}",
         cases.len()
+    );
+}
+
+/// `serialize` fits an event in its listed size below language 0.30.0, and needs two
+/// more bytes from it on.
+#[test]
+fn test_probe_serialized_size() {
+    let Some(engine) = probe_engine() else {
+        return;
+    };
+    let language = probe_language(&engine);
+    let stderr = compile_probe(
+        &engine,
+        probe!(
+            "n: Bytes<32>",
+            "Bytes<32>",
+            "serialize<ShieldedSpend, 32>(ShieldedSpend { nullifier: n })"
+        ),
+    );
+    let expected = if language >= LanguageVersion::new(0, 30, 0) {
+        "actual serialized size 34 exceeds specified length 32"
+    } else if language >= LanguageVersion::new(0, 26, 0) {
+        ""
+    } else {
+        "unbound identifier"
+    };
+    assert_eq!(
+        stderr.contains("Exception"),
+        !expected.is_empty(),
+        "language {language}:\n{stderr}"
+    );
+    assert!(
+        stderr.contains(expected),
+        "should be `{expected}` on language {language}:\n{stderr}"
     );
 }
 
