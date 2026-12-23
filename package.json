@@ -26,6 +26,7 @@
     "@midnightntwrk/compact-runtime-v1": "0.23.0",
     "@midnightntwrk/testkit-js": "7.0.0-rc.1",
     "@openzeppelin/compact-deployer": "workspace:^",
+    "@openzeppelin/compact-simulator": "workspace:^",
     "@tsconfig/node24": "24.0.3",
     "@types/node": "26.1.2",
     "@vitest/coverage-v8": "5.1.1",

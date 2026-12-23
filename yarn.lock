@@ -2837,6 +2837,7 @@ __metadata:
     "@midnightntwrk/compact-runtime-v1": "npm:0.23.0"
     "@midnightntwrk/testkit-js": "npm:7.0.0-rc.1"
     "@openzeppelin/compact-deployer": "workspace:^"
+    "@openzeppelin/compact-simulator": "workspace:^"
     "@tsconfig/node24": "npm:24.0.3"
     "@types/node": "npm:26.1.2"
     "@vitest/coverage-v8": "npm:5.1.1"

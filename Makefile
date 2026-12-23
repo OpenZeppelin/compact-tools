@@ -24,6 +24,8 @@ COUNTER_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/Counter/contract/index.js
 PRIVATE_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/PrivateCounter/contract/index.js
 FRAGMENTED_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/Fragmented/contract/index.js
 CONSTRUCTOR_ONLY_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/ConstructorOnly/contract/index.js
+MINT_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/Mint/contract/index.js
+KEY_PAIR_OUT := $(INTEGRATION_DIR)/fixtures/artifacts/KeyPair/contract/index.js
 
 .PHONY: help \
         build test types lint lint-fix clean \
@@ -106,7 +108,7 @@ env-status:
 # Each fixture depends on its .compact source and on this Makefile, so a
 # COMPACTC_VERSION bump recompiles instead of reusing old artifacts.
 
-compile: $(COUNTER_OUT) $(PRIVATE_OUT) $(FRAGMENTED_OUT) $(CONSTRUCTOR_ONLY_OUT)
+compile: $(COUNTER_OUT) $(PRIVATE_OUT) $(FRAGMENTED_OUT) $(CONSTRUCTOR_ONLY_OUT) $(MINT_OUT) $(KEY_PAIR_OUT)
 
 $(COUNTER_OUT): $(INTEGRATION_DIR)/fixtures/Counter.compact Makefile
 	compact compile +$(COMPACTC_VERSION) $< $(INTEGRATION_DIR)/fixtures/artifacts/Counter
@@ -120,6 +122,12 @@ $(FRAGMENTED_OUT): $(INTEGRATION_DIR)/fixtures/Fragmented.compact Makefile
 $(CONSTRUCTOR_ONLY_OUT): $(INTEGRATION_DIR)/fixtures/ConstructorOnly.compact Makefile
 	compact compile +$(COMPACTC_VERSION) $< $(INTEGRATION_DIR)/fixtures/artifacts/ConstructorOnly
 
+$(MINT_OUT): $(INTEGRATION_DIR)/fixtures/Mint.compact Makefile
+	compact compile +$(COMPACTC_VERSION) $< $(INTEGRATION_DIR)/fixtures/artifacts/Mint
+
+$(KEY_PAIR_OUT): $(INTEGRATION_DIR)/fixtures/KeyPair.compact Makefile
+	compact compile +$(COMPACTC_VERSION) $< $(INTEGRATION_DIR)/fixtures/artifacts/KeyPair
+
 # ── End-to-end integration test ────────────────────────────────────────
 #
 # Runs the whole pipeline in one /bin/sh invocation (note the `\`
@@ -129,7 +137,7 @@ $(CONSTRUCTOR_ONLY_OUT): $(INTEGRATION_DIR)/fixtures/ConstructorOnly.compact Mak
 # handler.
 
 # `build` is a prerequisite, not part of the chain: the specs import the
-# deployer from `dist/`, and a build failure should not bring a stack up
+# packages from `dist/`, and a build failure should not bring a stack up
 # only to tear it down again.
 test-integration: build
 	@trap '$(MAKE) env-down' EXIT; \

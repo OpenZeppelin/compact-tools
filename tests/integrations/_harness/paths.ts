@@ -21,7 +21,9 @@ export type FixtureArtifact =
   | 'Counter'
   | 'PrivateCounter'
   | 'Fragmented'
-  | 'ConstructorOnly';
+  | 'ConstructorOnly'
+  | 'Mint'
+  | 'KeyPair';
 
 /** Throw with the compile hint when `name`'s artifact is not on disk yet. */
 export function requireArtifact(name: FixtureArtifact): void {

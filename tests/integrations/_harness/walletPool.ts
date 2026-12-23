@@ -12,10 +12,10 @@ import { localNetworkConfig } from './network.ts';
 import { ROOT_DIR } from './paths.ts';
 
 /**
- * Aliases mapped to slots in the deployer's `LOCAL_PREFUNDED_SEEDS`, the
- * accounts `midnight-node --preset=dev` funds at genesis. Slot 0 is
- * `TEST_MNEMONIC` (routed through `FluentWalletBuilder.withMnemonic`);
- * slots 1..4 are hex seeds (`withSeed`).
+ * Aliases mapped to slots in the deployer's `LOCAL_PREFUNDED_SEEDS`. Slot 0
+ * is `TEST_MNEMONIC` (routed through `FluentWalletBuilder.withMnemonic`);
+ * slots 1..4 are hex seeds (`withSeed`). `midnight-node --preset=dev` funds
+ * all of them at genesis except `DAVE`, which cannot pay for a transaction.
  */
 export const PREFUNDED_SLOTS = {
   DEPLOYER: 0,
