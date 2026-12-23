@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { CompiledContract, type Contract } from '@midnightntwrk/compact-js';
+import { checkRuntimeVersion } from '@midnightntwrk/compact-runtime-v1';
 import type { ZKConfigProvider } from '@midnightntwrk/midnight-js-types';
 import type { Types } from 'effect';
 import {
@@ -27,6 +28,12 @@ import { LoaderContext } from './context.ts';
 const MANIFEST_PATH = 'compiler/contract-manifest.json';
 
 const CONTRACT_INFO_PATH = 'compiler/contract-info.json';
+
+/** The compiler that emits code for the pinned compact-runtime. */
+const COMPILE_COMMAND = 'compact compile +0.38.0';
+
+/** The on-chain runtime of ledger 9. The pinned packages export no such value. */
+const ONCHAIN_RUNTIME_VERSION = '4.0';
 
 type AnyContract = Contract.Any;
 type AnyWitnesses = Contract.Witnesses<AnyContract>;
@@ -90,7 +97,7 @@ export class Artifact {
     return keys;
   }
 
-  /** Resolve, validate, and import the bundle. Throws {@link ArtifactNotFoundError} on missing dir/entry/keys/zkir/manifest. */
+  /** Resolve, validate, and import the bundle. Throws {@link ArtifactNotFoundError} on missing dir/entry/keys/zkir/manifest, {@link ConfigError} on another compact-runtime or ledger. */
   static async load(opts: LoadArtifactOptions): Promise<Artifact> {
     const { rootDir, artifactsDir, artifact, contractName, witnesses } = opts;
     const ctx = new LoaderContext(rootDir);
@@ -124,9 +131,10 @@ export class Artifact {
     // as the one thing it is: an artifact an older compiler produced.
     if (!existsSync(resolve(artifactPath, MANIFEST_PATH))) {
       throw new ArtifactNotFoundError(
-        `${artifactPath} (missing ${MANIFEST_PATH}; compile with \`compact compile +0.38.0\`, which writes it)`,
+        `${artifactPath} (missing ${MANIFEST_PATH}; compile with \`${COMPILE_COMMAND}\`, which writes it)`,
       );
     }
+    checkArtifactRuntime(artifactPath);
 
     const circuitNames = hasProofAssets ? collectCircuitNames(zkirDir) : [];
     const Ctor = await importContractCtor(ctx, entry);
@@ -209,6 +217,51 @@ function buildCompiledContract(input: {
 interface ArtifactModule {
   Contract?: Types.Ctor<AnyContract>;
   default?: { Contract?: Types.Ctor<AnyContract> };
+}
+
+/**
+ * Refuse an artifact built for another compact-runtime or another ledger. The
+ * generated code checks the runtime too, but against the package it imports,
+ * which an older compiler names differently and the project may still have
+ * installed.
+ */
+function checkArtifactRuntime(artifactPath: string): void {
+  let manifest: ArtifactManifest | null;
+  try {
+    manifest = JSON.parse(
+      readFileSync(resolve(artifactPath, MANIFEST_PATH), 'utf8'),
+    );
+  } catch {
+    // midnight-js reports an unreadable manifest on the first key read.
+    return;
+  }
+  const version = manifest?.['runtime-version'];
+  if (typeof version === 'string') {
+    try {
+      checkRuntimeVersion(version);
+    } catch (e) {
+      throw new ConfigError(
+        `Artifact at ${artifactPath} is built for another compact-runtime (${(e as Error).message}). Recompile with \`${COMPILE_COMMAND}\`.`,
+        { cause: e },
+      );
+    }
+  }
+  // Both ledger modes of one compiler write the same `runtime-version`.
+  const onchain = manifest?.['onchain-runtime-version'];
+  if (
+    typeof onchain === 'string' &&
+    onchain.split('.', 2).join('.') !== ONCHAIN_RUNTIME_VERSION
+  ) {
+    throw new ConfigError(
+      `Artifact at ${artifactPath} is built for another ledger (on-chain runtime ${onchain}, the deployer runs ${ONCHAIN_RUNTIME_VERSION}). Recompile with \`${COMPILE_COMMAND}\`, without \`--feature-ledger-10\`.`,
+    );
+  }
+}
+
+/** The fields {@link checkArtifactRuntime} reads, unvalidated. */
+interface ArtifactManifest {
+  'runtime-version'?: unknown;
+  'onchain-runtime-version'?: unknown;
 }
 
 /**
