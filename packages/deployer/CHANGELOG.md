@@ -10,15 +10,15 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** Artifacts are compiled with `compact compile +0.38.0`, without `--feature-ledger-10`. `Artifact.load` throws `ConfigError` for an artifact of another runtime or ledger, also when the old runtime package is still installed (#PR)
-- **Breaking:** Recompiling from 0.36 rotates some verifier keys, among them those of circuits that mint, serialize or deserialize. A 0.38 circuit fails on, or misreads, a value a 0.36 circuit serialized, so a contract that stores such values needs a migration or a redeploy, not only a key update (#PR)
-- **Breaking:** The Midnight packages move to the `@midnightntwrk` scope, no hyphen. `DeployerOptions` takes the wallet and private-state providers of the new packages (#PR)
+- **Breaking:** Artifacts are compiled with `compact compile +0.38.0`, without `--feature-ledger-10`. `Artifact.load` throws `ConfigError` for an artifact of another runtime or ledger, also when the old runtime package is still installed (#268)
+- **Breaking:** Recompiling from 0.36 rotates some verifier keys, among them those of circuits that mint, serialize or deserialize. A 0.38 circuit fails on, or misreads, a value a 0.36 circuit serialized, so a contract that stores such values needs a migration or a redeploy, not only a key update (#268)
+- **Breaking:** The Midnight packages move to the `@midnightntwrk` scope, no hyphen. `DeployerOptions` takes the wallet and private-state providers of the new packages (#268)
   - `@midnight-ntwrk/compact-runtime` is now `@midnightntwrk/compact-runtime-v1` `0.23.0`
   - `@midnightntwrk/midnight-js-*` and `@midnightntwrk/testkit-js` `7.0.0-rc.1`
   - `@midnightntwrk/compact-js` `6.2.0-rc.0`
-- **Breaking:** A proof server URL that redirects is refused, so `proof_server` must name the final address. A 429 answer is now retried (#PR)
-- **Breaking:** Contracts compiled with 0.38.0 need proof server `9.0.2` or newer, which `proof_server = "auto"` now boots. `9.0.1` answers `/prove` with a 500 for a circuit that computes a Jubjub point and takes none (#PR)
-- The one-copy pins are `@midnightntwrk/ledger-v9` `1.0.2` and `@midnightntwrk/onchain-runtime-v4` `4.0.2`. Drop the `@midnight-ntwrk/platform-js` one (#PR)
+- **Breaking:** A proof server URL that redirects is refused, so `proof_server` must name the final address. A 429 answer is now retried (#268)
+- **Breaking:** Contracts compiled with 0.38.0 need proof server `9.0.2` or newer, which `proof_server = "auto"` now boots. `9.0.1` answers `/prove` with a 500 for a circuit that computes a Jubjub point and takes none (#268)
+- The one-copy pins are `@midnightntwrk/ledger-v9` `1.0.2` and `@midnightntwrk/onchain-runtime-v4` `4.0.2`. Drop the `@midnight-ntwrk/platform-js` one (#268)
 
 ### Fixed
 
