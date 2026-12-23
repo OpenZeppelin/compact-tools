@@ -1,4 +1,4 @@
-//! The exit test: one compiled contract, unmodified, run on three pinned runtimes, prints
+//! The exit test: one compiled contract, unmodified, run on four pinned runtimes, prints
 //! what Node prints. The references in `node.out` come from Node, never from the engine;
 //! `tests/fixtures/README.md` has the compile, install and bless commands.
 
@@ -53,6 +53,11 @@ fn assert_matches_node(pin: &str, case: &str) {
     );
     assert_eq!(output.stdout, node_out(case));
     assert_eq!(support::tree_hash(&tree), before, "{pin} changed");
+}
+
+#[test]
+fn pin_0_23_matches_node() {
+    assert_matches_node("pin-0.23", "pin-0.23");
 }
 
 #[test]
@@ -134,41 +139,72 @@ fn four_concurrent_runs_of_one_pin_print_the_same_bytes() {
     }
 }
 
-/// The frames of the contract's uncaught failed assert, as file, line and column.
-fn failed_assert_frames(external_source_maps: bool) -> Vec<(String, u32, u32)> {
-    let dir = support::fixture("pin-0.21");
-    support::require_installed(&dir).unwrap_or_else(|error| panic!("{error}"));
-    let error = compact_engine::run(move |builder| {
-        let mut runtime = builder
-            .project_root(dir)
-            .console(Console::Capture)
-            .external_source_maps(external_source_maps)
-            .build()?;
-        runtime.run_main_module(Path::new("fails-assert.mjs"))?;
-        Ok::<_, EngineError>(())
-    })
-    .unwrap()
-    .unwrap_err();
-    let EngineError::Script(error) = error else {
-        panic!("not a script error: {error:?}");
-    };
-    let ScriptError {
-        name,
-        message,
-        frames,
-        ..
-    } = *error;
-    assert_eq!(name.as_deref(), Some("CompactError"));
-    assert_eq!(message, "failed assert: already incremented");
-    frames
-        .into_iter()
-        .take(3)
-        .map(
-            |Frame {
-                 url, line, column, ..
-             }| (url.unwrap(), line.unwrap(), column.unwrap()),
-        )
-        .collect()
+/// A pin whose `fails-assert.mjs` leaves the contract's failed assert uncaught.
+struct AssertPin {
+    dir: &'static str,
+    runtime: &'static str,
+    /// Line and column of the two contract frames in `contract/index.js`.
+    generated: [(u32, u32); 2],
+}
+
+const ASSERT_PINS: [AssertPin; 2] = [
+    AssertPin {
+        dir: "pin-0.23",
+        runtime: "@midnightntwrk/compact-runtime-v1",
+        generated: [(298, 22), (218, 37)],
+    },
+    AssertPin {
+        dir: "pin-0.21",
+        runtime: "@midnight-ntwrk/compact-runtime",
+        generated: [(238, 22), (158, 37)],
+    },
+];
+
+impl AssertPin {
+    /// The runtime's frame, then the contract's two frames in `file` at `positions`.
+    fn expected(&self, file: &str, positions: [(u32, u32); 2]) -> Vec<(String, u32, u32)> {
+        let runtime = format!("{}/node_modules/{}/dist/error.js", self.dir, self.runtime);
+        let mut frames = vec![(fixture_url(&runtime), 41, 15)];
+        frames.extend(positions.map(|(line, column)| (fixture_url(file), line, column)));
+        frames
+    }
+
+    /// The first three frames of the failed assert, as file, line and column.
+    fn frames(&self, external_source_maps: bool) -> Vec<(String, u32, u32)> {
+        let dir = support::fixture(self.dir);
+        support::require_installed(&dir).unwrap_or_else(|error| panic!("{error}"));
+        let error = compact_engine::run(move |builder| {
+            let mut runtime = builder
+                .project_root(dir)
+                .console(Console::Capture)
+                .external_source_maps(external_source_maps)
+                .build()?;
+            runtime.run_main_module(Path::new("fails-assert.mjs"))?;
+            Ok::<_, EngineError>(())
+        })
+        .unwrap()
+        .unwrap_err();
+        let EngineError::Script(error) = error else {
+            panic!("not a script error: {error:?}");
+        };
+        let ScriptError {
+            name,
+            message,
+            frames,
+            ..
+        } = *error;
+        assert_eq!(name.as_deref(), Some("CompactError"));
+        assert_eq!(message, "failed assert: already incremented");
+        frames
+            .into_iter()
+            .take(3)
+            .map(
+                |Frame {
+                     url, line, column, ..
+                 }| (url.unwrap(), line.unwrap(), column.unwrap()),
+            )
+            .collect()
+    }
 }
 
 fn fixture_url(name: &str) -> String {
@@ -178,34 +214,18 @@ fn fixture_url(name: &str) -> String {
 
 #[test]
 fn contract_frames_stay_in_index_js_without_source_maps() {
-    let contract = fixture_url("pin-0.21/contract/index.js");
-    assert_eq!(
-        failed_assert_frames(false),
-        [
-            (
-                fixture_url("pin-0.21/node_modules/@midnight-ntwrk/compact-runtime/dist/error.js"),
-                41,
-                15
-            ),
-            (contract.clone(), 238, 22),
-            (contract, 158, 37),
-        ]
-    );
+    for pin in ASSERT_PINS {
+        let contract = format!("{}/contract/index.js", pin.dir);
+        assert_eq!(pin.frames(false), pin.expected(&contract, pin.generated));
+    }
 }
 
 #[test]
 fn the_compilers_map_sends_contract_frames_to_counter_compact() {
-    let source = fixture_url("Counter.compact");
-    assert_eq!(
-        failed_assert_frames(true),
-        [
-            (
-                fixture_url("pin-0.21/node_modules/@midnight-ntwrk/compact-runtime/dist/error.js"),
-                41,
-                15
-            ),
-            (source.clone(), 10, 22),
-            (source, 12, 2),
-        ]
-    );
+    for pin in ASSERT_PINS {
+        assert_eq!(
+            pin.frames(true),
+            pin.expected("Counter.compact", [(10, 22), (12, 2)])
+        );
+    }
 }

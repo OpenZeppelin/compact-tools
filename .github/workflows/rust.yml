@@ -38,7 +38,7 @@ jobs:
 
       - name: Install the engine and simulator fixtures
         run: |
-          for fixture in crates/compact-engine/tests/fixtures/pin-0.21 crates/compact-engine/tests/fixtures/pin-0.19 crates/compact-engine/tests/fixtures/pin-0.16 crates/compact-simulate/tests/fixtures/package-specs; do
+          for fixture in crates/compact-engine/tests/fixtures/pin-0.23 crates/compact-engine/tests/fixtures/pin-0.21 crates/compact-engine/tests/fixtures/pin-0.19 crates/compact-engine/tests/fixtures/pin-0.16 crates/compact-simulate/tests/fixtures/package-specs; do
             npm ci --ignore-scripts --no-audit --no-fund --prefix "$fixture"
           done
 

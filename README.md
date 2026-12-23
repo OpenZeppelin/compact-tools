@@ -118,7 +118,7 @@ Rust crates: `cargo test --workspace` needs the `compact-engine` and `compact-si
 fixture installs first, as CI does. From the root:
 
 ```bash
-for pin in pin-0.21 pin-0.19 pin-0.16; do
+for pin in pin-0.23 pin-0.21 pin-0.19 pin-0.16; do
   npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/$pin
 done
 npm ci --ignore-scripts --no-audit --no-fund --prefix crates/compact-simulate/tests/fixtures/package-specs

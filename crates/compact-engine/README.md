@@ -2,7 +2,7 @@
 
 An embedded V8 that runs JavaScript and TypeScript with no Node process. It loads the
 compiler's emitted `contract/index.js`, the project's installed
-`@midnight-ntwrk/compact-runtime` and its wasm, and a project's own modules. Not
+`@midnightntwrk/compact-runtime-v1` and its wasm, and a project's own modules. Not
 published: the Rust tools built on it ship as binaries.
 
 It is a library and nothing more:
@@ -16,9 +16,10 @@ It is a library and nothing more:
 An unmodified compiled contract, its runtime and the runtime's wasm print the same bytes
 as Node 24.15.0 for each pinned runtime:
 
-| Compiler | `@midnight-ntwrk/compact-runtime` | Result |
+| Compiler | Runtime | Result |
 |---|---|---|
-| 0.36.0 | 0.21.0 | identical to Node |
+| 0.38.0 | `@midnightntwrk/compact-runtime-v1` 0.23.0 | identical to Node |
+| 0.36.0 | `@midnight-ntwrk/compact-runtime` 0.21.0 | identical to Node |
 | 0.34.0 | 0.19.0 | identical to Node |
 | 0.31.0 | 0.16.0 | identical to Node |
 | 0.36.0 | 0.16.0 | Node's version-mismatch error |
@@ -90,8 +91,9 @@ export circuit incOnce(): [] {
 }
 ```
 
-The compiler's JavaScript is committed as `pin-0.21/contract/index.js`, beside an install
-of the runtime it targets. From `tests/fixtures`:
+The example runs the 0.36.0 pin. The compiler's JavaScript is committed as
+`pin-0.21/contract/index.js`, beside an install of the runtime it targets. From
+`tests/fixtures`:
 
 ```sh
 compact compile +0.36.0 --skip-zk Counter.compact out
@@ -611,13 +613,13 @@ Moving the `deno_core` pin:
 ## Tests
 
 ```sh
-for pin in pin-0.21 pin-0.19 pin-0.16; do
+for pin in pin-0.23 pin-0.21 pin-0.19 pin-0.16; do
   npm ci --ignore-scripts --prefix crates/compact-engine/tests/fixtures/$pin
 done
 cargo test -p compact-engine
 ```
 
-- From the repo root. The exit tests need the three pinned runtime installs; without
+- From the repo root. The exit tests need the four pinned runtime installs; without
   them they fail with the `npm ci` command to run. CI runs the same installs before
   `cargo test --workspace`.
 - Expected output comes from Node 24.15.0 or vitest 5.0.1, never from the engine, and no
