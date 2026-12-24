@@ -121,6 +121,11 @@ The publish workflow enforces this order: it stops before building or tagging
 anything when a `workspace:` dependency is not on npm at the version in the
 checkout.
 
+It does not check `compact-mocker` for `compact-cli`, which runs the mocker when
+`compact.toml` has a `[mock]` table but does not depend on it. Publish
+`compact-mocker` before the first `compact-cli` that reads `[mock]`, or the
+install command in its `MockerNotInstalledError` fails.
+
 After the first release, each package versions on its own: a release of one
 re-publishes none of the others. `compact-linter`, `compact-profiler` and
 `compact-mocker` take `compact-launcher` at `^<version>`, so a launcher patch

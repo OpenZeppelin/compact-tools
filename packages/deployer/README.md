@@ -110,6 +110,7 @@ The node rejects a deploy tx above the per-block extrinsic limit with `1010: Inv
 A split deploy writes `status: "partial"` (address, txId, `circuitsOnChain`, `circuitsPending`). Re-running the same command resumes it from chain state, not from the record.
 
 - Resume is refused with exit 2 unless the recorded address exists, its committee holds this signing key, and every on-chain key matches the artifact.
+- Finish a `partial` deploy before you move to another compiler or to a deployer that needs one. The recompile can change a key that is already on chain, and `--force` is then the only way on.
 - Exit 8 means the deploy tx was not seen within `--tx-timeout`. It may still be landing, so check the address on an explorer before reaching for `--force`.
 - If every circuit is on chain but the indexer never serves the deploy tx, copy `txHash` and `blockHeight` from an explorer into the record and re-run. That confirms without a new transaction.
 - `--force` on a `partial` head abandons it and deploys a new contract at a new address.
