@@ -54,8 +54,7 @@ compact-test
 
 ## Version
 
-- `VERSION` is the `version` of `packages/simulator/package.json`, `0.6.0`. A test
-  pins the two together.
+- `VERSION` is the `version` of `packages/simulator/package.json`, read at build time.
 - The sources are this checkout's `packages/simulator/src`. They can be ahead of the npm
   release that carries the same version number.
 
@@ -75,7 +74,7 @@ decides:
 The notice, with an installed 0.5.0:
 
 ```text
-compact-test: specs get the built-in @openzeppelin/compact-simulator 0.6.0; the installed 0.5.0 at /path/to/project/node_modules/@openzeppelin/compact-simulator is not loaded (set [test] simulator = "installed" to load it)
+compact-test: specs get the built-in @openzeppelin/compact-simulator <VERSION>; the installed 0.5.0 at /path/to/project/node_modules/@openzeppelin/compact-simulator is not loaded (set [test] simulator = "installed" to load it)
 ```
 
 - It goes to stderr, once per run. stdout, the JSON report and the exit code are the
