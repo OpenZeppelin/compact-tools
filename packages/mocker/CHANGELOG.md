@@ -8,6 +8,8 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.1.0 (2026-12-28)
+
 ### Added
 
 - `compact-mock` bin, a launcher that downloads the [`compact-mock`](https://github.com/OpenZeppelin/compact-tools/tree/main/crates/compact-mock) release binary for the host, verifies its SHA-256 against the package's `checksums.txt`, caches it, and runs it (#247)

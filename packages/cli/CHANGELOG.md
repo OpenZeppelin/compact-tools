@@ -9,6 +9,8 @@ Releases before this file see the `compact-cli/v*` tags.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-28)
+
 ### Added
 
 - `compact-compiler` runs `compact-mock build` before compiling when the nearest `compact.toml` has a `[mock]` table, passing on `+<version>`, `--skip-zk`, the search directory, the `--only` globs and, after `--`, the other compiler flags. Its own walk then excludes the artifacts directory under `[mock].test_dir` (`*/test/artifacts/*` by default) and `*.fragment.compact`. It needs `@openzeppelin/compact-mocker` or `COMPACT_MOCK_BINARY`, and a failed mock build stops the compile (#247)
