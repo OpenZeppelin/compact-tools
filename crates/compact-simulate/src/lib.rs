@@ -10,6 +10,8 @@
 
 mod package;
 mod types;
+#[cfg(test)]
+mod version;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
