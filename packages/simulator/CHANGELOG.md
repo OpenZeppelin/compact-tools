@@ -9,6 +9,8 @@ Releases before `0.4.0` predate this file; see the `compact-simulator/v*` tags.
 
 ## Unreleased
 
+## 0.7.0 (2026-12-28)
+
 ### Added
 
 - Each `createSimulator` instance has one async method per circuit, named after it, that calls the circuit through `circuits`. A name the instance already has (a base member, a subclass method, an `Object.prototype` member) keeps its own, and `then` is never installed (#248)

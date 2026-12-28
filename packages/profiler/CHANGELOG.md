@@ -8,6 +8,8 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.2.0 (2026-12-28)
+
 ### Changed
 
 - **Breaking:** The runtime peer is `@midnightntwrk/compact-runtime-v1` `^0.23.0`, the new name of `@midnight-ntwrk/compact-runtime`. Compile contracts with compactc `0.38.0` (#268)
