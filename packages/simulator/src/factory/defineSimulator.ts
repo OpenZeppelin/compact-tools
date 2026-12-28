@@ -313,7 +313,7 @@ type DeclaresWitnesses<A extends ContractArtifact> =
       : true;
 
 /** Fails a call without a definition for a contract with witnesses. */
-type WithoutDefinition<A extends ContractArtifact> =
+export type WithoutDefinition<A extends ContractArtifact> =
   DeclaresWitnesses<A> extends true
     ? { readonly 'a contract with witnesses needs a definition': never }
     : unknown;
@@ -322,7 +322,7 @@ type WithoutDefinition<A extends ContractArtifact> =
  * The definition of a class without `prepare`. A contract with witnesses needs
  * one, with `witnesses` set.
  */
-type PositionalDefinition<
+export type PositionalDefinition<
   A extends ContractArtifact,
   WS,
   PS,
@@ -336,7 +336,7 @@ type PositionalDefinition<
  * `Source` names what supplies them: the definition's `witnesses`, set to an
  * object, or the `options` that `prepare` returns.
  */
-type PreparedDefinition<
+export type PreparedDefinition<
   A extends ContractArtifact,
   WS,
   PS,
