@@ -1,4 +1,5 @@
-//! The embedded package: every path to `packages/simulator` is in this module.
+//! The embedded package: every path to `packages/simulator` but `build.rs`'s is in this
+//! module.
 
 use crate::Source;
 

@@ -3,13 +3,15 @@
 //! project type-checks its specs against.
 //!
 //! The sources are the package's files, read at build time: there is no second copy of
-//! the simulator logic. `package` holds every path into the package, and `types` writes
-//! the types set.
+//! the simulator logic. `package` holds every path into the package but the build
+//! script's, and `types` writes the types set.
 
 #![forbid(unsafe_code)]
 
 mod package;
 mod types;
+#[cfg(test)]
+mod version;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -25,7 +27,7 @@ pub const INTERNAL_PREFIX: &str = "compact-simulate/internal/";
 
 /// The `version` of the embedded package's `package.json`. The embedded sources can be
 /// ahead of the npm release that shares this number.
-pub const VERSION: &str = "0.6.0";
+pub const VERSION: &str = env!("COMPACT_SIMULATOR_VERSION");
 
 /// One embedded TypeScript source.
 #[derive(Debug)]
