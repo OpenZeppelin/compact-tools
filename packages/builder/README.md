@@ -66,6 +66,7 @@ export type BuilderOptions = CompilerOptions & {
   cleanDist?: boolean;
   copyToDist?: string[];
   alwaysExclude?: string[]; // skipped by compile and copy, even under `only`
+  skipTsc?: boolean;
 };
 
 // Errors
